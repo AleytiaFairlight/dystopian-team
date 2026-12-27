@@ -10,6 +10,7 @@ import {
   saveMove,
   saveOrder,
   savePermit,
+  savePhone,
   saveProfile,
   saveReaction,
   saveReply,
@@ -51,6 +52,7 @@ type Letter = {
   mind?: Mind
   shout?: { text: string }
   profile?: Profile
+  phone?: 'on' | 'off'
   start?: NewThread
   category?: NewCategory
   order?: string[]
@@ -107,7 +109,8 @@ async function reply($: EngineInterface, folder: string, { id, thread, text, mem
 
 async function handle($: EngineInterface, folder: string, letter: Letter): Promise<void> {
   const { id, shout, mind, staff, permit, reaction, start, profile } = letter
-  const { category, order, move } = letter
+  const { category, order, move, phone } = letter
+  if (phone) return answer($, folder, id, answerFrom(await savePhone($, phone === 'on')))
   if (category) return answer($, folder, id, answerFrom(await saveCategory($, category)))
   if (order) return answer($, folder, id, answerFrom(await saveOrder($, order)))
   if (move) {
@@ -152,7 +155,7 @@ export async function readWeb($: EngineInterface): Promise<void> {
   }
 }
 
-export async function openPage($: EngineInterface): Promise<void> {
+export async function openPage($: EngineInterface, isForPhone = false): Promise<void> {
   if (isPaging) return
   isPaging = true
   try {
@@ -162,7 +165,7 @@ export async function openPage($: EngineInterface): Promise<void> {
     const address = stdout.trim()
     const key = (await readWebKey($)) || `${crypto.randomUUID()}${crypto.randomUUID()}`
     await updateWebKey($, () => key)
-    const opening = await openOutside($, `${address}#key=${key}`)
+    const opening = await openOutside($, `${address}#key=${key}${isForPhone ? '&phone' : ''}`)
     const isOpen = opening.exitCode === 0
     $.ui.toast(
       isOpen ? 'The page is open in your browser.' : `Open this in your browser: ${address}`,

@@ -29,7 +29,26 @@ export const meDialog = () => html`
             <label class="check"><input class="me-crown" type="checkbox"> Wear the crown</label>
           </div>
           <label class="check"><input class="me-teams" type="checkbox"> Hide team chips</label>
+          <p class="me-out"><button type="button" class="button me-phone">Open on your phone</button></p>
           ${sendRow('Save')}
+        </div>
+      </div>
+    </div>
+  </dialog>
+`
+
+export const phoneDialog = () => html`
+  <dialog class="box me-box phone-box" aria-labelledby="phone-title">
+    <h3><span id="phone-title">Open on your phone</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <div class="answer">
+      <div class="form">
+        <div class="qr"></div>
+        <p><a class="phone-link" target="_blank" rel="noreferrer" hidden></a></p>
+        <label>Tunnel address<input type="url" placeholder="https://" autocomplete="off"></label>
+        <p class="small">Point the tunnel at <b class="phone-port"></b></p>
+        <div class="send">
+          <button type="button" class="button phone-off">Turn off</button>
+          <span class="small state own" role="status"></span>
         </div>
       </div>
     </div>

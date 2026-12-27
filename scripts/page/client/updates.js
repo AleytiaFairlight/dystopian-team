@@ -91,7 +91,7 @@ const refresh = () => {
 let wait = 1000
 
 const connect = () => {
-  const socket = new WebSocket(`ws://${location.host}/${board}/live`)
+  const socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/${board}/live`)
 
   socket.onopen = () => {
     wait = 1000

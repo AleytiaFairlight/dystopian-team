@@ -16,10 +16,12 @@ import { join } from 'node:path'
 
 import { memesIn, pictureOf } from './memes.mjs'
 import { avatarsFor, personStamp } from './person.mjs'
+import { boardFor, boardsIn, cookieFor, readPhone } from './phone.mjs'
 import { onlineIn } from './presence.mjs'
 import { MANIFEST, SERVER } from './version.mjs'
 
-const [port] = process.argv.slice(2).map(Number)
+const port = Number(process.argv[2])
+const run = process.argv[3]
 const IDLE_MS = 24 * 60 * 60_000
 const ROUTE = /^\/([0-9a-f-]{36})(\/download)?$/
 const IMAGE = /^\/([0-9a-f-]{36})\/image\/([0-9a-f-]{36}(?:\.thumb)?\.jpg)$/
@@ -33,10 +35,13 @@ const MEMES = join(FOLDER, 'memes')
 const MEME = /^\/memes\/([\w-]+)\.jpg$/
 const AVATARS = /^\/avatars\/(\d{1,10})\.json$/
 const HOSTS = [`127.0.0.1:${port}`, `localhost:${port}`]
+const HOST = /^[\w.-]+(?::\d+)?$/
+const PHONE = /^\/p\/([\w-]{22})$/
+const MONTH = 30 * 24 * 60 * 60
 
 const HEADERS = {
   'cache-control': 'no-store',
-  'content-security-policy': `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' ${HOSTS.map(host => `ws://${host}`).join(' ')}; frame-ancestors 'none'`,
+  'content-security-policy': `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' ${run ? 'ws: wss:' : HOSTS.map(host => `ws://${host}`).join(' ')}; frame-ancestors 'none'`,
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
 }
@@ -44,6 +49,29 @@ const HEADERS = {
 const idle = setTimeout(() => process.exit(0), IDLE_MS)
 const say = (response, status, text) =>
   response.writeHead(status, { ...HEADERS, 'content-type': 'text/plain; charset=utf-8' }).end(text)
+
+const isHost = host => (run ? HOST.test(host ?? '') : HOSTS.includes(host))
+const isOrigin = ({ origin, host }) =>
+  origin === `http://${host}` || (!!run && origin === `https://${host}`)
+const mayOpen = ({ url, headers }) => {
+  if (!run) return true
+  const boards = boardsIn(headers.cookie)
+  const board = /^\/([0-9a-f-]{36})(?:\/|$)/.exec(url)?.[1]
+  return board ? boards.includes(board) : boards.length > 0
+}
+
+const letIn = (request, response, token) => {
+  const board = boardFor(token)
+  if (!board) return say(response, 403, 'This link is off. Open the forum on your computer again.')
+  const secure = request.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
+  response
+    .writeHead(302, {
+      ...HEADERS,
+      location: `/${board}`,
+      'set-cookie': `${cookieFor(board, token)}; Path=/; Max-Age=${MONTH}; HttpOnly; SameSite=Lax${secure}`,
+    })
+    .end()
+}
 
 const pathOf = board => join(FOLDER, `${board}.jsonl`)
 const usageStamp = () =>
@@ -186,13 +214,18 @@ const sendMeme = async (response, id) => {
 }
 
 const server = createServer((request, response) => {
-  if (!HOSTS.includes(request.headers.host)) return say(response, 403, 'Not allowed.')
+  if (!isHost(request.headers.host)) return say(response, 403, 'Not allowed.')
+  if (run && request.url === `/health/${run}`) return say(response, 200, SERVER)
+  const token = run && request.method === 'GET' && PHONE.exec(request.url)?.[1]
+  if (token) return letIn(request, response, token)
+  if (!mayOpen(request))
+    return say(response, 403, 'Scan the code again from Settings on your computer.')
 
   if (request.method === 'POST') {
     const board = /^\/([0-9a-f-]{36})\/reply$/.exec(request.url)?.[1]
     if (
       !board ||
-      request.headers.origin !== `http://${request.headers.host}` ||
+      !isOrigin(request.headers) ||
       request.headers['content-type'] !== 'application/json'
     )
       return say(response, 403, 'Not allowed.')
@@ -263,11 +296,12 @@ const server = createServer((request, response) => {
 })
 
 server.on('upgrade', (request, socket) => {
-  const { host, origin, 'sec-websocket-key': key } = request.headers
+  const { host, 'sec-websocket-key': key } = request.headers
   const board = LIVE.exec(request.url)?.[1]
   if (
-    !HOSTS.includes(host) ||
-    origin !== `http://${host}` ||
+    !isHost(host) ||
+    !isOrigin(request.headers) ||
+    !mayOpen(request) ||
     !key ||
     !board ||
     !existsSync(pathOf(board))
@@ -285,7 +319,7 @@ server.on('upgrade', (request, socket) => {
   socket.on('close', () => sockets.delete(socket))
 })
 const CODE = [
-  ...['serve.mjs', 'memes.mjs', 'kept.mjs', 'presence.mjs'].map(name =>
+  ...['serve.mjs', 'memes.mjs', 'kept.mjs', 'presence.mjs', 'phone.mjs'].map(name =>
     join(import.meta.dirname, name),
   ),
   MANIFEST,
@@ -300,7 +334,7 @@ setInterval(() => {
   if (!isSettled || last === started.join() || now.includes(0) || waiting.size) return
   for (const socket of sockets.keys()) socket.destroy()
   server.close(() => {
-    spawn(process.execPath, [CODE[0], String(port)], {
+    spawn(process.execPath, [CODE[0], String(port), ...(run ? [run] : [])], {
       detached: true,
       stdio: 'ignore',
       cwd: homedir(),
@@ -309,5 +343,11 @@ setInterval(() => {
   })
   server.closeAllConnections()
 }, 2_000)
+if (run)
+  setInterval(() => {
+    const { run: wanted, boards } = readPhone()
+    if (wanted !== run) process.exit(0)
+    for (const [socket, { board }] of sockets) if (!boards[board]) socket.destroy()
+  }, 500)
 server.on('error', () => process.exit(1))
-server.listen(port, '127.0.0.1')
+server.listen(port, run ? '0.0.0.0' : '127.0.0.1')

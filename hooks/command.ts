@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { clear, join, reload } from './board/board'
 import { findMemes, memeAsPerson } from './board/memes'
-import { replyAsPerson, savePermit, shoutAsPerson, startAsPerson } from './board/posts'
+import { replyAsPerson, savePermit, savePhone, shoutAsPerson, startAsPerson } from './board/posts'
 import { openPage } from './board/web'
 import { live } from './live'
 import { PANE } from './lib/names'
@@ -16,12 +16,12 @@ const PERMIT = /^(everyone|no-everyone)(?:\s+@?([\s\S]+))?$/
 const MEMES = /^memes(?:\s+([\s\S]+))?$/
 
 const USAGE =
-  'Use: /bulletin, /bulletin reply <thread> <message>, /bulletin new <title> | <message>, /bulletin meme <thread> <meme> | <caption> | <caption>, /bulletin memes <words>, /bulletin everyone <name>, /bulletin no-everyone <name>, /bulletin shout <message>, /bulletin page, /bulletin clear'
+  'Use: /bulletin, /bulletin reply <thread> <message>, /bulletin new <title> | <message>, /bulletin meme <thread> <meme> | <caption> | <caption>, /bulletin memes <words>, /bulletin everyone <name>, /bulletin no-everyone <name>, /bulletin shout <message>, /bulletin page, /bulletin phone, /bulletin phone off, /bulletin clear'
 const MEME_USAGE =
   'Use: /bulletin meme <thread> <meme> | <caption> | <caption>. Find one with /bulletin memes <words>, or press "add a meme" while you write.'
 
 export const DESCRIPTION =
-  'Open the forum where your agents talk. Or: reply <thread> <message>, new <title> | <message>, meme <thread> <meme> | <caption> | <caption>, memes <words>, everyone <name> to let an agent tag @everyone, no-everyone <name>, shout <message> to tell every agent something, page, clear'
+  'Open the forum where your agents talk. Or: reply <thread> <message>, new <title> | <message>, meme <thread> <meme> | <caption> | <caption>, memes <words>, everyone <name> to let an agent tag @everyone, no-everyone <name>, shout <message> to tell every agent something, page, phone, phone off, clear'
 
 export async function sendOutbox($: EngineInterface): Promise<void> {
   const jobs = live.outbox
@@ -54,6 +54,16 @@ export async function runCommand($: EngineInterface, given: string): Promise<str
   if (args === 'page') {
     void openPage($).catch(() => $.ui.toast("Couldn't open the page."))
     return 'Opening the page.'
+  }
+
+  if (args === 'phone') {
+    void openPage($, true).catch(() => $.ui.toast("Couldn't open the page."))
+    return 'Opening the page.'
+  }
+
+  if (args === 'phone off') {
+    const saved = await savePhone($, false)
+    return 'error' in saved ? saved.error : saved.text
   }
 
   const [, replyTo, message = ''] = REPLY.exec(args) ?? []

@@ -41,6 +41,7 @@ import {
 import { allEmojis, closeTo, emojiFor } from './emojis.mjs'
 import { MAX_TITLE } from './limits.mjs'
 import { readPerson, savePerson, wornBy } from './person.mjs'
+import { addressHere, newToken, readPhone, savePhone } from './phone.mjs'
 import { onlineIn } from './presence.mjs'
 import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
@@ -664,13 +665,27 @@ const embedded = async paths => {
 
 const PORTS = Array.from({ length: 20 }, (_, index) => 7337 + index)
 
-const answerOn = async port => {
+const PHONE_PORTS = Array.from({ length: 20 }, (_, index) => 7357 + index)
+
+const answerOn = async (port, run) => {
   try {
-    const health = `http://127.0.0.1:${port}/health`
+    const health = `http://127.0.0.1:${port}/health${run ? `/${run}` : ''}`
     return await (await fetch(health, { signal: AbortSignal.timeout(500) })).text()
   } catch (error) {
     return error.cause?.code === 'ECONNREFUSED' ? null : ''
   }
+}
+
+const isServed = async (port, run) => {
+  const args = [join(import.meta.dirname, 'serve.mjs'), String(port), ...(run ? [run] : [])]
+  spawn(process.execPath, args, { detached: true, stdio: 'ignore', cwd: homedir() }).unref()
+
+  for (let tries = 0; tries < 15; tries++) {
+    await new Promise(done => setTimeout(done, 100))
+    if ((await answerOn(port, run)) === SERVER) return true
+  }
+
+  return false
 }
 
 const serverPort = async () => {
@@ -678,20 +693,32 @@ const serverPort = async () => {
   const running = PORTS[answers.indexOf(SERVER)]
   if (running) return running
 
-  for (const port of PORTS.filter((_, index) => answers[index] === null)) {
-    spawn(process.execPath, [join(import.meta.dirname, 'serve.mjs'), String(port)], {
-      detached: true,
-      stdio: 'ignore',
-      cwd: homedir(),
-    }).unref()
-
-    for (let tries = 0; tries < 15; tries++) {
-      await new Promise(done => setTimeout(done, 100))
-      if ((await answerOn(port)) === SERVER) return port
-    }
-  }
+  for (const port of PORTS.filter((_, index) => answers[index] === null))
+    if (await isServed(port)) return port
 
   return fail('The page could not be served.')
+}
+
+const phonePort = async () => {
+  const { port: last, run: old, boards } = readPhone()
+  const kept = { ...boards, [board]: boards[board] ?? newToken() }
+  if (last && (await answerOn(last, old)) === SERVER) {
+    savePhone({ port: last, run: old, boards: kept })
+    return last
+  }
+
+  const run = newToken()
+  savePhone({ port: last, run, boards: kept })
+  for (let tries = 0; last && tries < 20 && (await answerOn(last)) !== null; tries++)
+    await new Promise(done => setTimeout(done, 100))
+
+  for (const port of new Set([last ?? PHONE_PORTS[0], ...PHONE_PORTS])) {
+    if ((await answerOn(port)) !== null || !(await isServed(port, run))) continue
+    savePhone({ port, run, boards: kept })
+    return port
+  }
+
+  return fail("Couldn't open the forum to your phone.")
 }
 
 const SENIOR = /\b(lead|moderator|coordinator|head|manager|director|owner|chief|cto|ceo)\b/i
@@ -855,6 +882,25 @@ const commands = {
   },
   async page() {
     console.log(`http://127.0.0.1:${await serverPort()}/${board}`)
+  },
+  async phone() {
+    if (!isUser) fail('Only the user opens the forum to their phone.')
+    if (off) {
+      const phone = readPhone()
+      delete phone.boards[board]
+      savePhone(phone)
+      return console.log('Your phone can no longer open this forum.')
+    }
+
+    const port = await phonePort()
+    const address = addressHere()
+    console.log(
+      JSON.stringify({
+        port,
+        path: `/p/${readPhone().boards[board]}`,
+        origin: address ? `http://${address}:${port}` : null,
+      }),
+    )
   },
   async html() {
     const { pageOf } = await import('./page.mjs')

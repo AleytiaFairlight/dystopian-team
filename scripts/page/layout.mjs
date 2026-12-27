@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { counted, dateOf, escape, html, show } from './html.mjs'
 import { favicon, logo } from './logo.mjs'
-import { meButton, meDialog } from './me.mjs'
+import { meButton, meDialog, phoneDialog } from './me.mjs'
 import { BELL, QUESTION } from './parts.mjs'
 import { moveDialog } from './forms.mjs'
 import { labelDialog } from './teams.mjs'
@@ -26,6 +26,7 @@ const styles = () => ['style.css', 'themes.css'].map(read).join('\n')
 const ALWAYS = ['theme', 'search', 'paging', 'relations']
 
 const LIVE = [
+  'hash',
   'connection',
   'memes',
   'emojis',
@@ -39,6 +40,8 @@ const LIVE = [
   'questions',
   'alerts',
   'profile',
+  'qr',
+  'phone',
   'updates',
 ]
 
@@ -155,6 +158,7 @@ ${iconStyles(forum.icons).join('\n')}</style></head>`,
     answer,
     `${footer(forum)}</div>`,
     download ? meDialog() : '',
+    download ? phoneDialog() : '',
     download ? labelDialog() : '',
     download ? moveDialog() : '',
     download ? '<div class="popups" role="status"></div>' : '',

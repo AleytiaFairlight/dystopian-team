@@ -207,6 +207,11 @@ export async function saveProfile($: EngineInterface, profile: Profile): Promise
   return outcomeOf(result, 200)
 }
 
+export async function savePhone($: EngineInterface, isOn: boolean): Promise<Outcome> {
+  const args = ['phone', ...(await asPerson($)), ...(isOn ? [] : ['--off'])]
+  return outcomeOf(await runBulletin($, args), 200)
+}
+
 export async function savePermit(
   $: EngineInterface,
   name: string,

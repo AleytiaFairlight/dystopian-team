@@ -65,6 +65,7 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   let letters: object[] = []
   on('fs.exists', (_, e) => ({ value: !e.path.includes('/web/') || letters.length > 0 }))
   const profiles: string[] = []
+  const phones: string[] = []
   on('fs.stat', (_, e) => {
     const mtimeMs = e.path.endsWith('/person.json') ? profiles.length : 1
     return { value: { kind: 'file', size: text().length, mtimeMs, isLink: false } }
@@ -130,6 +131,18 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
           isStderrTruncated: false,
         },
       }
+    if (argv.includes('phone')) {
+      phones.push(argv.includes('--off') ? 'off' : 'on')
+      return {
+        value: {
+          exitCode: 0,
+          stdout: 'Changed the phone.',
+          stderr: '',
+          isStdoutTruncated: false,
+          isStderrTruncated: false,
+        },
+      }
+    }
     if (argv.includes('page'))
       return {
         value: {
@@ -1110,6 +1123,15 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   letters = [await letterFor('profile', secret, { profile })]
   for (let tries = 0; tries < 20 && !doneOf('profile'); tries++) await clock.advance(1_600)
   expect(profiles).toEqual([`--profile=${JSON.stringify(profile)}`])
+  letters = [await letterFor('phone', secret, { phone: 'on' })]
+  for (let tries = 0; tries < 20 && !doneOf('phone'); tries++) await clock.advance(1_600)
+  expect(doneOf('phone')).toContain('Changed the phone.')
+  await bulletin('phone off')
+  expect(phones).toEqual(['on', 'off'])
+  const beforePhone = runs.length
+  await bulletin('phone')
+  for (let tries = 0; tries < 200 && runs.length === beforePhone; tries++) await Promise.resolve()
+  expect(runs.at(-1)?.[2]).toMatch(/#key=[0-9a-f-]{72}&phone$/)
   const drawn = JSON.stringify(await ui.findAll({ type: 'Text', text: /Captain Zed/ }))
   expect(drawn).toContain('Captain Zed')
   letters = [

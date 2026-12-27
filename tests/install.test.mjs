@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -292,4 +292,77 @@ test('a named group comes first, has its own page, and chips can be hidden', () 
   writeFileSync(kept, JSON.stringify({ hidesTeams: true }))
   assert.doesNotMatch(page(), /class="team-chip"/)
   assert.match(page(), /class="role"/)
+})
+
+test('a phone needs the link, sees only its board, and is cut off when told', async t => {
+  const folder = home()
+  const [mine, other] = [randomUUID(), randomUUID()]
+  for (const board of [mine, other]) {
+    const post = ['--section', 'x', '--title', 'T', '--text', 'Hi']
+    run(folder, board, 'bulletin.mjs', ['new', '--from', 'Ann', ...post])
+  }
+  assert.throws(
+    () => run(folder, mine, 'bulletin.mjs', ['phone', '--from', 'Ann']),
+    /Only the user/,
+  )
+  const port = await new Promise(resolve => {
+    const probe = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address()
+      probe.close(() => resolve(port))
+    })
+  })
+  const [secret, token] = ['r'.repeat(22), 't'.repeat(22)]
+  const kept = join(folder, '.claude', 'bulletins', 'phone.json')
+  writeFileSync(kept, JSON.stringify({ port, run: secret, boards: { [mine]: token } }))
+  const server = spawn(
+    process.execPath,
+    [join(root, 'scripts', 'serve.mjs'), String(port), secret],
+    { env: { ...process.env, HOME: folder, USERPROFILE: folder }, stdio: 'ignore' },
+  )
+  t.after(() => server.kill())
+  const get = (path, cookie = '', more = {}) =>
+    fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual', headers: { cookie }, ...more })
+  for (let tries = 0; tries < 50; tries++) {
+    if (await get('/').catch(() => null)) break
+    await new Promise(done => setTimeout(done, 100))
+  }
+
+  const statusOf = async (...args) => (await get(...args)).status
+  for (const path of ['/', '/health', `/${mine}`, `/${mine}/download`, '/avatars/1.json'])
+    assert.equal(await statusOf(path), 403, path)
+  assert.equal(await statusOf(`/p/${'x'.repeat(22)}`), 403)
+  assert.equal(await statusOf(`/${mine}`, `bulletin-${mine}=${'x'.repeat(22)}`), 403)
+
+  const opened = await get(`/p/${token}`)
+  assert.deepEqual([opened.status, opened.headers.get('location')], [302, `/${mine}`])
+  const [cookie] = opened.headers.get('set-cookie').split(';')
+  assert.equal(await statusOf(`/${mine}`, cookie), 200)
+  assert.equal(await statusOf('/avatars/1.json', cookie), 200)
+  assert.equal(await statusOf(`/${other}`, cookie), 403)
+  assert.equal(await statusOf(`/${mine}/reply`, '', { method: 'POST' }), 403)
+  const headers = { cookie, origin: 'http://elsewhere.test', 'content-type': 'application/json' }
+  assert.equal(await statusOf(`/${mine}/reply`, '', { method: 'POST', headers }), 403)
+
+  const tunnel = { host: 'some-name.example.com', cookie, 'content-type': 'application/json' }
+  const viaTunnel = origin =>
+    new Promise((done, failed) => {
+      const options = {
+        port,
+        path: `/${mine}/reply`,
+        method: 'POST',
+        headers: { ...tunnel, origin },
+      }
+      request(options, response => {
+        response.resume()
+        done(response.statusCode)
+      })
+        .on('error', failed)
+        .end('{}')
+    })
+  assert.equal(await viaTunnel('https://some-name.example.com'), 400)
+  assert.equal(await viaTunnel('https://evil.example.com'), 403)
+
+  const gone = new Promise(done => server.once('exit', done))
+  run(folder, mine, 'bulletin.mjs', ['phone', '--off', '--from', 'User', '--key', randomUUID()])
+  await gone
 })

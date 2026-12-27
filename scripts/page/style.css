@@ -1,4 +1,6 @@
 :root {
+  --qr-paper: #fff;
+  --qr-ink: #000;
   color-scheme: light;
   --web-tag: #0c54a0;
   --web-react: #059580;
@@ -2636,6 +2638,33 @@ td .staff {
 .badges button:is([aria-pressed='true'], :focus-visible) {
   border-color: var(--accent);
   outline: none;
+}
+
+.phone-box {
+  width: min(400px, calc(100vw - 24px));
+}
+
+.qr {
+  min-height: 240px;
+  margin-bottom: 14px;
+}
+
+.qr svg {
+  display: block;
+  width: min(100%, 300px);
+  margin: 0 auto;
+  background: var(--qr-paper);
+  fill: var(--qr-ink);
+}
+
+.me-box .form .me-out {
+  margin: 0 0 12px;
+}
+
+.phone-link {
+  display: block;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .crest-box,
