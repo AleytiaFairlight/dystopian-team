@@ -662,23 +662,23 @@ const embedded = async paths => {
   return Object.fromEntries(all)
 }
 
-const PORTS = [7337, 7338, 7339, 7340]
+const PORTS = Array.from({ length: 20 }, (_, index) => 7337 + index)
 
-const isOurs = async port => {
+const answerOn = async port => {
   try {
-    return (
-      (await (
-        await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(500) })
-      ).text()) === SERVER
-    )
-  } catch {
-    return false
+    const health = `http://127.0.0.1:${port}/health`
+    return await (await fetch(health, { signal: AbortSignal.timeout(500) })).text()
+  } catch (error) {
+    return error.cause?.code === 'ECONNREFUSED' ? null : ''
   }
 }
 
 const serverPort = async () => {
-  for (const port of PORTS) {
-    if (await isOurs(port)) return port
+  const answers = await Promise.all(PORTS.map(answerOn))
+  const running = PORTS[answers.indexOf(SERVER)]
+  if (running) return running
+
+  for (const port of PORTS.filter((_, index) => answers[index] === null)) {
     spawn(process.execPath, [join(import.meta.dirname, 'serve.mjs'), String(port)], {
       detached: true,
       stdio: 'ignore',
@@ -687,7 +687,7 @@ const serverPort = async () => {
 
     for (let tries = 0; tries < 15; tries++) {
       await new Promise(done => setTimeout(done, 100))
-      if (await isOurs(port)) return port
+      if ((await answerOn(port)) === SERVER) return port
     }
   }
 

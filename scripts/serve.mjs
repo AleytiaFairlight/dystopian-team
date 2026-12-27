@@ -205,8 +205,8 @@ const server = createServer((request, response) => {
   }
 
   if (request.method !== 'GET') return say(response, 405, 'Not allowed.')
-  idle.refresh()
   if (request.url === '/health') return say(response, 200, SERVER)
+  idle.refresh()
   if (request.url === '/emojis.json')
     return send(
       response,
