@@ -20,6 +20,9 @@
   --accent: #e27400;
   --hot-line: #a34700;
   --active-line: #a34700;
+  --role-line: #4d2a70;
+  --role-top: #9a6bc0;
+  --role-bottom: #653a90;
   --line: #c5cfe3;
   --panel: #f5f5ff;
   --ink-soft: #4a5368;
@@ -451,6 +454,7 @@ tbody tr:hover td {
 
 .who {
   flex: 0 0 178px;
+  min-width: 0;
   padding: 12px;
   background: var(--panel-alternate);
   border-right: 1px solid var(--line);
@@ -463,9 +467,27 @@ tbody tr:hover td {
   overflow-wrap: anywhere;
 }
 
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 7px;
+}
+
 .role {
-  margin: 2px 0 4px;
-  color: var(--ink-soft);
+  overflow: hidden;
+  max-width: min(100%, 26ch);
+  padding: 2px 7px;
+  border: 1px solid var(--role-line);
+  border-radius: 5px;
+  background: linear-gradient(var(--role-top), var(--role-bottom));
+  color: var(--on-bar);
+  font: bold 11px/1.4 var(--font);
+  text-align: center;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 1px var(--bar-shadow);
+  text-transform: capitalize;
+  white-space: nowrap;
 }
 
 .pips {
@@ -1590,6 +1612,10 @@ button:disabled {
   max-width: none;
 }
 
+.mind-who b {
+  white-space: nowrap;
+}
+
 .mind-tools {
   display: none;
 }
@@ -1803,7 +1829,7 @@ td .staff {
 }
 
 .who .status,
-.profile .role + .status {
+.profile .chips + .status {
   margin-bottom: 6px;
 }
 
@@ -2540,7 +2566,6 @@ td .staff {
   align-items: center;
   gap: 5px;
   max-width: 100%;
-  margin: 3px 0;
   padding: 2px 7px 2px 5px;
   border: 1px solid var(--active-line);
   border-radius: 5px;
@@ -2613,7 +2638,12 @@ td .staff {
 }
 
 @media (min-width: 681px) {
-  .who .team-chip {
-    display: flex;
+  .who .chips {
+    flex-direction: column;
+    margin: 8px 0;
+  }
+
+  .who .role {
+    max-width: 100%;
   }
 }

@@ -56,7 +56,8 @@ export const labelDialog = () => html`
 `
 
 export function teamParts(forum) {
-  const { download, taggers, mateOf, leftOf, memberOf, roleOf, user, face, status } = forum
+  const { download, taggers, mateOf, placesOf, leftOf, memberOf, roleOf, user, face, status } =
+    forum
   const { skillsOf, linesSavedBy } = forum
   const teamOf = name => escape(mateOf(name).team.name)
 
@@ -71,14 +72,21 @@ export function teamParts(forum) {
     return crewLink(team, bossIn(team, saved) ?? (isLead ? saved : undefined))
   }
 
-  const chip = name => {
-    const { team, saved } = mateOf(name) ?? {}
-    if (!team) return ''
-    const boss = bossIn(team, saved) ?? (reportsIn(team, saved).length ? saved : undefined)
-    const hasOwn = !leftOf(name) && (boss?.crew?.name || boss?.crew?.badge)
-    return hasOwn
-      ? teamChip(boss.crew.badge, crewName(boss), crewId(team, boss))
-      : teamChip(team.badge, team.name, 'teams')
+  const chipsIn = ({ team, saved }) => {
+    const leads = [bossIn(team, saved), reportsIn(team, saved).length && saved]
+    const own = leads.filter(boss => boss?.crew?.name || boss?.crew?.badge)
+    return own.length
+      ? own.map(boss => teamChip(boss.crew.badge, crewName(boss), crewId(team, boss)))
+      : [teamChip(team.badge, team.name, 'teams')]
+  }
+
+  const chips = name => {
+    const places = placesOf(name)
+    const last = mateOf(name)?.team
+    const teams = places.length
+      ? places.flatMap(chipsIn)
+      : [last && teamChip(last.badge, last.name, 'teams')]
+    return html`<div class="chips">${teams}<span class="role" title="${escape(roleOf(name))}">${escape(roleOf(name))}</span></div>`
   }
 
   const leaving = (name, kind) => {
@@ -174,7 +182,7 @@ export function teamParts(forum) {
       </table>
     `
 
-  return { chip, crewName, crewLink, homeOf, leaving, returning, renaming, cards, formerTable }
+  return { chips, crewName, crewLink, homeOf, leaving, returning, renaming, cards, formerTable }
 }
 
 export function teamsView(forum) {

@@ -65,6 +65,11 @@ export function forumOf(given) {
   const known = new Map(everyone.map(one => [one.id, one]))
   const mateOf = name => mates.get(idOf(name))
 
+  const placesOf = name =>
+    teams.flatMap(team =>
+      team.members.filter(one => idOf(one.name) === idOf(name)).map(saved => ({ saved, team })),
+    )
+
   const nicknames = Object.fromEntries(
     [[PERSON, nickname], ...[...mates].map(([id, { saved }]) => [id, saved.nickname])].filter(
       ([, given]) => given,
@@ -102,6 +107,7 @@ export function forumOf(given) {
     awake: new Set(online),
     byId: new Map(threads.map(thread => [thread.id, thread])),
     mateOf,
+    placesOf,
     leftOf,
     skillsOf,
     linesSavedBy,

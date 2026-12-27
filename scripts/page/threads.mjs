@@ -227,7 +227,7 @@ export function forumViews(forum) {
 
 export function topicViews(forum) {
   const { threads, pictures, download } = forum
-  const { user, face, status, pips, facts, roleOf, format, question } = forum
+  const { user, face, status, pips, facts, format, question } = forum
   const { parentOf, subsOf } = forum.places
 
   const wayTo = name => {
@@ -311,11 +311,10 @@ export function topicViews(forum) {
         <div class="inner">
           <div class="who">
             <div class="name">${user(post.from)}</div>
-            ${forum.chip(post.from)}
-            <div class="role">${escape(roleOf(post.from))}</div>
             ${status(post.from)}
             ${pips(post.from)}
             ${face(post.from)}
+            ${forum.chips(post.from)}
             ${facts(post.from)}
           </div>
           <div class="said">

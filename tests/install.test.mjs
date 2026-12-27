@@ -242,3 +242,23 @@ test('a nickname is only for show, and never somebody else', () => {
   nickname('Ann', '')
   assert.equal(JSON.parse(teams(['show', 'Rome'])).members[0].nickname, undefined)
 })
+
+test('somebody in two teams shows both, and then their role', () => {
+  const folder = home()
+  const session = randomUUID()
+  const members = [{ name: 'Ann', model: 'opus', role: 'scout' }]
+  const start = name =>
+    run(
+      folder,
+      session,
+      'teams.mjs',
+      ['start'],
+      JSON.stringify({ name, theme: 'None', task: 'One', members }),
+    )
+  start('Rome')
+  start('Launch')
+  const page = run(folder, session, 'bulletin.mjs', ['html'])
+  const [, chips] = page.match(/<div class="chips">(.*?)<\/div>/s)
+  const labels = [...chips.matchAll(/<span[^>]*>([^<]+)</g)].map(([, text]) => text)
+  assert.deepEqual(labels, ['Rome', 'Launch', 'scout'])
+})

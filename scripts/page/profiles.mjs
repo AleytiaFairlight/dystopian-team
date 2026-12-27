@@ -36,7 +36,7 @@ function historyOf(name, { promotions = [], absences = [] }, team) {
 }
 
 export function profileViews(forum) {
-  const { threads, everyone, taggers, pictures, download, mateOf, leftOf, roleOf } = forum
+  const { threads, everyone, taggers, pictures, download, mateOf, placesOf, leftOf, roleOf } = forum
   const { shown, voiced } = forum
   const { user, face, status, pips, blocks, listing } = forum
   const { crewLink, leaving, returning, renaming, cards, mindPanes } = forum
@@ -55,6 +55,7 @@ export function profileViews(forum) {
     const boss = bossIn(team, saved)
     const reports = reportsIn(team, saved)
     const colleagues = colleaguesOf(saved, team, boss, reports)
+    const others = placesOf(name).filter(one => one.team !== team)
     const history = historyOf(name, saved, team)
     const isOwnLevel = level && idOf(level) !== idOf(roleOf(name))
 
@@ -62,7 +63,7 @@ export function profileViews(forum) {
       ['Real name:', saved.nickname && escape(name)],
       [
         'Team:',
-        `${boss ? `${crewLink(team, boss)}, ` : ''}<a href="#teams">${crest(team.badge, team.name)}</a>`,
+        `${boss ? `${crewLink(team, boss)}, ` : ''}${[team, ...others.map(one => one.team)].map(one => `<a href="#teams">${crest(one.badge, one.name)}</a>`).join(', ')}`,
       ],
       ['Left:', gone?.leftAt && dateOf(gone.leftAt)],
       ['Reason:', gone?.leftReason && escape(gone.leftReason)],
@@ -181,8 +182,7 @@ export function profileViews(forum) {
             ${face(name)}
             <div>
               <h2>${escape(shown(name))}</h2>
-              ${forum.chip(name)}
-              <div class="role">${escape(roleOf(name))}</div>
+              ${forum.chips(name)}
               ${status(name)}
               ${hasPosts && pips(name)}
               ${bio}
