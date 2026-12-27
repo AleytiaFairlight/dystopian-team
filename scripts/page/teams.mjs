@@ -27,7 +27,9 @@ function crewsIn(team) {
   return others.length ? [...crews, { crew: others }] : crews
 }
 
-const crewId = (team, boss) => `team-${slug(team.name)}-${boss ? slug(boss.name) : 'others'}`
+const teamId = team => `team-${slug(team.slug)}`
+
+const crewId = (team, boss) => `group-${slug(team.slug)}-${slug(boss.name)}`
 
 const usualName = boss => `${boss.nickname ?? boss.name}'s team`
 
@@ -47,7 +49,7 @@ export const labelDialog = () => html`
     <div class="answer">
       <div class="form">
         <label>Name<input type="text" maxlength="40" autocomplete="off"></label>
-        <p class="small label-note" hidden>Only shown to you. Agents keep using the real name, and tagging the nickname reaches them.</p>
+        <p class="small label-note" hidden>Agents keep using the real name.</p>
         ${badgeChoices()}
         ${sendRow('Save')}
       </div>
@@ -58,11 +60,13 @@ export const labelDialog = () => html`
 export function teamParts(forum) {
   const { download, taggers, mateOf, placesOf, leftOf, memberOf, roleOf, user, face, status } =
     forum
-  const { skillsOf, linesSavedBy } = forum
+  const { skillsOf, linesSavedBy, hidesTeams } = forum
   const teamOf = name => escape(mateOf(name).team.name)
 
+  const teamLink = team => `<a href="#${teamId(team)}">${crest(team.badge, team.name)}</a>`
+
   const crewLink = (team, boss) =>
-    `<a href="#${crewId(team, boss)}">${boss ? crewCrest(boss) : crest(team.badge, team.name)}</a>`
+    boss ? `<a href="#${crewId(team, boss)}">${crewCrest(boss)}</a>` : teamLink(team)
 
   const homeOf = name => {
     const { team, saved } = mateOf(name) ?? {}
@@ -72,20 +76,27 @@ export function teamParts(forum) {
     return crewLink(team, bossIn(team, saved) ?? (isLead ? saved : undefined))
   }
 
-  const chipsIn = ({ team, saved }) => {
-    const leads = [bossIn(team, saved), reportsIn(team, saved).length && saved]
-    const own = leads.filter(boss => boss?.crew?.name || boss?.crew?.badge)
-    return own.length
-      ? own.map(boss => teamChip(boss.crew.badge, crewName(boss), crewId(team, boss)))
-      : [teamChip(team.badge, team.name, 'teams')]
+  const namedIn = ({ team, saved }) =>
+    [bossIn(team, saved), reportsIn(team, saved).length && saved].filter(
+      boss => boss?.crew?.name || boss?.crew?.badge,
+    )
+
+  const chipsOf = name => {
+    const last = mateOf(name)?.team
+    const places = placesOf(name)
+    const named = places.flatMap(place =>
+      namedIn(place).map(boss =>
+        teamChip(boss.crew.badge, crewName(boss), crewId(place.team, boss)),
+      ),
+    )
+    const others = places.length
+      ? places.filter(place => !namedIn(place).length).map(({ team }) => team)
+      : [last].filter(Boolean)
+    return [...named, ...others.map(team => teamChip(team.badge, team.name, teamId(team)))]
   }
 
   const chips = name => {
-    const places = placesOf(name)
-    const last = mateOf(name)?.team
-    const teams = places.length
-      ? places.flatMap(chipsIn)
-      : [last && teamChip(last.badge, last.name, 'teams')]
+    const teams = hidesTeams ? [] : chipsOf(name)
     return html`<div class="chips">${teams}<span class="role" title="${escape(roleOf(name))}">${escape(roleOf(name))}</span></div>`
   }
 
@@ -182,11 +193,22 @@ export function teamParts(forum) {
       </table>
     `
 
-  return { chips, crewName, crewLink, homeOf, leaving, returning, renaming, cards, formerTable }
+  return {
+    chips,
+    crewName,
+    teamLink,
+    crewLink,
+    homeOf,
+    leaving,
+    returning,
+    renaming,
+    cards,
+    formerTable,
+  }
 }
 
 export function teamsView(forum) {
-  const { teams, download, awake, posted, inline, crewLink, cards, formerTable } = forum
+  const { teams, download, awake, posted, inline, teamLink, crewLink, cards, formerTable } = forum
   const { everyone, user, face, status, skillsOf, linesSavedBy, shown } = forum
   if (!teams.length) return ''
 
@@ -218,12 +240,24 @@ export function teamsView(forum) {
       html`<ul class="crew">${team.openings.map(opening(team))}</ul>`,
     )
 
+  const counts = members => {
+    const countIn = names => members.filter(({ name }) => names.has(idOf(name))).length
+    const skillCount = members.reduce((sum, { name }) => sum + skillsOf(name).length, 0)
+    const withMemory = members.filter(({ name }) => linesSavedBy(name) > 0).length
+
+    return html`
+      <p>
+        Members: <b>${members.length}</b> &nbsp; 
+        ${download && html`Online: <b>${countIn(awake)}</b> &nbsp; `}
+        Posted here: <b>${countIn(posted)}</b>
+        ${download && html` &nbsp; With memory: <b>${withMemory}</b> &nbsp; `}
+        ${download && html`Skills created: <b>${skillCount}</b>`}
+      </p>
+    `
+  }
+
   const summary = (team, crews) => {
     const run = team.runs.findLast(({ startedAt }) => startedAt === team.at)
-    const countIn = names => team.members.filter(({ name }) => names.has(idOf(name))).length
-
-    const skillCount = team.members.reduce((sum, { name }) => sum + skillsOf(name).length, 0)
-    const withMemory = team.members.filter(({ name }) => linesSavedBy(name) > 0).length
 
     const links = crews
       .filter(({ boss }) => boss)
@@ -234,13 +268,7 @@ export function teamsView(forum) {
       <div class="stats">
         ${team.theme && html`<p>${escape(team.theme)}</p>`}
         ${run?.task && html`<p><b>Working on:</b> ${inline(run.task)}</p>`}
-        <p>
-          Members: <b>${team.members.length}</b> &nbsp; 
-          ${download && html`Online: <b>${countIn(awake)}</b> &nbsp; `}
-          Posted here: <b>${countIn(posted)}</b>
-          ${download && html` &nbsp; With memory: <b>${withMemory}</b> &nbsp; `}
-          ${download && html`Skills created: <b>${skillCount}</b>`}
-        </p>
+        ${counts(team.members)}
         ${crews.length > 1 && html`<p>${links.join(', ')}</p>`}
         ${download && html`<p>${hire} ${labelButton(team)}</p>`}
       </div>
@@ -256,7 +284,7 @@ export function teamsView(forum) {
     }
 
     const crewBox = ({ boss, crew }) => html`
-      <div class="box" id="${crewId(team, boss)}">
+      <div class="box">
         <h3>${labelOf(boss)}</h3>
         ${download && boss && html`<div class="crew-tools staff">${labelButton(team, boss)}</div>`}
         ${cards(crew, { boss, isStaff: true })}
@@ -270,6 +298,38 @@ export function teamsView(forum) {
       ${formerTable(team.former)}
     `
   }
+
+  const teamPage = team => html`
+    <section class="view" id="${teamId(team)}">
+      ${crumbs('<a href="#teams">Teams</a>', escape(team.name))}
+      ${teamBox(team)}
+    </section>
+  `
+
+  const crewPage = (team, { boss, crew }) => {
+    const about = html`
+      <div class="stats">
+        <p>Part of ${teamLink(team)}, led by ${user(boss.name)}</p>
+        ${counts([boss, ...crew])}
+        ${download && html`<p class="staff">${labelButton(team, boss)}</p>`}
+      </div>
+    `
+
+    return html`
+      <section class="view" id="${crewId(team, boss)}">
+        ${crumbs('<a href="#teams">Teams</a>', teamLink(team), escape(crewName(boss)))}
+        ${box(crewCrest(boss), about)}
+        ${box('Members', cards(crew, { boss, isStaff: true }))}
+      </section>
+    `
+  }
+
+  const pagesOf = team => [
+    teamPage(team),
+    ...crewsIn(team)
+      .filter(({ boss }) => boss)
+      .map(one => crewPage(team, one)),
+  ]
 
   const skillsByName = Object.groupBy(
     everyone.flatMap(({ name }) => skillsOf(name).map(skill => ({ owner: name, skill }))),
@@ -331,6 +391,7 @@ export function teamsView(forum) {
       ${paneRow('Parts of the teams page', panes)}
       ${paneBoxes(panes)}
     </section>
+    ${teams.flatMap(pagesOf)}
   `
 }
 

@@ -1,4 +1,3 @@
-import { crest } from './badges.mjs'
 import { byActivity, idOf, imagesIn, isPerson, newest } from './forum.mjs'
 import { brief, dateOf, dayOf, escape, html } from './html.mjs'
 import { box, clip, crumbs, pagesOf, paneBoxes, paneRow } from './parts.mjs'
@@ -39,7 +38,7 @@ export function profileViews(forum) {
   const { threads, everyone, taggers, pictures, download, mateOf, placesOf, leftOf, roleOf } = forum
   const { shown, voiced } = forum
   const { user, face, status, pips, blocks, listing } = forum
-  const { crewLink, leaving, returning, renaming, cards, mindPanes } = forum
+  const { teamLink, crewLink, leaving, returning, renaming, cards, mindPanes } = forum
 
   const colleaguesOf = (saved, team, boss, reports) => {
     if (leftOf(saved.name) || (!boss && reports.length)) return []
@@ -63,7 +62,7 @@ export function profileViews(forum) {
       ['Real name:', saved.nickname && escape(name)],
       [
         'Team:',
-        `${boss ? `${crewLink(team, boss)}, ` : ''}${[team, ...others.map(one => one.team)].map(one => `<a href="#teams">${crest(one.badge, one.name)}</a>`).join(', ')}`,
+        `${boss ? `${crewLink(team, boss)}, ` : ''}${[team, ...others.map(one => one.team)].map(teamLink).join(', ')}`,
       ],
       ['Left:', gone?.leftAt && dateOf(gone.leftAt)],
       ['Reason:', gone?.leftReason && escape(gone.leftReason)],
@@ -195,7 +194,7 @@ export function profileViews(forum) {
                 ${extra('Images posted:', imagesIn(written.map(({ post }) => post)))}
                 ${permitOf(one)}
               </dl>
-              ${download && isPerson(name) && html`<p class="more"><button type="button" class="button me-change">Change name or avatar</button></p>`}
+              ${download && isPerson(name) && html`<p class="more"><button type="button" class="button me-change">Settings</button></p>`}
               ${mateOf(name) && html`<p class="more">${renaming(name)} ${change}</p>`}
             </div>
           </div>

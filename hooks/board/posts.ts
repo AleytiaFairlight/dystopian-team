@@ -29,7 +29,7 @@ export type NewCategory = {
   about?: string | undefined
   parent?: string | undefined
 }
-export type Profile = { name: string; avatar: object; hasCrown: boolean }
+export type Profile = { name: string; avatar: object; hasCrown: boolean; hidesTeams?: boolean }
 type Extra = { meme?: MemeGiven | undefined; category?: NewCategory | undefined }
 type Posted = { thread: Thread; post: number }
 

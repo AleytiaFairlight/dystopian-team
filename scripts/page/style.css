@@ -510,9 +510,14 @@ tbody tr:hover td {
   height: 100px;
   border: 1px solid var(--field-line);
   border-radius: 3px;
+  background-image: var(--face);
   background-size: cover;
   image-rendering: pixelated;
   box-shadow: 0 1px 3px var(--shadow-soft);
+}
+
+.face:hover {
+  background-image: var(--glance), var(--face);
 }
 
 dl {
@@ -1883,7 +1888,7 @@ td .staff {
 .who-card {
   position: fixed;
   z-index: 6;
-  width: min(340px, calc(100vw - 16px));
+  width: min(460px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
   overflow: auto;
   background: var(--panel);
@@ -1906,8 +1911,8 @@ td .staff {
 }
 
 .who-card .profile .face {
-  width: 72px;
-  height: 72px;
+  width: 96px;
+  height: 96px;
 }
 
 .who-card h2 {
@@ -2564,6 +2569,7 @@ td .staff {
 .team-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   max-width: 100%;
   padding: 2px 7px 2px 5px;
@@ -2645,5 +2651,11 @@ td .staff {
 
   .who .role {
     max-width: 100%;
+  }
+
+  .who .face {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
   }
 }

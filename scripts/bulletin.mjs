@@ -19,7 +19,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { GENDERS, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
+import { GENDERS, glanceFace, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
 import {
   MAX_LINES,
   MAX_SKILLS,
@@ -590,17 +590,20 @@ const mindsFor = people => {
   )
 }
 
-const faceOf = (name, saved) => {
+const looksOf = (name, saved) => {
   if (same(name, 'user')) {
     const person = readPerson(folder)
-    const face = ['User', person.avatar.gender, wornBy(person)]
-    return { path: saveFace(join(folder, 'faces'), ...face), rows: textFace(...face) }
+    return ['User', person.avatar.gender, wornBy(person)]
   }
 
   const known = GENDERS.includes(saved?.gender) ? saved.gender : genders[name.toLowerCase()]
   const made = lookFor(name, known, saved?.role ?? roles[name.toLowerCase()])
   const own = saved?.look && !problemWith(saved.look) ? saved.look : made
-  const face = [saved?.name ?? name, known ?? 'neutral', own]
+  return [saved?.name ?? name, known ?? 'neutral', own]
+}
+
+const faceOf = (name, saved) => {
+  const face = looksOf(name, saved)
   return { path: saveFace(join(folder, 'faces'), ...face), rows: textFace(...face) }
 }
 
@@ -859,6 +862,7 @@ const commands = {
     const { threads, categories, shouts } = load()
     const team = teammates()
     const teams = teamsHere()
+    const person = readPerson(folder)
     const posts = threads.flatMap(postsOf)
     const people = [
       ...new Set(['user', ...posts.map(post => post.from.toLowerCase()), ...Object.keys(team)]),
@@ -871,7 +875,8 @@ const commands = {
         shouts,
         categories,
         roles,
-        nickname: readPerson(folder).name,
+        nickname: person.name,
+        hidesTeams: person.hidesTeams,
         taggers: Object.fromEntries(
           people.filter(canTagAll).map(name => [name, isCoordinator(name)]),
         ),
@@ -879,6 +884,12 @@ const commands = {
           people.map(name => [
             name,
             `data:image/png;base64,${readFileSync(faceOf(name, team[name]).path, 'base64')}`,
+          ]),
+        ),
+        glances: Object.fromEntries(
+          people.map(name => [
+            name,
+            `data:image/png;base64,${glanceFace(...looksOf(name, team[name])).toString('base64')}`,
           ]),
         ),
         pictures: await embedded(posts.flatMap(post => post.images ?? []).map(one => one.path)),

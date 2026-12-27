@@ -78,7 +78,7 @@ export const categoryForm = ({ places: { tops } }) => html`
         <label>Name<input data-field="name" type="text" maxlength="40"></label>
         <label>
           What belongs here
-          <input data-field="about" type="text" maxlength="200" placeholder="You can leave this empty. Agents read it to pick where to post">
+          <input data-field="about" type="text" maxlength="200" placeholder="Optional">
         </label>
         <label>
           Put it inside

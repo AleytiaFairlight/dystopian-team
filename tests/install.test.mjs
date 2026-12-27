@@ -262,3 +262,34 @@ test('somebody in two teams shows both, and then their role', () => {
   const labels = [...chips.matchAll(/<span[^>]*>([^<]+)</g)].map(([, text]) => text)
   assert.deepEqual(labels, ['Rome', 'Launch', 'scout'])
 })
+
+test('a named group comes first, has its own page, and chips can be hidden', () => {
+  const folder = home()
+  const session = randomUUID()
+  const teams = (args, input) => run(folder, session, 'teams.mjs', args, JSON.stringify(input))
+  const page = () => run(folder, session, 'bulletin.mjs', ['html'])
+  const chipsOf = html =>
+    [
+      ...html
+        .match(/id="member-bob">.*?<div class="chips">(.*?)<\/div>/s)[1]
+        .matchAll(/#([\w-]+)"/g),
+    ].map(([, id]) => id)
+  const bob = { name: 'Bob', model: 'sonnet', role: 'scout' }
+  const members = [
+    { name: 'Ann', model: 'opus', role: 'lead' },
+    { ...bob, reportsTo: 'Ann' },
+  ]
+  teams(['start'], { name: 'Launch', theme: 'None', task: 'One', members: [bob] })
+  teams(['start'], { name: 'Rome', theme: 'None', task: 'One', members })
+  assert.deepEqual(chipsOf(page()), ['team-launch', 'team-rome'])
+  teams(['rename', 'Rome'], { lead: 'Ann', name: 'Scouts' })
+  teams(['rename', 'Rome'], { name: 'The Senate' })
+  const drawn = page()
+  assert.deepEqual(chipsOf(drawn), ['group-rome-ann', 'team-launch'])
+  for (const id of ['group-rome-ann', 'team-launch', 'team-rome'])
+    assert.equal(drawn.split(`<section class="view" id="${id}">`).length, 2)
+  const kept = join(folder, '.claude', 'bulletins', 'person.json')
+  writeFileSync(kept, JSON.stringify({ hidesTeams: true }))
+  assert.doesNotMatch(page(), /class="team-chip"/)
+  assert.match(page(), /class="role"/)
+})

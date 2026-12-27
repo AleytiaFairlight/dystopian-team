@@ -145,6 +145,11 @@ const showWho = link => {
   whoLink = link
   whoCard = make('div', 'who-card')
   whoCard.append(profile.cloneNode(true))
+  const title = whoCard.querySelector('h2')
+  const name = make('a')
+  name.href = link.hash
+  name.append(...title.childNodes)
+  title.append(name)
   document.body.append(whoCard)
 
   const at = link.getClientRects()[0]

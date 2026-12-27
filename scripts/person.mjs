@@ -34,6 +34,7 @@ export function readPerson(folder) {
     name: typeof saved.name === 'string' ? saved.name : '',
     avatar: isAvatar(saved.avatar) ? saved.avatar : firstAvatar(),
     hasCrown: saved.hasCrown !== false,
+    hidesTeams: saved.hidesTeams === true,
   }
 }
 
@@ -42,7 +43,7 @@ export const wornBy = ({ avatar: { look }, hasCrown }) =>
     ? { ...look, extras: [...look.extras.filter(one => !HEADWEAR.includes(one)), 'crown'] }
     : look
 
-export function savePerson(folder, { name, avatar, hasCrown }, members) {
+export function savePerson(folder, { name, avatar, hasCrown, hidesTeams }, members) {
   const said = name.replace(/\s+/g, ' ').trim()
   const wanted = said.toLowerCase() === 'user' ? '' : said
   if (wanted.length > LONGEST_NAME)
@@ -54,7 +55,12 @@ export function savePerson(folder, { name, avatar, hasCrown }, members) {
   if (!isAvatar(avatar)) throw new Error('Pick one of the avatars.')
   const path = pathIn(folder)
   const { gender, look } = avatar
-  const kept = { name: wanted, avatar: { gender, look }, hasCrown: hasCrown === true }
+  const kept = {
+    name: wanted,
+    avatar: { gender, look },
+    hasCrown: hasCrown === true,
+    hidesTeams: hidesTeams === true,
+  }
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   writeFileSync(`${path}.${process.pid}`, JSON.stringify(kept), { mode: 0o600 })
   renameSync(`${path}.${process.pid}`, path)
@@ -81,6 +87,12 @@ const drawn = avatar => {
 }
 
 export function avatarsFor(folder, set) {
-  const { name, avatar, hasCrown } = readPerson(folder)
-  return { name, hasCrown, current: drawn(avatar), avatars: looksFor(homedir(), set).map(drawn) }
+  const { name, avatar, hasCrown, hidesTeams } = readPerson(folder)
+  return {
+    name,
+    hasCrown,
+    hidesTeams,
+    current: drawn(avatar),
+    avatars: looksFor(homedir(), set).map(drawn),
+  }
 }

@@ -58,11 +58,12 @@ function usage(limits) {
   return lines.length > 0 && `<p class="usage">Usage left: ${lines.join(' &nbsp; ')}</p>`
 }
 
-function facesStyle({ everyone, faces }) {
+function facesStyle({ everyone, faces, glances }) {
+  const rule = (kind, id) => `.face-${kind}{--face:url(${faces[id]});--glance:url(${glances[id]})}`
   const drawn = [...everyone]
     .sort((one, two) => one.index - two.index)
-    .map(({ id, index }) => `.face-${index}{background-image:url(${faces[id]})}`)
-  return [...drawn, `.face-me{background-image:url(${faces.user})}`].join('\n')
+    .map(({ id, index }) => rule(index, id))
+  return [...drawn, rule('me', 'user')].join('\n')
 }
 
 function header({ title, threads, all, people, limits, download }) {

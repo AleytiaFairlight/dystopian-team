@@ -2,14 +2,14 @@ import { LOCKED, sendRow } from './parts.mjs'
 import { escape, html } from './html.mjs'
 
 export const meButton = ({ shown }) => html`
-  <button type="button" class="me" aria-haspopup="dialog" title="Your profile" aria-label="Your profile, ${escape(shown('User'))}">
+  <button type="button" class="me" aria-haspopup="dialog" title="Settings" aria-label="Settings, ${escape(shown('User'))}">
     <span class="face face-me"></span>
   </button>
 `
 
 export const meDialog = () => html`
   <dialog class="box me-box" aria-labelledby="me-title">
-    <h3><span id="me-title">Your profile</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <h3><span id="me-title">Settings</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
     <div class="answer">
       ${LOCKED}
       <div class="me-parts">
@@ -28,6 +28,7 @@ export const meDialog = () => html`
             <button type="button" class="button me-others">Show me 16 others</button>
             <label class="check"><input class="me-crown" type="checkbox"> Wear the crown</label>
           </div>
+          <label class="check"><input class="me-teams" type="checkbox"> Hide team chips</label>
           ${sendRow('Save')}
         </div>
       </div>

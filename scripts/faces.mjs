@@ -391,6 +391,7 @@ function draw({
   extras = [],
   color,
   isSmall,
+  isGlancing,
 }) {
   const { cells, box } = canvas()
   const skin = SKINS[tone]
@@ -412,7 +413,13 @@ function draw({
 
   for (const x of [8, 14]) {
     box(x, 10, 2, 2, isSmall ? skin[0] : '#ffffff')
-    box(x + 1, 10, 1, 2, isSmall ? (tone === 4 ? '#ffffff' : hexMix(eyes, INK, 0.45)) : eyes)
+    box(
+      isGlancing ? x : x + 1,
+      10,
+      1,
+      2,
+      isSmall ? (tone === 4 ? '#ffffff' : hexMix(eyes, INK, 0.45)) : eyes,
+    )
   }
 
   const brow = hair === 'bald' || hairColor === 'white' ? '#6b6b73' : shades[0]
@@ -728,6 +735,9 @@ export const textFace = (name, gender, look) =>
 
 export const pictureFace = (name, gender, look, scale = SCALE) =>
   png(draw({ ...look, gender, color: backgroundOf(name) }), scale)
+
+export const glanceFace = (name, gender, look) =>
+  png(draw({ ...look, gender, color: backgroundOf(name), isGlancing: true }), SCALE)
 
 export function saveFace(folder, name, gender, look) {
   const bytes = pictureFace(name, gender, look)
