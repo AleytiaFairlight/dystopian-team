@@ -2571,7 +2571,7 @@ td .staff {
 
 .badges {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
   gap: 5px;
   max-height: min(400px, 50vh);
   margin-bottom: 12px;
@@ -2580,16 +2580,15 @@ td .staff {
 
 .badges button {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 6px 2px;
+  min-height: 44px;
+  padding: 4px;
   border: 2px solid transparent;
   border-radius: 6px;
   background: none;
   color: var(--ink);
-  font: 10px/1.2 var(--font);
+  font: 11px/1.2 var(--font);
   cursor: pointer;
 }
 
@@ -2597,10 +2596,6 @@ td .staff {
   width: 32px;
   height: 32px;
   padding: 4px;
-}
-
-.badges .badge + span {
-  margin: 0;
 }
 
 .badges button:hover {
@@ -2614,7 +2609,7 @@ td .staff {
 
 .crest-box,
 .move-box {
-  width: min(600px, calc(100vw - 24px));
+  width: min(520px, calc(100vw - 24px));
 }
 
 @media (min-width: 681px) {
