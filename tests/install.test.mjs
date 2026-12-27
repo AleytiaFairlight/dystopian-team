@@ -162,3 +162,83 @@ test('the page server answers with the version of the plugin', async t => {
   }
   assert.equal(await health(), `bulletin-${version}`)
 })
+
+test('the user puts categories in order, and nobody else can', () => {
+  const folder = home()
+  const session = randomUUID()
+  const board = args => run(folder, session, 'bulletin.mjs', args)
+  const asUser = () => ['--from', 'User', '--key', randomUUID()]
+  for (const name of ['Plans', 'Bugs'])
+    board(['category', name, '--from', 'Claude', '--about', 'Work'])
+  board(['new', ...asUser(), '--section', 'loose', '--title', 'One', '--text', 'Hello'])
+  board(['order', ...asUser(), '--', 'loose', 'Bugs', 'Plans', 'Unknown'])
+  const names = board(['categories'])
+    .split('\n')
+    .map(line => line.split(' (')[0])
+  assert.deepEqual(names, ['loose', 'Bugs', 'Plans'])
+  assert.throws(() => board(['order', '--from', 'Claude', '--', 'Plans']), /Only the user/)
+  board(['move', '1', ...asUser(), '--section', 'Plans'])
+  assert.match(board(['categories']), /Plans \(1 threads\)/)
+})
+
+test('a team gets a new name and badge, and answers to its old name', () => {
+  const folder = home()
+  const session = randomUUID()
+  const teams = (args, input) =>
+    run(folder, session, 'teams.mjs', args, input && JSON.stringify(input))
+  const show = name => JSON.parse(teams(['show', name]))
+  const members = [
+    { name: 'Ann', model: 'opus', role: 'lead' },
+    { name: 'Bob', model: 'sonnet', role: 'scout', reportsTo: 'Ann' },
+  ]
+  teams(['start'], { name: 'Rome', theme: 'Rome', task: 'One', members })
+  teams(['create'], { name: 'Other', theme: 'None', members })
+  teams(['rename', 'Rome'], { name: 'The Senate', badge: 'crown' })
+  teams(['rename', 'The Senate'], { lead: 'Ann', name: 'Scouts', badge: 'layout' })
+  assert.deepEqual(show('Rome'), show('The Senate'))
+  const { name, badge, members: saved } = show('Rome')
+  assert.deepEqual([name, badge], ['The Senate', 'crown'])
+  assert.deepEqual(saved[0].crew, { name: 'Scouts', badge: 'layout' })
+  assert.throws(() => teams(['rename', 'Rome'], { name: 'other' }), /already a team/)
+  assert.throws(() => teams(['rename', 'Rome'], { badge: 'nope' }), /The badge is one of/)
+  assert.throws(() => teams(['rename', 'Rome'], { name: ' ' }), /needs a name/)
+  teams(['start'], { name: 'Rome', task: 'Two', members: ['Ann'] })
+  assert.equal(show('Rome').name, 'The Senate')
+  const replacement = { name: 'Cleo', model: 'opus', role: 'lead' }
+  teams(['leave', 'Rome', 'Ann'], { how: 'retired', replacement })
+  assert.deepEqual(show('Rome').members.at(-1).crew, { name: 'Scouts', badge: 'layout' })
+  teams(['rename', 'Rome'], { lead: 'Cleo', name: '', badge: '' })
+  assert.deepEqual(show('Rome').members.at(-1).crew, {})
+})
+
+test('a nickname is only for show, and never somebody else', () => {
+  const folder = home()
+  const session = randomUUID()
+  const teams = (args, input) =>
+    run(folder, session, 'teams.mjs', args, input && JSON.stringify(input))
+  const members = [
+    { name: 'Ann', model: 'opus', role: 'lead' },
+    { name: 'Bob', model: 'sonnet', role: 'scout', reportsTo: 'Ann' },
+  ]
+  const nickname = (name, given) => teams(['nickname', 'Rome', name], { nickname: given })
+  teams(['start'], { name: 'Rome', theme: 'Rome', task: 'One', members })
+  nickname('Ann', 'The Boss')
+  const [ann] = JSON.parse(teams(['show', 'Rome'])).members
+  assert.deepEqual([ann.name, ann.nickname], ['Ann', 'The Boss'])
+  assert.throws(() => nickname('Bob', 'ann'), /already somebody/)
+  assert.throws(() => nickname('Bob', 'the boss'), /already somebody/)
+  assert.throws(() => nickname('Bob', 'Claude'), /taken by the forum/)
+  const post = ['--section', 'x', '--title', 'T', '--text', 'Ask @Ann']
+  run(folder, session, 'bulletin.mjs', ['new', '--from', 'Ann', ...post])
+  const page = run(folder, session, 'bulletin.mjs', ['html'])
+  assert.match(page, /@The Boss</)
+  assert.match(page, /The Boss&#39;s team/)
+  assert.match(page, /class="team-chip"[^>]*>.*?Rome/)
+  const live = run(folder, session, 'bulletin.mjs', ['html', '--link', '/x'])
+  assert.match(live, /data-member="Bob"/)
+  assert.match(live, /class="move"/)
+  assert.doesNotMatch(page, /class="move"|class="button staff label"/)
+  assert.match(run(folder, session, 'bulletin.mjs', ['read', '1']), /Ann: Ask @Ann/)
+  nickname('Ann', '')
+  assert.equal(JSON.parse(teams(['show', 'Rome'])).members[0].nickname, undefined)
+})

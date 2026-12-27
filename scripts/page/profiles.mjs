@@ -1,8 +1,9 @@
+import { crest } from './badges.mjs'
 import { byActivity, idOf, imagesIn, isPerson, newest } from './forum.mjs'
 import { brief, dateOf, dayOf, escape, html } from './html.mjs'
 import { box, clip, crumbs, pagesOf, paneBoxes, paneRow } from './parts.mjs'
 import { slug } from './people.mjs'
-import { bossIn, reportsIn, unledIn, worksOn } from './teams.mjs'
+import { bossIn, crewCrest, crewName, reportsIn, unledIn, worksOn } from './teams.mjs'
 
 const REPLIES_A_PAGE = 20
 const NO_TEAM = { rows: '', about: '', bio: '', crews: '' }
@@ -38,7 +39,7 @@ export function profileViews(forum) {
   const { threads, everyone, taggers, pictures, download, mateOf, leftOf, roleOf } = forum
   const { shown, voiced } = forum
   const { user, face, status, pips, blocks, listing } = forum
-  const { crewLink, leaving, returning, cards, mindPanes } = forum
+  const { crewLink, leaving, returning, renaming, cards, mindPanes } = forum
 
   const colleaguesOf = (saved, team, boss, reports) => {
     if (leftOf(saved.name) || (!boss && reports.length)) return []
@@ -58,9 +59,10 @@ export function profileViews(forum) {
     const isOwnLevel = level && idOf(level) !== idOf(roleOf(name))
 
     const rows = [
+      ['Real name:', saved.nickname && escape(name)],
       [
         'Team:',
-        `${boss ? `${crewLink(team, boss)}, ` : ''}<a href="#teams">${escape(team.name)}</a>`,
+        `${boss ? `${crewLink(team, boss)}, ` : ''}<a href="#teams">${crest(team.badge, team.name)}</a>`,
       ],
       ['Left:', gone?.leftAt && dateOf(gone.leftAt)],
       ['Reason:', gone?.leftReason && escape(gone.leftReason)],
@@ -73,13 +75,16 @@ export function profileViews(forum) {
       ['Model:', escape(worksOn(saved))],
     ]
 
-    const place = boss ? ` in ${escape(boss.name)}'s team` : ''
+    const place = boss ? ` in ${escape(crewName(boss))}` : ''
     return {
       rows: rows.filter(([, value]) => value).map(fact),
       bio: character && html`<p class="bio">${escape(brief(character))}</p>`,
       about: [
         character &&
-          box(`About ${escape(name)}`, html`<div class="stats text">${blocks(character)}</div>`),
+          box(
+            `About ${escape(shown(name))}`,
+            html`<div class="stats text">${blocks(character)}</div>`,
+          ),
         history.length > 0 &&
           box(
             'History',
@@ -87,7 +92,7 @@ export function profileViews(forum) {
           ),
       ],
       crews: [
-        reports.length > 0 && box(`${escape(name)}'s team (${reports.length})`, cards(reports)),
+        reports.length > 0 && box(`${crewCrest(saved)} (${reports.length})`, cards(reports)),
         colleagues.length > 0 &&
           box(`Colleagues${place} (${colleagues.length})`, cards(colleagues)),
       ],
@@ -176,6 +181,7 @@ export function profileViews(forum) {
             ${face(name)}
             <div>
               <h2>${escape(shown(name))}</h2>
+              ${forum.chip(name)}
               <div class="role">${escape(roleOf(name))}</div>
               ${status(name)}
               ${hasPosts && pips(name)}
@@ -190,7 +196,7 @@ export function profileViews(forum) {
                 ${permitOf(one)}
               </dl>
               ${download && isPerson(name) && html`<p class="more"><button type="button" class="button me-change">Change name or avatar</button></p>`}
-              ${mateOf(name) && html`<p class="more">${change}</p>`}
+              ${mateOf(name) && html`<p class="more">${renaming(name)} ${change}</p>`}
             </div>
           </div>
         </div>

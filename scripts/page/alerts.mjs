@@ -17,7 +17,7 @@ function whatHappened(post, isSubscribed) {
   return isSubscribed ? 'replied' : null
 }
 
-const reactionAlerts = (thread, post, place) =>
+const reactionAlerts = (thread, post, place, shown) =>
   (post.given ?? [])
     .filter(({ from }) => !isPerson(from))
     .map(({ from, emoji, at }) => ({
@@ -26,17 +26,17 @@ const reactionAlerts = (thread, post, place) =>
       at,
       thread,
       place,
-      title: `${from} reacted ${emoji} to your post in ${thread.title}`,
+      title: `${shown(from)} reacted ${emoji} to your post in ${thread.title}`,
       text: post.text,
     }))
 
-function alertsIn(thread) {
+function alertsIn(thread, nameOf) {
   const posts = postsOf(thread)
   const first = posts.findIndex(({ from }) => isPerson(from))
   return posts.flatMap((post, index) => {
     const place = index + 1
     if (post.question) return []
-    if (isPerson(post.from)) return reactionAlerts(thread, post, place)
+    if (isPerson(post.from)) return reactionAlerts(thread, post, place, nameOf)
     const did = whatHappened(post, first >= 0 && index > first)
     if (!did) return []
     return {
@@ -45,14 +45,14 @@ function alertsIn(thread) {
       at: post.at,
       thread,
       place,
-      title: `${post.from} ${did} in ${thread.title}`,
+      title: `${nameOf(post.from)} ${did} in ${thread.title}`,
       text: post.text,
     }
   })
 }
 
-export function alertsView({ threads, voiced, questionList }) {
-  const sent = threads.flatMap(alertsIn).sort(newest)
+export function alertsView({ threads, voiced, shown: nameOf, questionList }) {
+  const sent = threads.flatMap(thread => alertsIn(thread, nameOf)).sort(newest)
 
   const shown = KINDS.flatMap(([kind]) =>
     sent.filter(one => one.kind === kind).slice(0, MOST),

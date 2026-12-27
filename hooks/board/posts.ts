@@ -1,11 +1,13 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Thread, Writing } from '../../types'
+import { withRealNames } from '../../scripts/nicknames.mjs'
 import { live } from '../live'
-import { PLACE_FOR_USER, isForAll, isNamed, same, withoutCode } from '../lib/names'
+import { PLACE_FOR_USER, isForAll, isNamed, nicknamesIn, same, withoutCode } from '../lib/names'
 import { messagesOf } from '../lib/threads'
 import {
   readCategories,
+  readFaces,
   readSection,
   readThreads,
   readUsers,
@@ -22,13 +24,22 @@ import type { Failure, Outcome } from './scripts'
 const LONGEST_CONSENT = 4000
 
 export type MemeGiven = { id: string; captions?: string[] }
-export type NewCategory = { name: string; parent?: string | undefined }
+export type NewCategory = {
+  name: string
+  about?: string | undefined
+  parent?: string | undefined
+}
 export type Profile = { name: string; avatar: object; hasCrown: boolean }
 type Extra = { meme?: MemeGiven | undefined; category?: NewCategory | undefined }
 type Posted = { thread: Thread; post: number }
 
 const memeArgs = (meme?: MemeGiven): string[] =>
   meme ? [`--meme=${meme.id}`, ...(meme.captions ?? []).map(one => `--caption=${one}`)] : []
+
+async function realNames($: EngineInterface, text: string): Promise<string> {
+  const members = live.members.map(({ name }) => name)
+  return withRealNames(text, nicknamesIn(await readFaces($)), members)
+}
 
 async function submitTyped($: EngineInterface, text: string, typedText: string): Promise<void> {
   const consent = `The user wrote or picked this in the bulletin: ${typedText}`.slice(
@@ -76,9 +87,10 @@ async function wakeAll($: EngineInterface, names: string[], thread: Thread): Pro
 export async function wakeIfNeeded(
   $: EngineInterface,
   thread: Thread,
-  text: string,
+  typedText: string,
   did: string,
 ): Promise<void> {
+  const text = await realNames($, typedText)
   const users = await readUsers($)
   const running = new Set(
     (await $.agent.list())
@@ -121,7 +133,7 @@ export async function saveReply(
     String(thread.id),
     ...person,
     ...memeArgs(meme),
-    `--text=${text}`,
+    `--text=${await realNames($, text)}`,
   ])
   if (result.exitCode !== 0) {
     return { error: `Your reply wasn't saved: ${reasonIn(result, 120)}` }
@@ -144,7 +156,8 @@ export async function replyAsPerson(
   await wakeIfNeeded($, answer.thread, text, 'replied in')
 }
 
-export async function saveShout($: EngineInterface, text: string): Promise<string | null> {
+export async function saveShout($: EngineInterface, typedText: string): Promise<string | null> {
+  const text = await realNames($, typedText)
   const person = await asPerson($, await newTypedKey($))
   const result = await runBulletin($, ['shout', ...person, `--text=${text}`])
   if (result.exitCode !== 0) return `Your shout wasn't saved: ${reasonIn(result, 160)}`
@@ -208,7 +221,7 @@ export async function savePermit(
 
 async function makeCategory(
   $: EngineInterface,
-  { name, parent }: NewCategory,
+  { name, about, parent }: NewCategory,
 ): Promise<{ name: string } | Failure> {
   const wanted = name.trim().slice(0, 40)
   if (!wanted) return { error: 'The new category needs a name.' }
@@ -217,13 +230,40 @@ async function makeCategory(
   const result = await runBulletin($, [
     'category',
     ...(await asPerson($)),
-    '--about=Added by the user',
+    `--about=${about?.trim() || 'Added by the user'}`,
     ...(parent ? [`--in=${parent}`] : []),
     '--',
     wanted,
   ])
   if (result.exitCode === 0) return { name: wanted }
   return { error: `The category wasn't created: ${reasonIn(result, 160)}` }
+}
+
+export async function saveCategory($: EngineInterface, category: NewCategory): Promise<Outcome> {
+  const wanted = category.name.trim()
+  const known = (await readCategories($)).find(one => same(one.name, wanted))
+  if (known) return { error: `There is already a category called ${known.name}.` }
+  const made = await makeCategory($, category)
+  await refresh($)
+  return 'error' in made ? made : { text: `Created the category ${made.name}.` }
+}
+
+export async function saveOrder($: EngineInterface, names: string[]): Promise<Outcome> {
+  const result = await runBulletin($, ['order', ...(await asPerson($)), '--', ...names])
+  await refresh($)
+  return outcomeOf(result, 200)
+}
+
+export async function saveMove($: EngineInterface, id: number, section: string): Promise<Outcome> {
+  const args = ['move', String(id), ...(await asPerson($)), `--section=${section}`]
+  const result = await runBulletin($, args)
+  await refresh($)
+  return outcomeOf(result, 200)
+}
+
+export async function moveAsPerson($: EngineInterface, id: number, section: string): Promise<void> {
+  const saved = await saveMove($, id, section)
+  if ('error' in saved) $.ui.toast(saved.error)
 }
 
 export async function saveThread(
@@ -244,7 +284,7 @@ export async function saveThread(
     ...memeArgs(meme),
     `--section=${chosen.name}`,
     `--title=${title}`,
-    `--text=${text}`,
+    `--text=${await realNames($, text)}`,
   ])
   if (result.exitCode !== 0) {
     return { error: `Your thread wasn't saved: ${reasonIn(result, 120)}` }

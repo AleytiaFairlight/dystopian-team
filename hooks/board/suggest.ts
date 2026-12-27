@@ -1,10 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Member } from '../../types'
+import type { Member, Portrait } from '../../types'
 import { live } from '../live'
+import { nicknamesIn } from '../lib/names'
 import { hasWords, wordsOf } from '../lib/search'
 import { newestFirst } from '../lib/threads'
-import { readTagging, readThreads, updateTagging } from '../state'
+import { readFaces, readTagging, readThreads, updateTagging } from '../state'
 import { fillIn } from './compose'
 
 const TAG = /(^|\s)@([^@\n]{0,40})$/
@@ -17,14 +18,19 @@ let emojis: Record<string, string> | null = null
 
 const isInCode = (text: string) => text.split('`').length % 2 === 0
 
-function membersFor(text: string): Member[] {
+function membersFor(text: string, faces: Record<string, Portrait>): Member[] {
   const wanted = TAG.exec(text)?.[2]?.toLowerCase()
   if (wanted === undefined) return []
   const startsWell = (value?: string) => value?.toLowerCase().startsWith(wanted)
-  const present = live.members.filter(({ name }) => !live.left.has(name.toLowerCase()))
-  const byName = present.filter(({ name }) => startsWell(name))
+  const nicknames = nicknamesIn(faces)
+  const present = live.members
+    .filter(({ name }) => !live.left.has(name.toLowerCase()))
+    .map(one => ({ ...one, real: one.name, name: nicknames[one.name.toLowerCase()] ?? one.name }))
+  const byName = present.filter(({ name, real }) => startsWell(name) || startsWell(real))
   const byRole = present.filter(one => !byName.includes(one) && startsWell(one.role))
-  const found = [...byName, ...byRole].slice(0, SHOWN)
+  const found: Member[] = [...byName, ...byRole]
+    .slice(0, SHOWN)
+    .map(({ name, role }) => ({ name, role }))
   if (startsWell(ALL.name)) found.push(ALL)
   const isTyped = found.length === 1 && found[0]?.name.toLowerCase() === wanted
   return isTyped ? [] : found
@@ -62,7 +68,10 @@ const namesOf = (list: Member[]) => list.map(({ name }) => name).join('\n')
 
 export async function suggest($: EngineInterface, text: string): Promise<void> {
   live.draft = text
-  const next = (await emojisFor($, text)) ?? (await threadsFor($, text)) ?? membersFor(text)
+  const next =
+    (await emojisFor($, text)) ??
+    (await threadsFor($, text)) ??
+    membersFor(text, await readFaces($))
   const now = await readTagging($)
   if (namesOf(next) === namesOf(now?.members ?? [])) return
   await updateTagging($, () => (next.length > 0 ? { members: next, index: 0 } : null))

@@ -5,6 +5,8 @@ import { counted, dateOf, escape, html, show } from './html.mjs'
 import { favicon, logo } from './logo.mjs'
 import { meButton, meDialog } from './me.mjs'
 import { BELL, QUESTION } from './parts.mjs'
+import { moveDialog } from './forms.mjs'
+import { labelDialog } from './teams.mjs'
 import { iconStyles } from './text.mjs'
 
 const LIMITS = { five_hour: '5 hours', seven_day: 'Week' }
@@ -30,6 +32,8 @@ const LIVE = [
   'compose',
   'post',
   'staff',
+  'categories',
+  'labels',
   'shouts',
   'memory',
   'questions',
@@ -150,6 +154,8 @@ ${iconStyles(forum.icons).join('\n')}</style></head>`,
     answer,
     `${footer(forum)}</div>`,
     download ? meDialog() : '',
+    download ? labelDialog() : '',
+    download ? moveDialog() : '',
     download ? '<div class="popups" role="status"></div>' : '',
     `<script>${scripts(!!download)}</script></body></html>`,
   ]

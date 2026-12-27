@@ -1050,7 +1050,8 @@ figure:target img {
   background: var(--note);
 }
 
-#new .answer {
+#new .answer,
+#category .answer {
   margin: 0;
 }
 
@@ -1066,7 +1067,31 @@ body:not(.writable) .answer .form {
 }
 
 .writable .starts {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.shifts {
+  display: none;
+}
+
+.writable .shifts {
+  display: flex;
+  float: right;
+  gap: 4px;
+  margin-left: 10px;
+}
+
+.shifts .button {
+  padding: 3px 8px;
+  line-height: 1;
+}
+
+.shifts .button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 .pager {
@@ -1466,9 +1491,12 @@ button:disabled {
   font-weight: bold;
 }
 
-.bar .to {
+.does {
   display: none;
   margin-right: 12px;
+}
+
+.bar :is(.to, .move) {
   padding: 0;
   border: 0;
   background: none;
@@ -1477,11 +1505,11 @@ button:disabled {
   font-weight: bold;
 }
 
-.scripted.writable .bar .to {
+.scripted.writable .does {
   display: inline;
 }
 
-.bar .to:hover {
+.bar :is(.to, .move):hover {
   text-decoration: underline;
 }
 
@@ -1709,6 +1737,15 @@ a.small {
 
 .writable .staff {
   display: inline-block;
+}
+
+.crew-tools {
+  padding: 9px 13px 0;
+  background: var(--panel);
+}
+
+.writable .crew-tools {
+  display: block;
 }
 
 .staff.small {
@@ -2467,4 +2504,115 @@ td .staff {
 
 .ask-state:empty {
   display: none;
+}
+
+.badge {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  border: 1px solid var(--active-line);
+  border-radius: 5px;
+  background: linear-gradient(var(--active-top), var(--active-bottom));
+  color: var(--on-bar);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
+
+.badge + span {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+:is(a, dd, td) .badge {
+  width: 17px;
+  height: 17px;
+  padding: 1px;
+  border-radius: 4px;
+}
+
+.team-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin: 3px 0;
+  padding: 2px 7px 2px 5px;
+  border: 1px solid var(--active-line);
+  border-radius: 5px;
+  background: linear-gradient(var(--active-top), var(--active-bottom));
+  color: var(--on-bar);
+  font: bold 11px/1.4 var(--font);
+  text-shadow: 0 1px 1px var(--bar-shadow);
+}
+
+.team-chip:hover {
+  color: var(--on-bar);
+}
+
+.team-chip span {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-chip .badge {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 5px;
+  max-height: min(400px, 50vh);
+  margin-bottom: 12px;
+  overflow-y: auto;
+}
+
+.badges button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 2px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: 10px/1.2 var(--font);
+  cursor: pointer;
+}
+
+.badges .badge {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+}
+
+.badges .badge + span {
+  margin: 0;
+}
+
+.badges button:hover {
+  border-color: var(--field-line);
+}
+
+.badges button:is([aria-pressed='true'], :focus-visible) {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.crest-box,
+.move-box {
+  width: min(600px, calc(100vw - 24px));
 }

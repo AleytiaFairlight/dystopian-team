@@ -6,6 +6,9 @@ import { boardsFolder, currentBoard } from './files'
 import { saveMind } from './memory'
 import type { Mind } from './memory'
 import {
+  saveCategory,
+  saveMove,
+  saveOrder,
   savePermit,
   saveProfile,
   saveReaction,
@@ -49,6 +52,9 @@ type Letter = {
   shout?: { text: string }
   profile?: Profile
   start?: NewThread
+  category?: NewCategory
+  order?: string[]
+  move?: { thread: number; section: string }
 }
 
 type Answer = Failure | { post: number | string }
@@ -101,6 +107,12 @@ async function reply($: EngineInterface, folder: string, { id, thread, text, mem
 
 async function handle($: EngineInterface, folder: string, letter: Letter): Promise<void> {
   const { id, shout, mind, staff, permit, reaction, start, profile } = letter
+  const { category, order, move } = letter
+  if (category) return answer($, folder, id, answerFrom(await saveCategory($, category)))
+  if (order) return answer($, folder, id, answerFrom(await saveOrder($, order)))
+  if (move) {
+    return answer($, folder, id, answerFrom(await saveMove($, move.thread, move.section)))
+  }
   if (profile) return answer($, folder, id, answerFrom(await saveProfile($, profile), 1))
   if (shout) {
     const error = await saveShout($, String(shout.text))

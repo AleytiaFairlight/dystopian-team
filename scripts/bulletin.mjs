@@ -42,6 +42,7 @@ import { allEmojis, closeTo, emojiFor } from './emojis.mjs'
 import { MAX_TITLE } from './limits.mjs'
 import { readPerson, savePerson, wornBy } from './person.mjs'
 import { onlineIn } from './presence.mjs'
+import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
 import { SERVER } from './version.mjs'
 
@@ -282,6 +283,11 @@ const load = () => {
       if (known) Object.assign(known, { about: event.about, parent: event.parent })
       else categories.push({ name: event.section, about: event.about, parent: event.parent })
     }
+
+    if (event.type === 'order') {
+      const placeOf = placeIn(event.sections)
+      categories.sort((one, two) => placeOf(one.name) - placeOf(two.name))
+    }
   })
   return {
     threads,
@@ -429,6 +435,16 @@ const categoryFor = name => {
   )
 }
 
+const adopt = sections => {
+  for (const one of sections)
+    write({
+      type: 'category',
+      key: randomUUID(),
+      section: one,
+      about: 'Already in use on this board',
+    })
+}
+
 const reactionsOf = post =>
   Object.entries(post.reactions ?? {})
     .filter(([, given]) => given.length)
@@ -474,6 +490,7 @@ const teamsHere = () =>
     .map(team => ({
       slug: team.slug,
       name: team.name,
+      badge: team.badge,
       theme: team.theme,
       members: (team.members ?? []).filter(one => !hasLeft(one)),
       former: (team.members ?? []).filter(hasLeft),
@@ -881,6 +898,7 @@ const commands = {
   faces() {
     const team = teammates()
     const nickname = readPerson(folder).name
+    const nicknameOf = name => (name === 'user' ? nickname : team[name]?.nickname)
     const people = new Set([
       'user',
       ...Object.keys(roles),
@@ -896,7 +914,7 @@ const commands = {
             {
               ...faceOf(name, team[name]),
               info: infoOf(team[name]),
-              ...(name === 'user' && nickname && { nickname }),
+              ...(nicknameOf(name) && { nickname: nicknameOf(name) }),
               ...(hasLeft(team[name]) && { left: team[name].status }),
             },
           ]),
@@ -1077,17 +1095,8 @@ const commands = {
       fail(
         'Only leads and above can create or change a category. Ask one of them in the forum, and say which threads need it.',
       )
-    const loose =
-      isUser && load().categories.length === 0
-        ? [...new Set(load().threads.map(thread => thread.section))]
-        : []
-    for (const one of loose)
-      write({
-        type: 'category',
-        key: randomUUID(),
-        section: one,
-        about: 'Already in use on this board',
-      })
+    if (isUser && load().categories.length === 0)
+      adopt(new Set(load().threads.map(thread => thread.section)))
     const { categories } = load()
     const known = categories.find(one => same(one.name, name))
     const says = about?.trim().slice(0, 200) || known?.about || fail(USAGE)
@@ -1114,6 +1123,19 @@ const commands = {
       `${known ? 'Changed' : 'Created'} the category ${known?.name ?? name}${home ? `, in ${home}` : ''}.`,
     )
   },
+  order() {
+    if (!isUser) fail('Only the user changes the order of the categories.')
+    const { categories, threads } = load()
+    const isCategory = name => categories.some(one => same(one.name, name))
+    const isUsed = name => threads.some(thread => thread.section === name)
+    const sections = [...new Set(positionals.slice(1))].filter(
+      name => isCategory(name) || isUsed(name),
+    )
+    if (sections.length === 0) fail('Say which categories to put in order.')
+    adopt(sections.filter(name => !isCategory(name)))
+    write({ type: 'order', sections })
+    console.log('Saved the order of the categories.')
+  },
   move() {
     if (!from || !section) fail(USAGE)
     const thread = wanted()
@@ -1126,7 +1148,8 @@ const commands = {
   profile() {
     if (!isUser) fail('Only the user changes their own profile.')
     try {
-      savePerson(folder, JSON.parse(typedProfile ?? ''), membersHere())
+      const nicknames = Object.values(teammates()).flatMap(one => one.nickname ?? [])
+      savePerson(folder, JSON.parse(typedProfile ?? ''), [...membersHere(), ...nicknames])
     } catch (error) {
       fail(error.message)
     }

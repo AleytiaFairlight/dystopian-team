@@ -22,6 +22,8 @@ const options = (select, list, wanted = select.value) => {
   select.value = list.some(([value]) => value === wanted) ? wanted : (list[0]?.[0] ?? '')
 }
 
+const calledIn = (team, name) => team?.members.find(one => one.name === name)?.nickname || name
+
 const jobIn = root => {
   const field = name => fieldOf(root, name)
   const quirks = root.querySelector('.quirks')
@@ -53,7 +55,7 @@ const jobIn = root => {
       )
       options(
         field('reportsTo'),
-        [['', 'Not set'], ...bosses.map(one => [one, one])],
+        [['', 'Not set'], ...bosses.map(one => [one, calledIn(team, one)])],
         job.reportsTo,
       )
       for (const name of ['role', 'speciality', 'level', 'effort'])
@@ -128,7 +130,8 @@ const drawLeave = isNew => {
       : {},
     one?.name,
   )
-  leaveButton.textContent = (isFiring ? 'Fire' : 'Retire') + (one ? ` ${one.name}` : '')
+  leaveButton.textContent =
+    (isFiring ? 'Fire' : 'Retire') + (one ? ` ${one.nickname || one.name}` : '')
 }
 
 const drawStaff = () => {
@@ -150,7 +153,10 @@ const drawStaff = () => {
     teams.flatMap(team =>
       team.members
         .filter(one => !one.isFixed)
-        .map(one => [JSON.stringify([team.name, one.name]), `${one.name}, ${one.role}`]),
+        .map(one => [
+          JSON.stringify([team.name, one.name]),
+          `${one.nickname || one.name}, ${one.role}`,
+        ]),
     ),
   )
   drawLeave(who.value !== was)
@@ -220,7 +226,7 @@ staffButton(leaveView, async () => {
   return said
 })
 document.addEventListener('click', async event => {
-  const link = event.target.closest('.staff')
+  const link = event.target.closest('.staff:not(.label, .crew-tools)')
   if (!link) return
   const { team, name, opening } = link.dataset
 

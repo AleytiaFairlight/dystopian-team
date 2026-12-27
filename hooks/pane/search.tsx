@@ -103,7 +103,7 @@ export function Results(
 ) {
   const { Box, Text } = $.ui.resolve(e)
   const authors = [...new Set(view.threads.flatMap(messagesOf).map(post => post.from))]
-  const aliasOf = (name: string) => (name === PERSON ? `you ${nameOf(view, name)}` : '')
+  const aliasOf = (name: string) => `${name === PERSON ? 'you ' : ''}${nameOf(view, name)}`
   const members = authors.filter(name =>
     hasWords(`${name} ${aliasOf(name)} ${roleOf(view, name) ?? ''}`, words),
   )

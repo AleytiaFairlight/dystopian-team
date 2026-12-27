@@ -2,12 +2,12 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Message, Picture, Thread } from '../../types'
 import { openComposer } from '../board/compose'
-import { reactAsPerson } from '../board/posts'
+import { moveAsPerson, reactAsPerson } from '../board/posts'
 import { openOutside } from '../board/scripts'
 import { colorOf, fit } from '../lib/looks'
 import { PERSON } from '../lib/names'
 import { clock, counted, took } from '../lib/text'
-import { lastOf, messagesOf } from '../lib/threads'
+import { lastOf, messagesOf, pathOf, placesOf } from '../lib/threads'
 import { updateOpened, updatePicking } from '../state'
 import { Author, Avatar, Presence, Role } from './people'
 import { Question } from './questions'
@@ -160,7 +160,15 @@ function Post(
 }
 
 export function ThreadPage($: EngineInterface, e: PaneInput, view: View, thread: Thread) {
-  const { Box, Text, Button } = $.ui.resolve(e)
+  const { Box, Text, Button, Select } = $.ui.resolve(e)
+  const places = placesOf(view.categories, view.threads)
+  const moving = `move-${thread.id}`
+  const isMoving = view.picking === moving
+  const move = (section: string) => {
+    void updatePicking($, () => null)
+    if (section === thread.section) return
+    void moveAsPerson($, thread.id, section).catch(() => $.ui.toast("Couldn't move the thread."))
+  }
   const posts = messagesOf(thread)
   const texts = textsOf(posts)
   const reply = () => {
@@ -189,9 +197,24 @@ export function ThreadPage($: EngineInterface, e: PaneInput, view: View, thread:
       <Box flexDirection="column" overflowY="scroll">
         {posts.map((post, index) => Post($, e, view, thread, post, index, texts[index] ?? ''))}
       </Box>
-      <Button key="reply" onPress={reply}>
-        <Text color="suggestion">reply</Text>
-      </Button>
+      <Box flexWrap="wrap" columnGap={1}>
+        <Button key="reply" onPress={reply}>
+          <Text color="suggestion">reply</Text>
+        </Button>
+        <Text dimColor>·</Text>
+        <Button key="move" onPress={() => updatePicking($, () => (isMoving ? null : moving))}>
+          <Text color="suggestion">{isMoving ? 'close' : 'move'}</Text>
+        </Button>
+        {isMoving && (
+          <Select
+            key="move-to"
+            label="Move to"
+            value={thread.section}
+            options={places.map(one => ({ value: one.name, label: pathOf(one) }))}
+            onSelect={move}
+          />
+        )}
+      </Box>
     </Box>
   )
 }

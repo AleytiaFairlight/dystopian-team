@@ -55,7 +55,7 @@ export const QUESTION = icon(
 export const sendRow = label => html`
   <div class="send">
     <button type="button" class="button">${label}</button>
-    <span class="small state" role="status"></span>
+    <span class="small state own" role="status"></span>
   </div>
 `
 

@@ -1,7 +1,8 @@
+import { badgeChoices, crest, teamChip } from './badges.mjs'
 import { idOf } from './forum.mjs'
 import { capital, counted, dateOf, escape, html } from './html.mjs'
 import { skillButtons, skillId } from './memory.mjs'
-import { BOLT, BRAIN, box, crumbs, paneBoxes, paneRow } from './parts.mjs'
+import { BOLT, BRAIN, box, crumbs, paneBoxes, paneRow, sendRow } from './parts.mjs'
 import { slug } from './people.mjs'
 import { relationsPane } from './relations.mjs'
 import { postCount } from './threads.mjs'
@@ -28,7 +29,31 @@ function crewsIn(team) {
 
 const crewId = (team, boss) => `team-${slug(team.name)}-${boss ? slug(boss.name) : 'others'}`
 
-const crewName = boss => `${escape(boss.name)}'s team`
+const usualName = boss => `${boss.nickname ?? boss.name}'s team`
+
+export const crewName = boss => boss.crew?.name ?? usualName(boss)
+
+export const crewCrest = boss => crest(boss.crew?.badge, crewName(boss))
+
+const labelButton = (team, boss) => {
+  const { name = '', badge = '' } = boss ? (boss.crew ?? {}) : team
+  const data = `data-team="${escape(team.name)}" data-lead="${escape(boss?.name ?? '')}" data-name="${escape(name)}" data-badge="${escape(badge)}" data-usual="${escape(boss ? usualName(boss) : team.name)}"`
+  return `<button type="button" class="button staff label" aria-haspopup="dialog" ${data}>Name and badge</button>`
+}
+
+export const labelDialog = () => html`
+  <dialog class="box me-box crest-box" aria-labelledby="crest-title">
+    <h3><span id="crest-title">Name and badge</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <div class="answer">
+      <div class="form">
+        <label>Name<input type="text" maxlength="40" autocomplete="off"></label>
+        <p class="small label-note" hidden>Only shown to you. Agents keep using the real name, and tagging the nickname reaches them.</p>
+        ${badgeChoices()}
+        ${sendRow('Save')}
+      </div>
+    </div>
+  </dialog>
+`
 
 export function teamParts(forum) {
   const { download, taggers, mateOf, leftOf, memberOf, roleOf, user, face, status } = forum
@@ -36,14 +61,24 @@ export function teamParts(forum) {
   const teamOf = name => escape(mateOf(name).team.name)
 
   const crewLink = (team, boss) =>
-    `<a href="#${crewId(team, boss)}">${boss ? crewName(boss) : escape(team.name)}</a>`
+    `<a href="#${crewId(team, boss)}">${boss ? crewCrest(boss) : crest(team.badge, team.name)}</a>`
 
   const homeOf = name => {
     const { team, saved } = mateOf(name) ?? {}
     if (!team) return ''
-    if (leftOf(name)) return escape(team.name)
+    if (leftOf(name)) return crest(team.badge, team.name)
     const isLead = reportsIn(team, saved).length > 0
     return crewLink(team, bossIn(team, saved) ?? (isLead ? saved : undefined))
+  }
+
+  const chip = name => {
+    const { team, saved } = mateOf(name) ?? {}
+    if (!team) return ''
+    const boss = bossIn(team, saved) ?? (reportsIn(team, saved).length ? saved : undefined)
+    const hasOwn = !leftOf(name) && (boss?.crew?.name || boss?.crew?.badge)
+    return hasOwn
+      ? teamChip(boss.crew.badge, crewName(boss), crewId(team, boss))
+      : teamChip(team.badge, team.name, 'teams')
   }
 
   const leaving = (name, kind) => {
@@ -56,6 +91,13 @@ export function teamParts(forum) {
     if (!download) return ''
     const data = `data-name="${escape(name)}" data-team="${teamOf(name)}"`
     return `<button type="button" class="button staff back" ${data}>Bring back</button>`
+  }
+
+  const renaming = name => {
+    const { team, saved } = mateOf(name) ?? {}
+    if (!download || !team || leftOf(name)) return ''
+    const data = `data-member="${escape(name)}" data-team="${teamOf(name)}" data-name="${escape(saved.nickname ?? '')}" data-usual="${escape(name)}"`
+    return `<button type="button" class="button staff label" aria-haspopup="dialog" ${data}>Nickname</button>`
   }
 
   const mark = (href, icon, count, label) =>
@@ -99,7 +141,7 @@ export function teamParts(forum) {
   `
 
   const formerRow = ({ name, status: how, leftReason, replacedBy, leftAt }) => html`
-    <tr data-find="${escape(`${name} ${roleOf(name)} ${how}`)}">
+    <tr data-find="${escape(`${forum.shown(name)} ${name} ${roleOf(name)} ${how}`)}">
       <td>
         <div class="row">
           ${face(name)}
@@ -132,19 +174,19 @@ export function teamParts(forum) {
       </table>
     `
 
-  return { crewLink, homeOf, leaving, returning, cards, formerTable }
+  return { chip, crewName, crewLink, homeOf, leaving, returning, renaming, cards, formerTable }
 }
 
 export function teamsView(forum) {
   const { teams, download, awake, posted, inline, crewLink, cards, formerTable } = forum
-  const { everyone, user, face, status, skillsOf, linesSavedBy } = forum
+  const { everyone, user, face, status, skillsOf, linesSavedBy, shown } = forum
   if (!teams.length) return ''
 
   const opening = team => one => {
     const details = [
       worksOn(one),
-      one.reportsTo && `reports to ${one.reportsTo}`,
-      one.replaces && `replaces ${one.replaces}`,
+      one.reportsTo && `reports to ${shown(one.reportsTo)}`,
+      one.replaces && `replaces ${shown(one.replaces)}`,
     ]
 
     const data = `data-opening="${escape(one.id)}" data-team="${escape(team.name)}"`
@@ -192,7 +234,7 @@ export function teamsView(forum) {
           ${download && html`Skills created: <b>${skillCount}</b>`}
         </p>
         ${crews.length > 1 && html`<p>${links.join(', ')}</p>`}
-        ${download && html`<p>${hire}</p>`}
+        ${download && html`<p>${hire} ${labelButton(team)}</p>`}
       </div>
     `
   }
@@ -201,19 +243,20 @@ export function teamsView(forum) {
     const crews = crewsIn(team)
 
     const labelOf = boss => {
-      if (boss) return crewName(boss)
+      if (boss) return crewCrest(boss)
       return crews.length > 1 ? 'Everyone else' : 'Members'
     }
 
     const crewBox = ({ boss, crew }) => html`
       <div class="box" id="${crewId(team, boss)}">
         <h3>${labelOf(boss)}</h3>
+        ${download && boss && html`<div class="crew-tools staff">${labelButton(team, boss)}</div>`}
         ${cards(crew, { boss, isStaff: true })}
       </div>
     `
 
     return html`
-      ${box(escape(team.name), summary(team, crews))}
+      ${box(crest(team.badge, team.name), summary(team, crews))}
       ${openingsIn(team)}
       ${crews.map(crewBox)}
       ${formerTable(team.former)}
@@ -295,7 +338,7 @@ export function membersView(forum) {
   `
 
   const memberRow = ({ name, written, received }) => html`
-    <tr data-find="${escape(`${shown(name)} ${roleOf(name)}`)}">
+    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}">
       ${nameAndRole(name)}
       ${teams.length > 0 && html`<td class="when">${homeOf(name)}</td>`}
       <td class="number">${written.filter(({ place }) => place === 1).length}</td>
@@ -305,7 +348,7 @@ export function membersView(forum) {
   `
 
   const waitingRow = ({ name }) => html`
-    <tr data-find="${escape(`${name} ${roleOf(name)}`)}">
+    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}">
       ${nameAndRole(name)}
       <td class="when">${homeOf(name)}</td>
     </tr>

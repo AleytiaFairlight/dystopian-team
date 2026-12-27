@@ -15,6 +15,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { GENDERS, clothesFor, lookFor, problemWith } from './faces.mjs'
+import { BADGES } from './page/badges.mjs'
+import { readPerson } from './person.mjs'
 
 const USAGE = `Usage:
   list             list the saved teams and how they did
@@ -38,6 +40,12 @@ const USAGE = `Usage:
                    bring back someone who was retired or fired
   promote <team> <member>
                    raise a junior to mid, on sonnet, with JSON on stdin: {"reason"}
+  rename <team>    change the name or badge of a team, or of the group one member leads, with JSON on stdin:
+                   {"name", "badge", "lead": "<member>"}. Leave out what stays the same. An empty badge removes it.
+                   The old name of a team keeps working in every command.
+  nickname <team> <member>
+                   set the name the user sees for someone, with JSON on stdin: {"nickname"}. Empty removes it.
+                   Agents keep using the real name.
   look <team> <member>
                    change someone's avatar, with only the parts to change as JSON on stdin:
                    {"gender", "skin": 0 to 5, "hair", "hairColor", "beard", "clothes", "mouth", "brows", "eyes", "extras": []}
@@ -46,6 +54,8 @@ Every member has a folder of their own, <team>/members/<name>, with their memory
 A member is {"name", "role", "model", "effort", "gender", "level", "reportsTo", "speciality", "character"}. Name, role and model are required.
 The gender is female, male or neutral. The avatar is made from it once, and saved as "look".`
 
+const MAX_NAME = 40
+const LABELS = { name: true, badge: true }
 const OUTCOMES = ['done', 'partly', 'failed']
 const folder = join(homedir(), '.claude', 'forum-teams')
 const bulletin = join(import.meta.dirname, 'bulletin.mjs')
@@ -59,13 +69,30 @@ const fail = message => {
 const isText = value => typeof value === 'string' && value.trim() !== ''
 const need = (isGood, message) => isGood || fail(message)
 
-const pathOf = name => {
-  const slug = name
+const slugOf = name =>
+  name
     .normalize('NFKD')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-|-$/g, '')
-  return slug ? join(folder, `${slug}.json`) : fail('The team needs a name.')
+
+const isCalled = (path, slug) => {
+  try {
+    return slugOf(JSON.parse(readFileSync(path, 'utf8')).name) === slug
+  } catch {
+    return false
+  }
+}
+
+const pathOf = name => {
+  const slug = slugOf(name) || fail('The team needs a name.')
+  const files = existsSync(folder) ? readdirSync(folder) : []
+  return (
+    files
+      .filter(file => file.endsWith('.json'))
+      .map(file => join(folder, file))
+      .find(path => isCalled(path, slug)) ?? join(folder, `${slug}.json`)
+  )
 }
 
 const load = path => {
@@ -199,6 +226,8 @@ const add = (team, given, { replaces, reports = [] } = {}) => {
         ? `${known.name} is already in ${team.name}.`
         : `${known.name} was in ${team.name} and is ${known.status}. Use another name, or bring them back with: rehire`),
   )
+  const nicknamed = team.members.find(other => same(other.nickname ?? '', one.name))
+  need(!nicknamed, `${one.name} is the nickname of ${nicknamed?.name}. Use another name.`)
   const [dressed] = dress(checkMembers([...team.members, one]).slice(-1))
   const now = new Date().toISOString()
 
@@ -208,11 +237,15 @@ const add = (team, given, { replaces, reports = [] } = {}) => {
     ...(isHere(other) && reports.some(name => same(name, other.name)) && { reportsTo: one.name }),
   }))
 
+  const crew = replaces && findMember(team.members, replaces)?.crew
   const open = openRun(team)
   return {
     ...team,
     updatedAt: now,
-    members: [...members, { ...dressed, joinedAt: now, ...(replaces && { replaces }) }],
+    members: [
+      ...members,
+      { ...dressed, joinedAt: now, ...(replaces && { replaces }), ...(crew && { crew }) },
+    ],
     runs: team.runs.map(run => (run === open ? { ...run, team: [...run.team, inRun(one)] } : run)),
   }
 }
@@ -465,6 +498,79 @@ const commands = {
     save(path, { ...team, updatedAt: now })
     console.log(`${one.name} is now ${one.role}, on sonnet.`)
   },
+  rename() {
+    const { path, team } = wanted()
+    const { name: given, badge, lead } = input()
+    const name = given === undefined ? undefined : String(given).replace(/\s+/g, ' ').trim()
+    need(name !== undefined || badge !== undefined, 'Give a name or a badge.')
+    need((name ?? '').length <= MAX_NAME, `A team name has at most ${MAX_NAME} characters.`)
+    need(
+      !badge || Object.hasOwn(BADGES, badge),
+      `The badge is one of: ${Object.keys(BADGES).join(', ')}.`,
+    )
+    const updatedAt = new Date().toISOString()
+    const change = old => {
+      const next = {
+        ...old,
+        ...(name !== undefined && { name }),
+        ...(badge !== undefined && { badge }),
+      }
+      return Object.fromEntries(
+        Object.entries(next).filter(([key, value]) => value || !(key in LABELS)),
+      )
+    }
+
+    if (lead !== undefined) {
+      const boss =
+        findMember(team.members, lead) ?? fail(`${team.name} has no member called "${lead}".`)
+      const crew = change(boss.crew ?? {})
+      const members = team.members.map(one => (one === boss ? { ...one, crew } : one))
+      save(path, { ...team, updatedAt, members })
+      return console.log(`Saved ${crew.name ?? `${boss.name}'s team`}.`)
+    }
+
+    if (name !== undefined) {
+      const other = pathOf(name)
+      need(other === path || !existsSync(other), `There is already a team called ${name}.`)
+    }
+    const next = { ...change(team), updatedAt }
+    save(path, next)
+    console.log(
+      next.name === team.name ? `Saved ${team.name}.` : `${team.name} is now called ${next.name}.`,
+    )
+  },
+  nickname() {
+    const member = rest.pop()
+    const { path, team } = wanted()
+    const one =
+      findMember(team.members, member) ?? fail(`${team.name} has no member called "${member}".`)
+    const nickname = String(input().nickname ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    const isPlain = !nickname || same(nickname, one.name)
+    if (!isPlain) {
+      checkName(nickname)
+      const person = readPerson(join(homedir(), '.claude', 'bulletins')).name
+      const isTaken =
+        same(nickname, person) ||
+        team.members.some(
+          other =>
+            other !== one &&
+            [other.name, other.nickname].some(name => name && same(name, nickname)),
+        )
+      need(!isTaken, `${nickname} is already somebody here. Pick another nickname.`)
+    }
+    const { nickname: _, ...others } = one
+    const next = isPlain ? others : { ...others, nickname }
+    save(path, {
+      ...team,
+      updatedAt: new Date().toISOString(),
+      members: team.members.map(other => (other === one ? next : other)),
+    })
+    console.log(
+      isPlain ? `${one.name} has no nickname now.` : `${one.name} is shown as ${nickname}.`,
+    )
+  },
   look() {
     const member = rest.pop()
     const { path, team } = wanted()
@@ -515,14 +621,14 @@ const commands = {
 
     save(path, {
       ...old,
-      name,
+      name: old.name ?? name,
       theme,
       updatedAt: now,
       members,
       performance: performanceOf(runs),
       runs,
     })
-    console.log(`Saved ${name} in ${path}. This is run ${runs.length}.`)
+    console.log(`Saved ${old.name ?? name} in ${path}. This is run ${runs.length}.`)
   },
   finish() {
     const { path, team } = wanted()
