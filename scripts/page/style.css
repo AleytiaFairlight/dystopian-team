@@ -2616,3 +2616,9 @@ td .staff {
 .move-box {
   width: min(600px, calc(100vw - 24px));
 }
+
+@media (min-width: 681px) {
+  .who .team-chip {
+    display: flex;
+  }
+}
