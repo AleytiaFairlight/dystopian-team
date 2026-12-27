@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { runInNewContext } from 'node:vm'
 
 const root = resolve(import.meta.dirname, '..')
 const home = () => {
@@ -365,4 +366,15 @@ test('a phone needs the link, sees only its board, and is cut off when told', as
   const gone = new Promise(done => server.once('exit', done))
   run(folder, mine, 'bulletin.mjs', ['phone', '--off', '--from', 'User', '--key', randomUUID()])
   await gone
+})
+
+test('a phone on plain http signs posts the way the terminal checks them', async () => {
+  const script = readFileSync(join(root, 'scripts/page/client/hash.js'), 'utf8')
+  const hashOf = runInNewContext(`${script};hashOf`, { crypto: {} })
+
+  for (const size of [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000, 70_000]) {
+    const bytes = randomBytes(size)
+    const signed = Buffer.from(await hashOf(new Uint8Array(bytes))).toString('hex')
+    assert.equal(signed, createHash('sha256').update(bytes).digest('hex'))
+  }
 })

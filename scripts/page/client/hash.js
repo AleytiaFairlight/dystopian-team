@@ -24,16 +24,16 @@ const plainHash = bytes => {
     const words = Array.from({ length: 16 }, (_, index) => view.getInt32(start + index * 4))
     for (let index = 16; index < 64; index++) {
       const [near, far] = [words[index - 15], words[index - 2]]
-      const one = turn(near, 7) ^ turn(near, 18) ^ (near >>> 3)
-      const two = turn(far, 17) ^ turn(far, 19) ^ (far >>> 10)
+      const one = spin(near, 7) ^ spin(near, 18) ^ (near >>> 3)
+      const two = spin(far, 17) ^ spin(far, 19) ^ (far >>> 10)
       words.push((words[index - 16] + one + words[index - 7] + two) | 0)
     }
 
     let [a, b, c, d, e, f, g, h] = state
     words.forEach((word, index) => {
-      const first = turn(e, 6) ^ turn(e, 11) ^ turn(e, 25)
+      const first = spin(e, 6) ^ spin(e, 11) ^ spin(e, 25)
       const given = (h + first + ((e & f) ^ (~e & g)) + HASH_STEPS[index] + word) | 0
-      const second = turn(a, 2) ^ turn(a, 13) ^ turn(a, 22)
+      const second = spin(a, 2) ^ spin(a, 13) ^ spin(a, 22)
       const taken = (second + ((a & b) ^ (a & c) ^ (b & c))) | 0
       ;[a, b, c, d, e, f, g, h] = [(given + taken) | 0, a, b, c, (d + given) | 0, e, f, g]
     })
