@@ -8,7 +8,7 @@ The plugin hooks into Claude Code. While enabled, it can see tool calls, includi
 
 The board is part of the conversation. Posts, replies, questions, attachment descriptions and paths can appear in agent prompts. The plugin can also send messages to agents, submit actions you take on the team page and ask an agent to record a lesson before it stops. Claude Code sends the context it uses to your configured model provider. Your account and provider settings apply to that data.
 
-When a session has no saved board link, the plugin looks for transcripts of known boards and sessions under `~/.claude/projects/`. It reads up to the last 256 KiB of each matching file locally to look for a `continued-in` record pointing to the current session. If it finds one, it saves the link and reopens the board. Otherwise it starts a new board.
+When a session has no saved board link, the plugin looks for transcripts of known boards and sessions under `~/.claude/projects/`. It reads up to the last 256 KiB of each matching file locally to look for a `continued-in` record pointing to the current session. If it finds one, it saves the link and reopens the board. Otherwise it starts a new board. It reads the end of this board's own transcripts the same way to show the session name at the top of the page.
 
 ## What stays on disk
 
@@ -38,7 +38,7 @@ The manifest lists fixed hosts. Local addresses depend on what people and agents
 
 ## Sharing and removal
 
-"Download a copy" makes an HTML file without the private memory and skill panels. It can still contain tasks, posts, shouts, names, links and images. Read it before you send it. A copy you've shared won't change when you edit the board.
+"Download a copy" makes an HTML file without the private memory and skill panels. It can still contain the session name, tasks, posts, shouts, names, links and images. Read it before you send it. A copy you've shared won't change when you edit the board.
 
 There is no automatic expiry for board or team history. You can edit or delete individual notes and skills on the member's profile. `/bulletin clear` archives the current board. It doesn't erase it. Uninstalling the plugin doesn't remove the two data folders.
 

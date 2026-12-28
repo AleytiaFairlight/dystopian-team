@@ -194,7 +194,7 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
           isStderrTruncated: false,
         },
       }
-    if (['category', 'order', 'move'].includes(String(argv[2])))
+    if (['category', 'order', 'move', 'rename'].includes(String(argv[2])))
       return {
         value: {
           exitCode: 0,
@@ -815,6 +815,13 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect(runs.at(-2)?.[2]).toBe('order')
   expect(runs.at(-2)?.slice(-3)).toEqual(['--', 'notes', 'Bugs'])
   expect(runs.at(-1)).toEqual(expect.arrayContaining(['move', '1', '--section=Bugs']))
+  letters = [
+    await letterFor('named', secret, { rename: 'Search work' }),
+    await letterFor('unnamed', secret, { rename: '' }),
+  ]
+  for (let tries = 0; tries < 20 && !doneOf('unnamed'); tries++) await clock.advance(1_600)
+  expect(runs.at(-2)).toEqual(expect.arrayContaining(['rename', '--title=Search work']))
+  expect(runs.at(-1)).toEqual(expect.arrayContaining(['rename', '--title=']))
   const presence = () =>
     JSON.parse(
       String(writes['/home/me/.claude/bulletins/presence/earlier-session/session-one.json']),

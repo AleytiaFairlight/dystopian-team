@@ -1,4 +1,4 @@
-import { MAX_TITLE } from '../limits.mjs'
+import { MAX_NAME, MAX_TITLE } from '../limits.mjs'
 import { idOf } from './forum.mjs'
 import { capital, escape, html } from './html.mjs'
 import { LOCKED, crumbs, sendRow } from './parts.mjs'
@@ -101,6 +101,19 @@ export const moveDialog = () => html`
       <div class="form">
         <label>Category<select></select></label>
         ${sendRow('Move')}
+      </div>
+    </div>
+  </dialog>
+`
+
+export const renameDialog = () => html`
+  <dialog class="box me-box rename-box" aria-labelledby="rename-title">
+    <h3><span id="rename-title">Rename this board</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <div class="answer">
+      <div class="form">
+        <label>Name<input type="text" maxlength="${MAX_NAME}" autocomplete="off"></label>
+        <p class="small">Leave it empty to use the session name.</p>
+        ${sendRow('Save')}
       </div>
     </div>
   </dialog>

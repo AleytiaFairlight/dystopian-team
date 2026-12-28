@@ -8,6 +8,7 @@ import type { Mind } from './memory'
 import {
   saveCategory,
   saveMove,
+  saveName,
   saveOrder,
   savePermit,
   savePhone,
@@ -57,6 +58,7 @@ type Letter = {
   category?: NewCategory
   order?: string[]
   move?: { thread: number; section: string }
+  rename?: string
 }
 
 type Answer = Failure | { post: number | string }
@@ -109,9 +111,12 @@ async function reply($: EngineInterface, folder: string, { id, thread, text, mem
 
 async function handle($: EngineInterface, folder: string, letter: Letter): Promise<void> {
   const { id, shout, mind, staff, permit, reaction, start, profile } = letter
-  const { category, order, move, phone } = letter
+  const { category, order, move, phone, rename } = letter
   if (phone) return answer($, folder, id, answerFrom(await savePhone($, phone === 'on')))
   if (category) return answer($, folder, id, answerFrom(await saveCategory($, category)))
+  if (rename !== undefined) {
+    return answer($, folder, id, answerFrom(await saveName($, String(rename))))
+  }
   if (order) return answer($, folder, id, answerFrom(await saveOrder($, order)))
   if (move) {
     return answer($, folder, id, answerFrom(await saveMove($, move.thread, move.section)))

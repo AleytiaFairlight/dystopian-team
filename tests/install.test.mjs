@@ -378,3 +378,46 @@ test('a phone on plain http signs posts the way the terminal checks them', async
     assert.equal(signed, createHash('sha256').update(bytes).digest('hex'))
   }
 })
+
+test('the page is named after the session, with the team underneath, until the user renames it', () => {
+  const folder = home()
+  const session = randomUUID()
+  const members = [{ name: 'Ann', model: 'opus', role: 'scout' }]
+  const team = JSON.stringify({ name: 'Rome', theme: 'None', task: 'One', members })
+  run(folder, session, 'teams.mjs', ['start'], team)
+  const headOf = (...args) => {
+    const page = run(folder, session, 'bulletin.mjs', ['html', ...args])
+    return [page.match(/<h1>(.*?)<\/h1>/)[1], page.match(/<p class="crews">(.*?)<\/p>/)?.[1]]
+  }
+  const rename = name =>
+    run(folder, session, 'bulletin.mjs', [
+      'rename',
+      ...['--from', 'User', '--key', randomUUID(), `--title=${name}`],
+    ])
+  assert.deepEqual(headOf(), ['Rome', undefined])
+
+  const projects = join(folder, '.claude', 'projects', 'sample')
+  mkdirSync(projects, { recursive: true })
+  const titles = [
+    { type: 'custom-title', customTitle: 'Fix <search>' },
+    { type: 'ai-title', aiTitle: 'Something else' },
+  ]
+  const save = lines =>
+    writeFileSync(
+      join(projects, `${session}.jsonl`),
+      lines.map(line => JSON.stringify(line)).join('\n'),
+    )
+  save(titles.slice(1))
+  assert.deepEqual(headOf(), ['Something else', 'Rome'])
+  save(titles)
+  assert.deepEqual(headOf(), ['Fix &lt;search&gt;', 'Rome'])
+
+  rename('  My   board ')
+  assert.deepEqual(headOf('--link', '/x'), ['My board', 'Rome'])
+  rename('')
+  assert.deepEqual(headOf(), ['Fix &lt;search&gt;', 'Rome'])
+  assert.throws(
+    () => run(folder, session, 'bulletin.mjs', ['rename', '--from', 'Ann', '--title', 'Mine']),
+    /Only the user/,
+  )
+})

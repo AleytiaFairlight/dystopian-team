@@ -58,6 +58,7 @@ const update = async () => {
 
   for (const part of ['main', '.brand', '.foot', '#faces', '.me'])
     morph(document.querySelector(part), now.querySelector(part))
+  name = now.title
   drawStaff()
   drawMinds()
   drawPanes()

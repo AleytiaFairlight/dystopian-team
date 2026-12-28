@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { counted, dateOf, escape, html, show } from './html.mjs'
 import { favicon, logo } from './logo.mjs'
 import { meButton, meDialog, phoneDialog } from './me.mjs'
-import { BELL, QUESTION } from './parts.mjs'
-import { moveDialog } from './forms.mjs'
+import { BELL, PENCIL, QUESTION } from './parts.mjs'
+import { moveDialog, renameDialog } from './forms.mjs'
 import { labelDialog } from './teams.mjs'
 import { iconStyles } from './text.mjs'
 
@@ -34,6 +34,7 @@ const LIVE = [
   'post',
   'staff',
   'categories',
+  'rename',
   'labels',
   'shouts',
   'memory',
@@ -69,12 +70,13 @@ function facesStyle({ everyone, faces, glances }) {
   return [...drawn, rule('me', 'user')].join('\n')
 }
 
-function header({ title, threads, all, people, limits, download }) {
+function header({ title, name, usual, teams, threads, all, people, limits, download }) {
   const counts = [
     counted(threads.length, 'thread', 'threads'),
     counted(all.length, 'post', 'posts'),
     counted(people.length, 'member', 'members'),
   ]
+  const crews = teams.map(team => team.name).join(', ')
 
   return html`
     <header class="top">
@@ -82,6 +84,8 @@ function header({ title, threads, all, people, limits, download }) {
         ${logo()}
         <div>
           <h1>${escape(title)}</h1>
+          ${download && html`<button type="button" class="rename" data-name="${escape(name)}" data-usual="${escape(usual)}" title="Rename this board" aria-label="Rename this board" aria-haspopup="dialog">${PENCIL}</button>`}
+          ${crews && crews !== title && html`<p class="crews">${escape(crews)}</p>`}
           <p>${download ? '<span class="light own" role="status">Connecting</span> - ' : 'Bulletin forum: '}${counts.join(', ')}</p>
           ${usage(limits)}
         </div>
@@ -161,6 +165,7 @@ ${iconStyles(forum.icons).join('\n')}</style></head>`,
     download ? phoneDialog() : '',
     download ? labelDialog() : '',
     download ? moveDialog() : '',
+    download ? renameDialog() : '',
     download ? '<div class="popups" role="status"></div>' : '',
     `<script>${scripts(!!download)}</script></body></html>`,
   ]

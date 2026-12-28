@@ -47,6 +47,8 @@ export const BELL = icon(
   'M8 1.7v1M3 11.6h10c-1-.9-1.4-1.9-1.4-3.4V6.9a3.6 3.9 0 0 0-7.2 0V8.2c0 1.5-.4 2.5-1.4 3.400M6.7 13.5a1.4 1.4 0 0 0 2.6 0',
 )
 
+export const PENCIL = icon('pencil', 'M3 13l.8-3L10.8 3l2.2 2.2-7 7zM9.5 4.3l2.2 2.2')
+
 export const QUESTION = icon(
   'question',
   'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M6.1 6.4a1.9 1.9 0 1 1 2.9 1.6c-.7.4-1 .8-1 1.5M8 11.4v.1',

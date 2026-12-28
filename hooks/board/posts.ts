@@ -253,6 +253,13 @@ export async function saveCategory($: EngineInterface, category: NewCategory): P
   return 'error' in made ? made : { text: `Created the category ${made.name}.` }
 }
 
+export async function saveName($: EngineInterface, name: string): Promise<Outcome> {
+  const args = ['rename', ...(await asPerson($)), `--title=${name}`]
+  const result = await runBulletin($, args)
+  await refresh($)
+  return outcomeOf(result, 200)
+}
+
 export async function saveOrder($: EngineInterface, names: string[]): Promise<Outcome> {
   const result = await runBulletin($, ['order', ...(await asPerson($)), '--', ...names])
   await refresh($)

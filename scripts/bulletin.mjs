@@ -13,6 +13,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -39,7 +40,7 @@ import {
   skillsIn,
 } from './minds.mjs'
 import { allEmojis, closeTo, emojiFor } from './emojis.mjs'
-import { MAX_TITLE } from './limits.mjs'
+import { MAX_NAME, MAX_TITLE } from './limits.mjs'
 import { readPerson, savePerson, wornBy } from './person.mjs'
 import { addressHere, newToken, readPhone, savePhone } from './phone.mjs'
 import { onlineIn } from './presence.mjs'
@@ -201,19 +202,21 @@ const endOf = path => {
   return buffer.toString('utf8')
 }
 
-const isContinuedHere = id =>
+const transcriptsOf = id =>
   list(projects)
     .map(project => join(projects, project, `${id}.jsonl`))
     .filter(existsSync)
-    .some(path =>
-      endOf(path)
-        .split('\n')
-        .some(
-          line =>
-            line.includes('"type":"continued-in"') &&
-            line.includes(`"continuedInSessionId":"${session}"`),
-        ),
-    )
+
+const isContinuedHere = id =>
+  transcriptsOf(id).some(path =>
+    endOf(path)
+      .split('\n')
+      .some(
+        line =>
+          line.includes('"type":"continued-in"') &&
+          line.includes(`"continuedInSessionId":"${session}"`),
+      ),
+  )
 
 const findBoard = () => {
   if (existsSync(join(links, session))) return linkOf(session)
@@ -232,7 +235,33 @@ const file = join(folder, `${board}.jsonl`)
 const seenFolder = join(folder, 'seen', board)
 mkdirSync(seenFolder, { recursive: true, mode: 0o700 })
 
+const titleIn = path => {
+  const titles = endOf(path)
+    .split('\n')
+    .filter(line => /^\{"type":"(custom|ai)-title"/.test(line))
+    .flatMap(line => {
+      try {
+        return [JSON.parse(line)]
+      } catch {
+        return []
+      }
+    })
+  return (
+    titles.findLast(one => one.customTitle)?.customTitle ??
+    titles.findLast(one => one.aiTitle)?.aiTitle
+  )
+}
+
+const sessionName = () =>
+  [board, ...list(links).filter(id => id !== board && linkOf(id) === board)]
+    .flatMap(transcriptsOf)
+    .map(path => ({ path, at: statSync(path).mtimeMs }))
+    .sort((one, two) => two.at - one.at)
+    .map(({ path }) => titleIn(path))
+    .find(Boolean)
+
 const load = () => {
+  let name = ''
   const threads = []
   const roles = {}
   const genders = {}
@@ -249,6 +278,7 @@ const load = () => {
       if (event.gender) genders[event.from.toLowerCase()] = event.gender
     }
 
+    if (event.type === 'rename') name = event.title
     if (event.type === 'shout' && event.from === 'User') shouts.push(event)
     if (event.type === 'permit') permits[event.member.toLowerCase()] = event.isAllowed
     if (event.type === 'thread') threads.push({ ...event, id: threads.length + 1, replies: [] })
@@ -291,6 +321,7 @@ const load = () => {
     }
   })
   return {
+    name,
     threads,
     roles,
     genders,
@@ -905,7 +936,8 @@ const commands = {
   async html() {
     const { pageOf } = await import('./page.mjs')
     const { iconsFor } = await import('./icons.mjs')
-    const { threads, categories, shouts } = load()
+    const { name, threads, categories, shouts } = load()
+    const usual = sessionName() ?? teamsHere().at(-1)?.name ?? 'Bulletin'
     const team = teammates()
     const teams = teamsHere()
     const person = readPerson(folder)
@@ -915,7 +947,9 @@ const commands = {
     ]
     console.log(
       pageOf({
-        title: teams.at(-1)?.name ?? 'Bulletin',
+        title: name || usual,
+        name,
+        usual,
         teams,
         threads,
         shouts,
@@ -1179,6 +1213,12 @@ const commands = {
     console.log(
       `${known ? 'Changed' : 'Created'} the category ${known?.name ?? name}${home ? `, in ${home}` : ''}.`,
     )
+  },
+  rename() {
+    if (!isUser) fail('Only the user renames the board.')
+    const name = (title ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
+    write({ type: 'rename', title: name })
+    console.log(name ? `Renamed the board to ${name}.` : 'The board uses the session name again.')
   },
   order() {
     if (!isUser) fail('Only the user changes the order of the categories.')
