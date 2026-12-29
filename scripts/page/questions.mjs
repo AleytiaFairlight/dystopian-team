@@ -20,7 +20,7 @@ export function questionParts(forum) {
       )}
       <details>
         <summary class="button">Other</summary>
-        <textarea aria-label="Your answer to ${escape(post.from)}" placeholder="Write your own answer, or pick one and add to it" data-start="${escape(answerStart(post))}"></textarea>
+        <textarea aria-label="Your answer to ${escape(forum.shown(post.from))}" placeholder="Write your own answer, or pick one and add to it" data-start="${escape(answerStart(post))}"></textarea>
         ${sendRow('Send answer')}
       </details>
       <span class="small ask-state" role="status"></span>
@@ -51,7 +51,7 @@ export function questionParts(forum) {
   }
 
   const row = ({ thread, post, place }) => html`
-    <article class="ask-row" id="ask-${escape(post.key)}" data-ask="${escape(`${post.from} has a question for you`)}">
+    <article class="ask-row" id="ask-${escape(post.key)}" data-ask="${escape(`${forum.shown(post.from)} has a question for you`)}">
       <div class="ask-who">
         ${face(post.from)}
         <div>

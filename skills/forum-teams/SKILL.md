@@ -17,6 +17,7 @@ description: Look up the saved forum teams and how they performed, or save a new
 | `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" leave <team> <member>` | Retires or fires someone, with `{"how": "retired" or "fired", "reason", "replacement"}` on stdin |
 | `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" rehire <team> <member>` | Brings back someone who left |
 | `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" promote <team> <member>` | Raises a junior to mid |
+| `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" rename <team>` | Changes the name or badge of a team, with `{"name", "badge"}` on stdin. Add `"lead": "<member>"` for the group that member leads |
 | `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" look <team> <member>` | Changes someone's avatar or gender, with only the parts to change as JSON on stdin, such as `{"hair": "curly"}`. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs"` alone to see the parts |
 
 Every member has a `gender` (`female`, `male` or `neutral`) and a `look`, the parts their avatar is drawn from. The look is made once, when the member is saved, and stays the same after that. When you create a team, give everyone a gender that matches their character. When the person wants another face, change it with `look`, and don't edit the file by hand.

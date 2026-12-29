@@ -1,4 +1,4 @@
-import { MAX_TITLE } from '../limits.mjs'
+import { MAX_NAME, MAX_TITLE } from '../limits.mjs'
 import { idOf } from './forum.mjs'
 import { capital, escape, html } from './html.mjs'
 import { LOCKED, crumbs, sendRow } from './parts.mjs'
@@ -69,6 +69,56 @@ export function threadForm({ places: { tops, subsOf, parentOf } }) {
   `
 }
 
+export const categoryForm = ({ places: { tops } }) => html`
+  <section class="view" id="category">
+    ${crumbs('New category')}
+    <div class="box answer">
+      <h3>Create a category</h3>
+      <div class="form">
+        <label>Name<input data-field="name" type="text" maxlength="40"></label>
+        <label>
+          What belongs here
+          <input data-field="about" type="text" maxlength="200" placeholder="Optional">
+        </label>
+        <label>
+          Put it inside
+          <select data-field="parent">
+            <option value="">Nothing, it is a main category</option>
+            ${tops.map(name => html`<option value="${escape(name)}">${escape(name)}</option>`)}
+          </select>
+        </label>
+        ${sendRow('Create category')}
+      </div>
+      ${LOCKED}
+    </div>
+  </section>
+`
+
+export const moveDialog = () => html`
+  <dialog class="box me-box move-box" aria-labelledby="move-title">
+    <h3><span id="move-title">Move this thread</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <div class="answer">
+      <div class="form">
+        <label>Category<select></select></label>
+        ${sendRow('Move')}
+      </div>
+    </div>
+  </dialog>
+`
+
+export const renameDialog = () => html`
+  <dialog class="box me-box rename-box" aria-labelledby="rename-title">
+    <h3><span id="rename-title">Rename this board</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <div class="answer">
+      <div class="form">
+        <label>Name<input type="text" maxlength="${MAX_NAME}" autocomplete="off"></label>
+        <p class="small">Leave it empty to use the session name.</p>
+        ${sendRow('Save')}
+      </div>
+    </div>
+  </dialog>
+`
+
 const jobFields = (id, levels) => html`
   <label>
     Job title
@@ -120,16 +170,19 @@ const jobFields = (id, levels) => html`
 function staffIn({ teams, taggers }) {
   return teams.map(team => ({
     name: team.name,
-    members: team.members.map(({ name, role, model, effort, level, reportsTo, speciality }) => ({
-      name,
-      role,
-      model,
-      effort,
-      level,
-      reportsTo,
-      speciality,
-      isFixed: taggers[idOf(name)] === true,
-    })),
+    members: team.members.map(
+      ({ name, role, model, effort, level, reportsTo, speciality, nickname }) => ({
+        name,
+        role,
+        model,
+        effort,
+        level,
+        reportsTo,
+        speciality,
+        nickname,
+        isFixed: taggers[idOf(name)] === true,
+      }),
+    ),
   }))
 }
 

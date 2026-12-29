@@ -58,9 +58,11 @@ const update = async () => {
 
   for (const part of ['main', '.brand', '.foot', '#faces', '.me'])
     morph(document.querySelector(part), now.querySelector(part))
+  name = now.title
   drawStaff()
   drawMinds()
   drawPanes()
+  drawMembers()
   drawWeb()
   paginate()
   collect()
@@ -91,7 +93,7 @@ const refresh = () => {
 let wait = 1000
 
 const connect = () => {
-  const socket = new WebSocket(`ws://${location.host}/${board}/live`)
+  const socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/${board}/live`)
 
   socket.onopen = () => {
     wait = 1000

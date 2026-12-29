@@ -12,7 +12,7 @@ if (!seen) {
 }
 
 const isNew = row => row.dataset.at > seen.until && !seen.ids.includes(row.dataset.alert)
-const name = document.title
+let name = document.title
 
 const turn = to => {
   page = to

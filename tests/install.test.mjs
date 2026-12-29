@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { runInNewContext } from 'node:vm'
 
 const root = resolve(import.meta.dirname, '..')
 const home = () => {
@@ -161,4 +163,349 @@ test('the page server answers with the version of the plugin', async t => {
     }
   }
   assert.equal(await health(), `bulletin-${version}`)
+})
+
+test('the user puts categories in order, and nobody else can', () => {
+  const folder = home()
+  const session = randomUUID()
+  const board = args => run(folder, session, 'bulletin.mjs', args)
+  const asUser = () => ['--from', 'User', '--key', randomUUID()]
+  for (const name of ['Plans', 'Bugs'])
+    board(['category', name, '--from', 'Claude', '--about', 'Work'])
+  board(['new', ...asUser(), '--section', 'loose', '--title', 'One', '--text', 'Hello'])
+  board(['order', ...asUser(), '--', 'loose', 'Bugs', 'Plans', 'Unknown'])
+  const names = board(['categories'])
+    .split('\n')
+    .map(line => line.split(' (')[0])
+  assert.deepEqual(names, ['loose', 'Bugs', 'Plans'])
+  assert.throws(() => board(['order', '--from', 'Claude', '--', 'Plans']), /Only the user/)
+  board(['move', '1', ...asUser(), '--section', 'Plans'])
+  assert.match(board(['categories']), /Plans \(1 threads\)/)
+})
+
+test('a team gets a new name and badge, and answers to its old name', () => {
+  const folder = home()
+  const session = randomUUID()
+  const teams = (args, input) =>
+    run(folder, session, 'teams.mjs', args, input && JSON.stringify(input))
+  const show = name => JSON.parse(teams(['show', name]))
+  const members = [
+    { name: 'Ann', model: 'opus', role: 'lead' },
+    { name: 'Bob', model: 'sonnet', role: 'scout', reportsTo: 'Ann' },
+  ]
+  teams(['start'], { name: 'Rome', theme: 'Rome', task: 'One', members })
+  teams(['create'], { name: 'Other', theme: 'None', members })
+  teams(['rename', 'Rome'], { name: 'The Senate', badge: 'crown' })
+  teams(['rename', 'The Senate'], { lead: 'Ann', name: 'Scouts', badge: 'layout' })
+  assert.deepEqual(show('Rome'), show('The Senate'))
+  const { name, badge, members: saved } = show('Rome')
+  assert.deepEqual([name, badge], ['The Senate', 'crown'])
+  assert.deepEqual(saved[0].crew, { name: 'Scouts', badge: 'layout' })
+  assert.throws(() => teams(['rename', 'Rome'], { name: 'other' }), /already a team/)
+  assert.throws(() => teams(['rename', 'Rome'], { badge: 'nope' }), /The badge is one of/)
+  assert.throws(() => teams(['rename', 'Rome'], { name: ' ' }), /needs a name/)
+  teams(['start'], { name: 'Rome', task: 'Two', members: ['Ann'] })
+  assert.equal(show('Rome').name, 'The Senate')
+  const replacement = { name: 'Cleo', model: 'opus', role: 'lead' }
+  teams(['leave', 'Rome', 'Ann'], { how: 'retired', replacement })
+  assert.deepEqual(show('Rome').members.at(-1).crew, { name: 'Scouts', badge: 'layout' })
+  teams(['rename', 'Rome'], { lead: 'Cleo', name: '', badge: '' })
+  assert.deepEqual(show('Rome').members.at(-1).crew, {})
+})
+
+test('a nickname is only for show, and never somebody else', () => {
+  const folder = home()
+  const session = randomUUID()
+  const teams = (args, input) =>
+    run(folder, session, 'teams.mjs', args, input && JSON.stringify(input))
+  const members = [
+    { name: 'Ann', model: 'opus', role: 'lead' },
+    { name: 'Bob', model: 'sonnet', role: 'scout', reportsTo: 'Ann' },
+  ]
+  const nickname = (name, given) => teams(['nickname', 'Rome', name], { nickname: given })
+  teams(['start'], { name: 'Rome', theme: 'Rome', task: 'One', members })
+  nickname('Ann', 'The Boss')
+  const [ann] = JSON.parse(teams(['show', 'Rome'])).members
+  assert.deepEqual([ann.name, ann.nickname], ['Ann', 'The Boss'])
+  assert.throws(() => nickname('Bob', 'ann'), /already somebody/)
+  assert.throws(() => nickname('Bob', 'the boss'), /already somebody/)
+  assert.throws(() => nickname('Bob', 'Claude'), /taken by the forum/)
+  const post = ['--section', 'x', '--title', 'T', '--text', 'Ask @Ann']
+  run(folder, session, 'bulletin.mjs', ['new', '--from', 'Ann', ...post])
+  const page = run(folder, session, 'bulletin.mjs', ['html'])
+  assert.match(page, /@The Boss</)
+  assert.match(page, /The Boss&#39;s team/)
+  assert.match(page, /class="team-chip"[^>]*>.*?Rome/)
+  const live = run(folder, session, 'bulletin.mjs', ['html', '--link', '/x'])
+  assert.match(live, /data-member="Bob"/)
+  assert.match(live, /class="move"/)
+  assert.doesNotMatch(page, /class="move"|class="button staff label"/)
+  assert.match(run(folder, session, 'bulletin.mjs', ['read', '1']), /Ann: Ask @Ann/)
+  nickname('Ann', '')
+  assert.equal(JSON.parse(teams(['show', 'Rome'])).members[0].nickname, undefined)
+})
+
+test('somebody in two teams shows both, and then their role', () => {
+  const folder = home()
+  const session = randomUUID()
+  const members = [{ name: 'Ann', model: 'opus', role: 'scout' }]
+  const start = name =>
+    run(
+      folder,
+      session,
+      'teams.mjs',
+      ['start'],
+      JSON.stringify({ name, theme: 'None', task: 'One', members }),
+    )
+  start('Rome')
+  start('Launch')
+  const page = run(folder, session, 'bulletin.mjs', ['html'])
+  const [, chips] = page.match(/<div class="chips">(.*?)<\/div>/s)
+  const labels = [...chips.matchAll(/<span[^>]*>([^<]+)</g)].map(([, text]) => text)
+  assert.deepEqual(labels, ['Rome', 'Launch', 'scout'])
+})
+
+test('a named group comes first, has its own page, and chips can be hidden', () => {
+  const folder = home()
+  const session = randomUUID()
+  const teams = (args, input) => run(folder, session, 'teams.mjs', args, JSON.stringify(input))
+  const page = () => run(folder, session, 'bulletin.mjs', ['html'])
+  const chipsOf = html =>
+    [
+      ...html
+        .match(/id="member-bob">.*?<div class="chips">(.*?)<\/div>/s)[1]
+        .matchAll(/#([\w-]+)"/g),
+    ].map(([, id]) => id)
+  const bob = { name: 'Bob', model: 'sonnet', role: 'scout' }
+  const members = [
+    { name: 'Ann', model: 'opus', role: 'lead' },
+    { ...bob, reportsTo: 'Ann' },
+  ]
+  teams(['start'], { name: 'Launch', theme: 'None', task: 'One', members: [bob] })
+  teams(['start'], { name: 'Rome', theme: 'None', task: 'One', members })
+  assert.deepEqual(chipsOf(page()), ['team-launch', 'team-rome'])
+  teams(['rename', 'Rome'], { lead: 'Ann', name: 'Scouts' })
+  teams(['rename', 'Rome'], { name: 'The Senate' })
+  const drawn = page()
+  assert.deepEqual(chipsOf(drawn), ['group-rome-ann', 'team-launch'])
+  for (const id of ['group-rome-ann', 'team-launch', 'team-rome'])
+    assert.equal(drawn.split(`<section class="view" id="${id}">`).length, 2)
+  const kept = join(folder, '.claude', 'bulletins', 'person.json')
+  writeFileSync(kept, JSON.stringify({ hidesTeams: true }))
+  assert.doesNotMatch(page(), /class="team-chip"/)
+  assert.match(page(), /class="role"/)
+})
+
+test('an avatar style is for everyone, and saving it keeps the rest of the profile', () => {
+  const folder = home()
+  const session = randomUUID()
+  const bulletin = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const save = changes =>
+    bulletin(
+      'profile',
+      '--from',
+      'User',
+      '--key',
+      randomUUID(),
+      `--profile=${JSON.stringify(changes)}`,
+    )
+  const facesOf = html => [...html.matchAll(/--face:url\(([^)]+)\)/g)].map(([, face]) => face)
+  bulletin('new', '--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hi')
+  save({ name: 'Zed', hasCrown: false })
+  const plain = readFileSync(join(folder, '.claude', 'bulletins', 'person.json'), 'utf8')
+  const before = facesOf(bulletin('html'))
+  save({ style: 'robots', hidesTeams: true })
+  const after = facesOf(bulletin('html'))
+  assert.equal(after.length, before.length)
+  assert.ok(after.every((face, index) => face !== before[index]))
+  const kept = join(folder, '.claude', 'bulletins', 'person.json')
+  const { name, hasCrown, hidesTeams, style } = JSON.parse(readFileSync(kept, 'utf8'))
+  assert.deepEqual([name, hasCrown, hidesTeams, style], ['Zed', false, true, 'robots'])
+  save({ name: 'Zoe' })
+  assert.deepEqual(facesOf(bulletin('html')), after)
+  save({ style: 'mixed' })
+  const mixed = facesOf(bulletin('html'))
+  assert.deepEqual(facesOf(bulletin('html')), mixed)
+  const offered = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `import { avatarsFor } from ${JSON.stringify(pathToFileURL(join(root, 'scripts', 'person.mjs')).href)}
+        console.log(JSON.stringify(avatarsFor(${JSON.stringify(join(folder, '.claude', 'bulletins'))}, 7).avatars))`,
+      ],
+      { encoding: 'utf8' },
+    ),
+  )
+  assert.equal(new Set(offered.map(one => one.style)).size, 11)
+  const picked = ['robots', 'aliens'].map(wanted => {
+    const { gender, look } = offered[0]
+    save({ avatar: { gender, look, style: wanted } })
+    save({ name: 'Zoe' })
+    assert.equal(JSON.parse(readFileSync(kept, 'utf8')).avatar.style, wanted)
+    return facesOf(bulletin('html'))
+  })
+  assert.equal(picked[0].filter((face, index) => face !== picked[1][index]).length, 1)
+  assert.throws(
+    () => save({ avatar: { ...offered[0], style: 'mixed' } }),
+    /Pick one of the avatars/,
+  )
+  save({ avatar: JSON.parse(plain).avatar })
+  save({ style: 'classic' })
+  assert.deepEqual(facesOf(bulletin('html')), before)
+  assert.throws(() => save({ style: 'nope' }), /Pick one of the avatar styles/)
+})
+
+test('the member list can be sorted by every column, and filtered on the live page', () => {
+  const folder = home()
+  const session = randomUUID()
+  const bulletin = (...args) => run(folder, session, 'bulletin.mjs', args)
+  bulletin('new', '--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hi')
+  bulletin('reply', '1', '--from', 'Bob', '--text', 'Hello')
+  const page = bulletin('html')
+  const list = page.match(/<table class="box here">.*?<\/table>/s)[0]
+  const headers = [...list.matchAll(/<th [^>]*>([^<]+)/g)].map(([, label]) => label)
+  const choices = [...list.matchAll(/data-by="([^"]*)"/g)].map(([, label]) => label)
+  assert.deepEqual(choices, ['', ...headers])
+  assert.deepEqual(
+    [...list.matchAll(/data-place="(\d+)"/g)].map(([, place]) => place),
+    ['0', '1'],
+  )
+  assert.doesNotMatch(list, /data-show|data-online/)
+})
+
+test('a phone needs the link, sees only its board, and is cut off when told', async t => {
+  const folder = home()
+  const [mine, other] = [randomUUID(), randomUUID()]
+  for (const board of [mine, other]) {
+    const post = ['--section', 'x', '--title', 'T', '--text', 'Hi']
+    run(folder, board, 'bulletin.mjs', ['new', '--from', 'Ann', ...post])
+  }
+  assert.throws(
+    () => run(folder, mine, 'bulletin.mjs', ['phone', '--from', 'Ann']),
+    /Only the user/,
+  )
+  const port = await new Promise(resolve => {
+    const probe = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address()
+      probe.close(() => resolve(port))
+    })
+  })
+  const [secret, token] = ['r'.repeat(22), 't'.repeat(22)]
+  const kept = join(folder, '.claude', 'bulletins', 'phone.json')
+  writeFileSync(kept, JSON.stringify({ port, run: secret, boards: { [mine]: token } }))
+  const server = spawn(
+    process.execPath,
+    [join(root, 'scripts', 'serve.mjs'), String(port), secret],
+    { env: { ...process.env, HOME: folder, USERPROFILE: folder }, stdio: 'ignore' },
+  )
+  t.after(() => server.kill())
+  const get = (path, cookie = '', more = {}) =>
+    fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual', headers: { cookie }, ...more })
+  for (let tries = 0; tries < 50; tries++) {
+    if (await get('/').catch(() => null)) break
+    await new Promise(done => setTimeout(done, 100))
+  }
+
+  const statusOf = async (...args) => (await get(...args)).status
+  for (const path of [
+    '/',
+    '/health',
+    `/${mine}`,
+    `/${mine}/download`,
+    '/avatars/1.json',
+    '/styles.json',
+  ])
+    assert.equal(await statusOf(path), 403, path)
+  assert.equal(await statusOf(`/p/${'x'.repeat(22)}`), 403)
+  assert.equal(await statusOf(`/${mine}`, `bulletin-${mine}=${'x'.repeat(22)}`), 403)
+
+  const opened = await get(`/p/${token}`)
+  assert.deepEqual([opened.status, opened.headers.get('location')], [302, `/${mine}`])
+  const [cookie] = opened.headers.get('set-cookie').split(';')
+  assert.equal(await statusOf(`/${mine}`, cookie), 200)
+  assert.equal(await statusOf('/avatars/1.json', cookie), 200)
+  assert.equal(await statusOf('/styles.json', cookie), 200)
+  assert.equal(await statusOf(`/${other}`, cookie), 403)
+  assert.equal(await statusOf(`/${mine}/reply`, '', { method: 'POST' }), 403)
+  const headers = { cookie, origin: 'http://elsewhere.test', 'content-type': 'application/json' }
+  assert.equal(await statusOf(`/${mine}/reply`, '', { method: 'POST', headers }), 403)
+
+  const tunnel = { host: 'some-name.example.com', cookie, 'content-type': 'application/json' }
+  const viaTunnel = origin =>
+    new Promise((done, failed) => {
+      const options = {
+        port,
+        path: `/${mine}/reply`,
+        method: 'POST',
+        headers: { ...tunnel, origin },
+      }
+      request(options, response => {
+        response.resume()
+        done(response.statusCode)
+      })
+        .on('error', failed)
+        .end('{}')
+    })
+  assert.equal(await viaTunnel('https://some-name.example.com'), 400)
+  assert.equal(await viaTunnel('https://evil.example.com'), 403)
+
+  const gone = new Promise(done => server.once('exit', done))
+  run(folder, mine, 'bulletin.mjs', ['phone', '--off', '--from', 'User', '--key', randomUUID()])
+  await gone
+})
+
+test('a phone on plain http signs posts the way the terminal checks them', async () => {
+  const script = readFileSync(join(root, 'scripts/page/client/hash.js'), 'utf8')
+  const hashOf = runInNewContext(`${script};hashOf`, { crypto: {} })
+
+  for (const size of [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000, 70_000]) {
+    const bytes = randomBytes(size)
+    const signed = Buffer.from(await hashOf(new Uint8Array(bytes))).toString('hex')
+    assert.equal(signed, createHash('sha256').update(bytes).digest('hex'))
+  }
+})
+
+test('the page is named after the session, with the team underneath, until the user renames it', () => {
+  const folder = home()
+  const session = randomUUID()
+  const members = [{ name: 'Ann', model: 'opus', role: 'scout' }]
+  const team = JSON.stringify({ name: 'Rome', theme: 'None', task: 'One', members })
+  run(folder, session, 'teams.mjs', ['start'], team)
+  const headOf = (...args) => {
+    const page = run(folder, session, 'bulletin.mjs', ['html', ...args])
+    return [page.match(/<h1>(.*?)<\/h1>/)[1], page.match(/<p class="crews">(.*?)<\/p>/)?.[1]]
+  }
+  const rename = name =>
+    run(folder, session, 'bulletin.mjs', [
+      'rename',
+      ...['--from', 'User', '--key', randomUUID(), `--title=${name}`],
+    ])
+  assert.deepEqual(headOf(), ['Rome', undefined])
+
+  const projects = join(folder, '.claude', 'projects', 'sample')
+  mkdirSync(projects, { recursive: true })
+  const titles = [
+    { type: 'custom-title', customTitle: 'Fix <search>' },
+    { type: 'ai-title', aiTitle: 'Something else' },
+  ]
+  const save = lines =>
+    writeFileSync(
+      join(projects, `${session}.jsonl`),
+      lines.map(line => JSON.stringify(line)).join('\n'),
+    )
+  save(titles.slice(1))
+  assert.deepEqual(headOf(), ['Something else', 'Rome'])
+  save(titles)
+  assert.deepEqual(headOf(), ['Fix &lt;search&gt;', 'Rome'])
+
+  rename('  My   board ')
+  assert.deepEqual(headOf('--link', '/x'), ['My board', 'Rome'])
+  rename('')
+  assert.deepEqual(headOf(), ['Fix &lt;search&gt;', 'Rome'])
+  assert.throws(
+    () => run(folder, session, 'bulletin.mjs', ['rename', '--from', 'Ann', '--title', 'Mine']),
+    /Only the user/,
+  )
 })

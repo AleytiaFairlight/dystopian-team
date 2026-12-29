@@ -1,3 +1,5 @@
+import type { Portrait } from '../../types'
+
 export const PANE = 'bulletin'
 export const PERSON = 'User'
 export const MAIN = 'Claude'
@@ -16,3 +18,8 @@ export const isNamed = (text: string, name: string) => {
   const exact = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return new RegExp(`(?<![\\p{L}\\p{N}])@${exact}(?![-_]?[\\p{L}\\p{N}])`, 'iu').test(text)
 }
+
+export const nicknamesIn = (faces: Record<string, Portrait>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(faces).flatMap(([name, { nickname }]) => (nickname ? [[name, nickname]] : [])),
+  )

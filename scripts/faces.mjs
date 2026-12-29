@@ -3,28 +3,19 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 
-const SIDE = 24
-const SKINS = [
-  ['#f6d3b8', '#dca98a'],
-  ['#e8b58f', '#c68f69'],
-  ['#cf9468', '#a87148'],
-  ['#a66a43', '#80492b'],
-  ['#74452c', '#532d1b'],
-  ['#f9dfd0', '#e3b7a2'],
-]
-const HAIRS = {
-  black: ['#1d1b22', '#3a3644'],
-  brown: ['#4b2e20', '#6d4631'],
-  chestnut: ['#7a4424', '#9d6038'],
-  ginger: ['#b9501f', '#de7a3a'],
-  blond: ['#cfa246', '#efcb75'],
-  grey: ['#8b8f98', '#b9bdc6'],
-  white: ['#d6d9df', '#f5f6f8'],
-  blue: ['#2f5fc4', '#5b8df0'],
-  pink: ['#c9487f', '#ef7fae'],
-  green: ['#2f8a5b', '#58b985'],
-}
-const INK = '#17151c'
+import { drawAlien } from './faces/aliens.mjs'
+import { drawBlocks } from './faces/blocks.mjs'
+import { drawCritter } from './faces/critters.mjs'
+import { drawCyberpunk } from './faces/cyberpunk.mjs'
+import { EXTRAS } from './faces/extras.mjs'
+import { drawFantasy } from './faces/fantasy.mjs'
+import { inGreens } from './faces/handheld.mjs'
+import { drawHero } from './faces/heroes.mjs'
+import { HAIRS, INK, SIDE, SKINS, canvas, hexMix, parse } from './faces/pixels.mjs'
+import { drawRobot } from './faces/robots.mjs'
+import { inPhosphor } from './faces/terminal.mjs'
+import { drawUndead } from './faces/undead.mjs'
+
 const NIGHT = '#1c1b22'
 const NAME_COLORS = [
   '#e5786d',
@@ -37,19 +28,6 @@ const NAME_COLORS = [
   '#e07ab8',
 ]
 const SCALE = 8
-
-const canvas = () => {
-  const cells = Array.from({ length: SIDE * SIDE }, () => null)
-
-  const box = (x, y, width, height, color) => {
-    for (let row = y; row < y + height; row++)
-      for (let column = x; column < x + width; column++)
-        if (row >= 0 && row < SIDE && column >= 0 && column < SIDE)
-          cells[row * SIDE + column] = color
-  }
-
-  return { cells, box }
-}
 
 const BACK = {
   long: (box, [dark]) => {
@@ -293,71 +271,6 @@ const CLOTHES = {
   },
 }
 
-const EXTRAS = {
-  glasses: box => {
-    for (const x of [7, 13]) {
-      box(x, 9, 4, 1, INK)
-      box(x, 12, 4, 1, INK)
-      box(x, 9, 1, 4, INK)
-      box(x + 3, 9, 1, 4, INK)
-    }
-    box(11, 10, 2, 1, INK)
-    box(5, 10, 2, 1, INK)
-    box(17, 10, 2, 1, INK)
-  },
-  shades: box => {
-    box(6, 9, 12, 1, INK)
-    box(7, 10, 4, 3, INK)
-    box(13, 10, 4, 3, INK)
-    box(8, 10, 1, 1, '#7d86a8')
-    box(14, 10, 1, 1, '#7d86a8')
-  },
-  headphones: box => {
-    box(5, 1, 14, 2, '#e9e9ee')
-    box(4, 2, 2, 7, '#e9e9ee')
-    box(18, 2, 2, 7, '#e9e9ee')
-    box(3, 8, 3, 6, '#d8495b')
-    box(18, 8, 3, 6, '#d8495b')
-  },
-  earrings: box => {
-    box(5, 13, 1, 2, '#f3c94b')
-    box(18, 13, 1, 2, '#f3c94b')
-  },
-  earring: box => box(18, 13, 1, 2, '#f3c94b'),
-  bandana: box => {
-    box(5, 5, 14, 3, '#c23b3b')
-    for (const x of [7, 11, 15]) box(x, 6, 1, 1, '#ffffff')
-    box(19, 6, 3, 2, '#c23b3b')
-    box(20, 8, 2, 2, '#992c2c')
-  },
-  cap: box => {
-    box(6, 2, 12, 2, '#3f7fd1')
-    box(5, 4, 14, 3, '#3f7fd1')
-    box(5, 7, 16, 1, '#2c5c9c')
-    box(11, 3, 3, 3, '#ffffff')
-  },
-  crown: box => {
-    box(6, 2, 12, 3, '#f3c94b')
-    for (const x of [6, 11, 16]) box(x, 0, 2, 2, '#f3c94b')
-    for (const x of [8, 11, 14]) box(x, 3, 2, 1, '#d8495b')
-  },
-  wrinkles: (box, skin) => {
-    box(8, 13, 2, 1, skin[1])
-    box(14, 13, 2, 1, skin[1])
-    box(8, 15, 1, 2, skin[1])
-    box(15, 15, 1, 2, skin[1])
-  },
-  freckles: (box, skin) => {
-    for (const [x, y] of [
-      [8, 13],
-      [10, 14],
-      [14, 14],
-      [16, 13],
-    ])
-      box(x, y, 1, 1, skin[1])
-  },
-}
-
 const ON_SKIN = ['freckles', 'wrinkles']
 
 const MOUTHS = {
@@ -378,7 +291,7 @@ const MOUTHS = {
   },
 }
 
-function draw({
+function drawClassic({
   gender,
   skin: tone,
   hair,
@@ -391,6 +304,7 @@ function draw({
   extras = [],
   color,
   isSmall,
+  isGlancing,
 }) {
   const { cells, box } = canvas()
   const skin = SKINS[tone]
@@ -412,7 +326,13 @@ function draw({
 
   for (const x of [8, 14]) {
     box(x, 10, 2, 2, isSmall ? skin[0] : '#ffffff')
-    box(x + 1, 10, 1, 2, isSmall ? (tone === 4 ? '#ffffff' : hexMix(eyes, INK, 0.45)) : eyes)
+    box(
+      isGlancing ? x : x + 1,
+      10,
+      1,
+      2,
+      isSmall ? (tone === 4 ? '#ffffff' : hexMix(eyes, INK, 0.45)) : eyes,
+    )
   }
 
   const brow = hair === 'bald' || hairColor === 'white' ? '#6b6b73' : shades[0]
@@ -443,16 +363,6 @@ function draw({
   extras.filter(one => !ON_SKIN.includes(one)).forEach(one => EXTRAS[one](box, skin))
   return cells
 }
-
-const parse = color => [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16))
-const hexMix = (one, two, part) =>
-  `#${parse(one)
-    .map((value, index) =>
-      Math.round(value + (parse(two)[index] - value) * part)
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('')}`
 
 function png(cells, scale) {
   const side = SIDE * scale
@@ -723,14 +633,48 @@ function glyphRows(cells) {
 
 const backgroundOf = name => hexMix(NAME_COLORS[hash(name) % NAME_COLORS.length], NIGHT, 0.35)
 
-export const textFace = (name, gender, look) =>
-  glyphRows(draw({ ...look, gender, color: backgroundOf(name), isSmall: true }))
+const DRAWN = {
+  classic: drawClassic,
+  fantasy: drawFantasy,
+  blocks: drawBlocks,
+  handheld: look => inGreens(drawClassic(look), look.color),
+  robots: drawRobot,
+  cyberpunk: look => drawCyberpunk(look, drawClassic),
+  heroes: drawHero,
+  undead: look => drawUndead(look, drawClassic),
+  critters: look => drawCritter(look, drawClassic),
+  aliens: look => drawAlien(look, drawClassic),
+  terminal: look => inPhosphor(drawClassic(look), look),
+}
 
-export const pictureFace = (name, gender, look, scale = SCALE) =>
-  png(draw({ ...look, gender, color: backgroundOf(name) }), scale)
+export const MIXED = 'mixed'
 
-export function saveFace(folder, name, gender, look) {
-  const bytes = pictureFace(name, gender, look)
+export const DRAWN_STYLES = Object.keys(DRAWN)
+
+export const FACE_STYLES = [...DRAWN_STYLES, MIXED]
+
+const drawOf = (name, style) =>
+  createHash('sha256').update(`${name.toLowerCase()} ${style}`).digest('hex')
+
+export const styleOf = (name, style = 'classic') =>
+  style === MIXED
+    ? DRAWN_STYLES.reduce((best, one) => (drawOf(name, one) > drawOf(name, best) ? one : best))
+    : style
+
+const draw = (name, gender, look, style, more = {}) =>
+  DRAWN[styleOf(name, style)]({ ...look, gender, color: backgroundOf(name), ...more })
+
+export const textFace = (name, gender, look, style) =>
+  glyphRows(draw(name, gender, look, style, { isSmall: true }))
+
+export const pictureFace = (name, gender, look, style, scale = SCALE) =>
+  png(draw(name, gender, look, style), scale)
+
+export const glanceFace = (name, gender, look, style) =>
+  png(draw(name, gender, look, style, { isGlancing: true }), SCALE)
+
+export function saveFace(folder, name, gender, look, style) {
+  const bytes = pictureFace(name, gender, look, style)
   const path = join(folder, `${createHash('sha256').update(bytes).digest('hex').slice(0, 24)}.png`)
   if (existsSync(path)) return path
   mkdirSync(folder, { recursive: true, mode: 0o700 })
