@@ -65,6 +65,16 @@ test('installer stages a self-contained OpenCode port', () => {
   assert.ok(existsSync(join(dest, 'scripts', 'faces', 'fantasy.mjs')))
   assert.ok(existsSync(join(dest, 'scripts', 'page', 'client', 'settings.js')))
   assert.ok(existsSync(join(dest, 'LICENSE')))
+  assert.deepEqual(readdirSync(join(index, '..', 'script')).sort(), [
+    'bulletin.mjs',
+    'node20-compat.mjs',
+    'opencode-command.mjs',
+    'opencode-compat.mjs',
+    'opencode-web.mjs',
+    'serve.mjs',
+    'teams.mjs',
+    'version.mjs',
+  ])
   const command = readFileSync(join(folder, 'commands', 'bulletin.md'), 'utf8')
   assert.ok(command.includes('<!-- dystopian-team-opencode-command -->'))
   assert.ok(command.includes(dest.replaceAll('\\', '/') + '/scripts/opencode-command.mjs'))

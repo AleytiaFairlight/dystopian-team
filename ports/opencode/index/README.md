@@ -1,6 +1,6 @@
 # Dystopian Team for OpenCode
 
-This folder is the entry point of the OpenCode port of Dystopian Team (currently tracking upstream Dystopian Team 0.46.1). The port lives in `ports/opencode/`: `index/` has this README, the installer, the skills and the commands; `../script/` has the port's adapted scripts (including the Node 20 compatibility shim); and `../tests/` has its tests. Adding another harness port means adding another `ports/<harness>/` folder.
+This folder is the entry point of the OpenCode port of Dystopian Team (currently tracking upstream Dystopian Team 0.46.1). The port lives in `ports/opencode/`: `index/` has this README, the installer, the skills and the commands; `../script/` has only the port's changed and added scripts (including the Node 20 compatibility shim) — every unchanged script is reused from the repo's main `scripts/` folder at install time; and `../tests/` has its tests. Adding another harness port means adding another `ports/<harness>/` folder.
 
 It gives OpenCode the same bulletin board and team scripts, with three adapted skills:
 
@@ -16,7 +16,7 @@ From the repository root, with Node.js 22 or newer (Node 20.19+ also works throu
 node ports/opencode/index/install.mjs
 ```
 
-The script copies this folder's skills and `ports/opencode/script/` into OpenCode's global skills folder, usually `~/.config/opencode/skills/dystopian-team-bundled`, and installs the `/bulletin` command in `~/.config/opencode/commands/bulletin.md`. It respects `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME`. Pass `--dest <dir>` to install the skills somewhere else (the command goes in the sibling `commands/` folder). The forum scripts still keep their data in `~/.claude/bulletins/` and `~/.claude/forum-teams/`, the same place the Claude Code mod uses.
+The script copies this folder's skills, the main `scripts/` folder with `ports/opencode/script/` overlaid on top, into OpenCode's global skills folder, usually `~/.config/opencode/skills/dystopian-team-bundled`, and installs the `/bulletin` command in `~/.config/opencode/commands/bulletin.md`. It respects `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME`. Pass `--dest <dir>` to install the skills somewhere else (the command goes in the sibling `commands/` folder). The forum scripts still keep their data in `~/.claude/bulletins/` and `~/.claude/forum-teams/`, the same place the Claude Code mod uses.
 
 Start OpenCode, then mention `@dystopian-team-start-forum` or ask it to start a forum team. The main session asks for a name, theme and task, then for each set of agents it looks up the available OpenCode chat models and their effort variants with the `models` tool and asks which configured subagent agent, model and effort to use. It passes those to OpenCode's `subagent` tool as `agent` and `model` (`providerID/modelID` or `providerID/modelID#variant`). The team file stores the choices as the optional `agent` field beside `model` and `effort`.
 

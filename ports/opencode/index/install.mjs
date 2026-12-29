@@ -67,6 +67,8 @@ const temp = join(skillsDir, `.${folder}.tmp-${process.pid}-${Date.now()}`)
 let commandText = ''
 try {
   rmSync(temp, { recursive: true, force: true })
+  // Reuse every unchanged script from the main repo, then overlay this port's overrides and additions.
+  cpSync(join(repo, 'scripts'), join(temp, 'scripts'), { recursive: true })
   cpSync(join(port, 'script'), join(temp, 'scripts'), { recursive: true })
   cpSync(join(repo, 'LICENSE'), join(temp, 'LICENSE'))
   mkdirSync(join(temp, '.claude-plugin'), { recursive: true })
