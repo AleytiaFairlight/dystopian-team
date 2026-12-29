@@ -1,7 +1,8 @@
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { Category, Limit, Portrait, Thread } from '../../types'
-import { PERSON } from '../lib/names'
+import { withNicknames } from '../../scripts/nicknames.mjs'
+import { PERSON, nicknamesIn } from '../lib/names'
 import {
   readCategories,
   readFaces,
@@ -11,8 +12,6 @@ import {
   readRoles,
   readThreads,
 } from '../state'
-
-const PERSON_TAG = /(?<![\p{L}\p{N}_@/.])@user(?![-_]?[\p{L}\p{N}])/giu
 
 export type PaneInput = RenderInput<'Pane'>
 
@@ -47,20 +46,17 @@ export async function readView($: EngineInterface): Promise<View> {
 
 export const roleOf = ({ roles }: View, name: string) => roles[name.toLowerCase()]
 
-const nicknameIn = ({ faces }: View) => faces[PERSON.toLowerCase()]?.nickname
+const nicknameIn = ({ faces }: View, name: string) => faces[name.toLowerCase()]?.nickname
 
 export const nameOf = (view: View, name: string) =>
-  name === PERSON ? (nicknameIn(view) ?? 'You') : name
+  nicknameIn(view, name) ?? (name === PERSON ? 'You' : name)
 
-export function voiced(view: View, text: string): string {
-  const nickname = nicknameIn(view)
-  return nickname ? text.replace(PERSON_TAG, () => `@${nickname}`) : text
-}
+export const voiced = ({ faces }: View, text: string) => withNicknames(text, nicknamesIn(faces))
 
 export function fullName(view: View, name: string): string {
   if (name === PERSON) return nameOf(view, name)
   const role = roleOf(view, name)
-  return role ? `${name} (${role})` : name
+  return role ? `${nameOf(view, name)} (${role})` : nameOf(view, name)
 }
 
 export const cardWidth = (e: PaneInput, widest: number) =>

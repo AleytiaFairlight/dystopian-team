@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { outcomeOf, quoted, runTeams, scriptCommand } from './scripts'
 import type { Outcome } from './scripts'
 
-const ACTS = ['hire', 'open', 'leave', 'rehire', 'close']
+const ACTS = ['hire', 'open', 'leave', 'rehire', 'close', 'rename', 'nickname']
 const UNCHANGED = 'The team was not changed.'
 
 type Job = {
@@ -19,9 +19,12 @@ type Job = {
 }
 
 export type Staff = {
-  act: 'hire' | 'leave' | 'rehire' | 'close'
+  act: 'hire' | 'leave' | 'rehire' | 'close' | 'rename' | 'nickname'
   team: string
   name?: string
+  lead?: string
+  title?: string
+  badge?: string
   opening?: string
   how?: string
   reason?: string
@@ -29,7 +32,9 @@ export type Staff = {
   replacement?: Job
 }
 
-function detailsOf({ act, how, reason, person, replacement }: Staff) {
+function detailsOf({ act, how, reason, person, replacement, lead, title, badge }: Staff) {
+  if (act === 'nickname') return { nickname: title }
+  if (act === 'rename') return { name: title, badge, lead }
   if (act === 'hire') return person
   return act === 'leave' ? { how, reason, replacement } : {}
 }
@@ -39,12 +44,25 @@ export async function saveStaff($: EngineInterface, staff: Staff): Promise<Outco
   const hiring = person?.name ? 'hire' : 'open'
   const wanted = act === 'hire' ? hiring : act
   if (!ACTS.includes(wanted)) return { error: UNCHANGED }
-  const who = act === 'close' ? [opening] : act === 'hire' ? [] : [name]
+  const isWhole = act === 'hire' || act === 'rename'
+  const who = act === 'close' ? [opening] : isWhole ? [] : [name]
   const result = await runTeams($, [wanted, team, ...who], JSON.stringify(detailsOf(staff)))
   return outcomeOf(result, 300, UNCHANGED)
 }
 
+async function tellName($: EngineInterface, { team, lead, title }: Staff): Promise<void> {
+  if (title === undefined) return
+  const group = lead ? `the group ${lead} leads in the team "${team}"` : `the team "${team}"`
+  const did = title ? `renamed ${group} to "${title}"` : `took the name off ${group}`
+  await $.prompt.submit({
+    text: `The user ${did} on the team page of the bulletin. The team file is already changed, and the old team name still works in commands. Use the new name from now on. Don't post about it, and carry on with the work.`,
+    consent: `The user ${did} on the team page of the bulletin`,
+  })
+}
+
 export async function tellStaff($: EngineInterface, staff: Staff, saved: string): Promise<void> {
+  if (staff.act === 'nickname') return
+  if (staff.act === 'rename') return tellName($, staff)
   const { act, team, name = '', how, reason, person, replacement } = staff
   const isLeaving = act === 'leave'
   const job = act === 'hire' ? person : replacement

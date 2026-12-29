@@ -1,10 +1,12 @@
 import type { Category, Member, Message, Thread } from '../../types'
+import { placeIn } from '../../scripts/order.mjs'
 import { MAIN, PERSON } from './names'
 
 export type Event = Message & {
   type: string
   thread?: number
   section?: string
+  sections?: string[]
   title?: string
   post?: number
   emoji?: string
@@ -68,13 +70,29 @@ export function build(events: Event[]): Thread[] {
 }
 
 export function categoriesOf(events: Event[]): Category[] {
-  const found = new Map<string, Category>()
-  for (const { type, section: name, about, parent } of events) {
+  let found = new Map<string, Category>()
+  for (const { type, section: name, sections, about, parent } of events) {
+    if (type === 'order' && sections) {
+      const placeOf = placeIn(sections)
+      found = new Map([...found].sort(([one], [two]) => placeOf(one) - placeOf(two)))
+    }
     if (type !== 'category' || !name) continue
     found.set(name.toLowerCase(), { name, about, ...(parent && { parent }) })
   }
   return [...found.values()]
 }
+
+export function placesOf(categories: Category[], threads: Thread[]): Category[] {
+  const names = new Set(categories.map(({ name }) => name))
+  const loose = [...new Set(threads.map(({ section }) => section))].filter(name => !names.has(name))
+  const tops = [
+    ...categories.filter(({ parent }) => !parent),
+    ...loose.sort().map(name => ({ name })),
+  ]
+  return tops.flatMap(top => [top, ...categories.filter(({ parent }) => parent === top.name)])
+}
+
+export const pathOf = ({ name, parent }: Category) => (parent ? `${parent} / ${name}` : name)
 
 export function membersOf(events: Event[]): Member[] {
   const found = new Map<string, Member>([[MAIN.toLowerCase(), { name: MAIN }]])

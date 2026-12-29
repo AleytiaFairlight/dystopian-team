@@ -3,8 +3,11 @@ const KEY = `bulletin-key-${board}`
 const SEEN = `bulletin-seen-${board}`
 const PER_PAGE = 20
 
-if (location.hash.startsWith('#key=')) {
-  localStorage.setItem(KEY, location.hash.slice(5))
+const opened = new URLSearchParams(location.hash.slice(1))
+const wantsPhone = opened.has('phone')
+
+if (opened.has('key')) {
+  localStorage.setItem(KEY, opened.get('key'))
   history.replaceState(null, '', '#top')
 }
 
@@ -34,19 +37,12 @@ const popup = (text, href, isError) => {
 }
 
 const sign = async payload =>
-  [
-    ...new Uint8Array(
-      await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(`${secret}\n${payload}\n${secret}`),
-      ),
-    ),
-  ]
+  [...new Uint8Array(await hashOf(new TextEncoder().encode(`${secret}\n${payload}\n${secret}`)))]
     .map(byte => byte.toString(16).padStart(2, '0'))
     .join('')
 
 const post = async body => {
-  const id = crypto.randomUUID()
+  const id = newId()
   const payload = JSON.stringify({ id, board, at: Date.now(), ...body })
 
   let response

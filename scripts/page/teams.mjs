@@ -1,7 +1,8 @@
-import { idOf } from './forum.mjs'
+import { badgeChoices, crest, teamChip } from './badges.mjs'
+import { idOf, isPerson } from './forum.mjs'
 import { capital, counted, dateOf, escape, html } from './html.mjs'
 import { skillButtons, skillId } from './memory.mjs'
-import { BOLT, BRAIN, box, crumbs, paneBoxes, paneRow } from './parts.mjs'
+import { BOLT, BRAIN, FUNNEL, ORDER, box, crumbs, paneBoxes, paneRow, sendRow } from './parts.mjs'
 import { slug } from './people.mjs'
 import { relationsPane } from './relations.mjs'
 import { postCount } from './threads.mjs'
@@ -26,24 +27,77 @@ function crewsIn(team) {
   return others.length ? [...crews, { crew: others }] : crews
 }
 
-const crewId = (team, boss) => `team-${slug(team.name)}-${boss ? slug(boss.name) : 'others'}`
+const teamId = team => `team-${slug(team.slug)}`
 
-const crewName = boss => `${escape(boss.name)}'s team`
+const crewId = (team, boss) => `group-${slug(team.slug)}-${slug(boss.name)}`
+
+const usualName = boss => `${boss.nickname ?? boss.name}'s team`
+
+export const crewName = boss => boss.crew?.name ?? usualName(boss)
+
+export const crewCrest = boss => crest(boss.crew?.badge, crewName(boss))
+
+const labelButton = (team, boss) => {
+  const { name = '', badge = '' } = boss ? (boss.crew ?? {}) : team
+  const data = `data-team="${escape(team.name)}" data-lead="${escape(boss?.name ?? '')}" data-name="${escape(name)}" data-badge="${escape(badge)}" data-usual="${escape(boss ? usualName(boss) : team.name)}"`
+  return `<button type="button" class="button staff label" aria-haspopup="dialog" ${data}>Name and badge</button>`
+}
+
+export const labelDialog = () => html`
+  <dialog class="box me-box crest-box" aria-labelledby="crest-title">
+    <h3><span id="crest-title">Name and badge</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <div class="answer">
+      <div class="form">
+        <label>Name<input type="text" maxlength="40" autocomplete="off"></label>
+        <p class="small label-note" hidden>Agents keep using the real name.</p>
+        ${badgeChoices()}
+        ${sendRow('Save')}
+      </div>
+    </div>
+  </dialog>
+`
 
 export function teamParts(forum) {
-  const { download, taggers, mateOf, leftOf, memberOf, roleOf, user, face, status } = forum
-  const { skillsOf, linesSavedBy } = forum
+  const { download, taggers, mateOf, placesOf, leftOf, memberOf, roleOf, user, face, status } =
+    forum
+  const { skillsOf, linesSavedBy, hidesTeams } = forum
   const teamOf = name => escape(mateOf(name).team.name)
 
+  const teamLink = team => `<a href="#${teamId(team)}">${crest(team.badge, team.name)}</a>`
+
   const crewLink = (team, boss) =>
-    `<a href="#${crewId(team, boss)}">${boss ? crewName(boss) : escape(team.name)}</a>`
+    boss ? `<a href="#${crewId(team, boss)}">${crewCrest(boss)}</a>` : teamLink(team)
 
   const homeOf = name => {
     const { team, saved } = mateOf(name) ?? {}
     if (!team) return ''
-    if (leftOf(name)) return escape(team.name)
+    if (leftOf(name)) return crest(team.badge, team.name)
     const isLead = reportsIn(team, saved).length > 0
     return crewLink(team, bossIn(team, saved) ?? (isLead ? saved : undefined))
+  }
+
+  const namedIn = ({ team, saved }) =>
+    [bossIn(team, saved), reportsIn(team, saved).length && saved].filter(
+      boss => boss?.crew?.name || boss?.crew?.badge,
+    )
+
+  const chipsOf = name => {
+    const last = mateOf(name)?.team
+    const places = placesOf(name)
+    const named = places.flatMap(place =>
+      namedIn(place).map(boss =>
+        teamChip(boss.crew.badge, crewName(boss), crewId(place.team, boss)),
+      ),
+    )
+    const others = places.length
+      ? places.filter(place => !namedIn(place).length).map(({ team }) => team)
+      : [last].filter(Boolean)
+    return [...named, ...others.map(team => teamChip(team.badge, team.name, teamId(team)))]
+  }
+
+  const chips = name => {
+    const teams = hidesTeams ? [] : chipsOf(name)
+    return html`<div class="chips">${teams}<span class="role" title="${escape(roleOf(name))}">${escape(roleOf(name))}</span></div>`
   }
 
   const leaving = (name, kind) => {
@@ -56,6 +110,13 @@ export function teamParts(forum) {
     if (!download) return ''
     const data = `data-name="${escape(name)}" data-team="${teamOf(name)}"`
     return `<button type="button" class="button staff back" ${data}>Bring back</button>`
+  }
+
+  const renaming = name => {
+    const { team, saved } = mateOf(name) ?? {}
+    if (!download || !team || leftOf(name)) return ''
+    const data = `data-member="${escape(name)}" data-team="${teamOf(name)}" data-name="${escape(saved.nickname ?? '')}" data-usual="${escape(name)}"`
+    return `<button type="button" class="button staff label" aria-haspopup="dialog" ${data}>Nickname</button>`
   }
 
   const mark = (href, icon, count, label) =>
@@ -99,7 +160,7 @@ export function teamParts(forum) {
   `
 
   const formerRow = ({ name, status: how, leftReason, replacedBy, leftAt }) => html`
-    <tr data-find="${escape(`${name} ${roleOf(name)} ${how}`)}">
+    <tr data-find="${escape(`${forum.shown(name)} ${name} ${roleOf(name)} ${how}`)}">
       <td>
         <div class="row">
           ${face(name)}
@@ -132,19 +193,30 @@ export function teamParts(forum) {
       </table>
     `
 
-  return { crewLink, homeOf, leaving, returning, cards, formerTable }
+  return {
+    chips,
+    crewName,
+    teamLink,
+    crewLink,
+    homeOf,
+    leaving,
+    returning,
+    renaming,
+    cards,
+    formerTable,
+  }
 }
 
 export function teamsView(forum) {
-  const { teams, download, awake, posted, inline, crewLink, cards, formerTable } = forum
-  const { everyone, user, face, status, skillsOf, linesSavedBy } = forum
+  const { teams, download, awake, posted, inline, teamLink, crewLink, cards, formerTable } = forum
+  const { everyone, user, face, status, skillsOf, linesSavedBy, shown } = forum
   if (!teams.length) return ''
 
   const opening = team => one => {
     const details = [
       worksOn(one),
-      one.reportsTo && `reports to ${one.reportsTo}`,
-      one.replaces && `replaces ${one.replaces}`,
+      one.reportsTo && `reports to ${shown(one.reportsTo)}`,
+      one.replaces && `replaces ${shown(one.replaces)}`,
     ]
 
     const data = `data-opening="${escape(one.id)}" data-team="${escape(team.name)}"`
@@ -168,12 +240,24 @@ export function teamsView(forum) {
       html`<ul class="crew">${team.openings.map(opening(team))}</ul>`,
     )
 
+  const counts = members => {
+    const countIn = names => members.filter(({ name }) => names.has(idOf(name))).length
+    const skillCount = members.reduce((sum, { name }) => sum + skillsOf(name).length, 0)
+    const withMemory = members.filter(({ name }) => linesSavedBy(name) > 0).length
+
+    return html`
+      <p>
+        Members: <b>${members.length}</b> &nbsp; 
+        ${download && html`Online: <b>${countIn(awake)}</b> &nbsp; `}
+        Posted here: <b>${countIn(posted)}</b>
+        ${download && html` &nbsp; With memory: <b>${withMemory}</b> &nbsp; `}
+        ${download && html`Skills created: <b>${skillCount}</b>`}
+      </p>
+    `
+  }
+
   const summary = (team, crews) => {
     const run = team.runs.findLast(({ startedAt }) => startedAt === team.at)
-    const countIn = names => team.members.filter(({ name }) => names.has(idOf(name))).length
-
-    const skillCount = team.members.reduce((sum, { name }) => sum + skillsOf(name).length, 0)
-    const withMemory = team.members.filter(({ name }) => linesSavedBy(name) > 0).length
 
     const links = crews
       .filter(({ boss }) => boss)
@@ -184,15 +268,9 @@ export function teamsView(forum) {
       <div class="stats">
         ${team.theme && html`<p>${escape(team.theme)}</p>`}
         ${run?.task && html`<p><b>Working on:</b> ${inline(run.task)}</p>`}
-        <p>
-          Members: <b>${team.members.length}</b> &nbsp; 
-          ${download && html`Online: <b>${countIn(awake)}</b> &nbsp; `}
-          Posted here: <b>${countIn(posted)}</b>
-          ${download && html` &nbsp; With memory: <b>${withMemory}</b> &nbsp; `}
-          ${download && html`Skills created: <b>${skillCount}</b>`}
-        </p>
+        ${counts(team.members)}
         ${crews.length > 1 && html`<p>${links.join(', ')}</p>`}
-        ${download && html`<p>${hire}</p>`}
+        ${download && html`<p>${hire} ${labelButton(team)}</p>`}
       </div>
     `
   }
@@ -201,24 +279,57 @@ export function teamsView(forum) {
     const crews = crewsIn(team)
 
     const labelOf = boss => {
-      if (boss) return crewName(boss)
+      if (boss) return crewCrest(boss)
       return crews.length > 1 ? 'Everyone else' : 'Members'
     }
 
     const crewBox = ({ boss, crew }) => html`
-      <div class="box" id="${crewId(team, boss)}">
+      <div class="box">
         <h3>${labelOf(boss)}</h3>
+        ${download && boss && html`<div class="crew-tools staff">${labelButton(team, boss)}</div>`}
         ${cards(crew, { boss, isStaff: true })}
       </div>
     `
 
     return html`
-      ${box(escape(team.name), summary(team, crews))}
+      ${box(crest(team.badge, team.name), summary(team, crews))}
       ${openingsIn(team)}
       ${crews.map(crewBox)}
       ${formerTable(team.former)}
     `
   }
+
+  const teamPage = team => html`
+    <section class="view" id="${teamId(team)}">
+      ${crumbs('<a href="#teams">Teams</a>', escape(team.name))}
+      ${teamBox(team)}
+    </section>
+  `
+
+  const crewPage = (team, { boss, crew }) => {
+    const about = html`
+      <div class="stats">
+        <p>Part of ${teamLink(team)}, led by ${user(boss.name)}</p>
+        ${counts([boss, ...crew])}
+        ${download && html`<p class="staff">${labelButton(team, boss)}</p>`}
+      </div>
+    `
+
+    return html`
+      <section class="view" id="${crewId(team, boss)}">
+        ${crumbs('<a href="#teams">Teams</a>', teamLink(team), escape(crewName(boss)))}
+        ${box(crewCrest(boss), about)}
+        ${box('Members', cards(crew, { boss, isStaff: true }))}
+      </section>
+    `
+  }
+
+  const pagesOf = team => [
+    teamPage(team),
+    ...crewsIn(team)
+      .filter(({ boss }) => boss)
+      .map(one => crewPage(team, one)),
+  ]
 
   const skillsByName = Object.groupBy(
     everyone.flatMap(({ name }) => skillsOf(name).map(skill => ({ owner: name, skill }))),
@@ -280,22 +391,71 @@ export function teamsView(forum) {
       ${paneRow('Parts of the teams page', panes)}
       ${paneBoxes(panes)}
     </section>
+    ${teams.flatMap(pagesOf)}
   `
 }
 
+const listMenu = ({ kind, label, icon, options }) => html`
+  <details class="list-menu" data-kind="${kind}">
+    <summary title="${label}" aria-label="${label}">${icon}</summary>
+    <div role="group" aria-label="${label}">${options}</div>
+  </details>
+`
+
+const filterMenu = () =>
+  listMenu({
+    kind: 'filter',
+    label: 'Filter members',
+    icon: FUNNEL,
+    options: [
+      ['', 'Everyone'],
+      ['on', 'Online'],
+      ['off', 'Offline'],
+    ].map(
+      ([value, text]) =>
+        html`<button type="button" data-show="${value}" aria-pressed="${String(!value)}">${text}</button>`,
+    ),
+  })
+
+const orderMenu = columns =>
+  listMenu({
+    kind: 'order',
+    label: 'Order by',
+    icon: ORDER,
+    options: [
+      '<button type="button" data-by="" aria-pressed="true">Usual order</button>',
+      ...columns.map(
+        ([label, kind]) =>
+          html`<button type="button" data-by="${label}" aria-pressed="false">${label}<i>${kind === 'number' ? '9-0' : 'A-Z'}</i></button>`,
+      ),
+    ],
+  })
+
 export function membersView(forum) {
-  const { teams, people, silent, isHere, leftOf, roleOf } = forum
+  const { teams, people, silent, isHere, leftOf, roleOf, awake, download } = forum
   const { user, face, status, homeOf, formerTable, shown } = forum
   const waiting = silent.filter(isHere)
   const former = teams.flatMap(team => team.former).filter(({ name }) => leftOf(name))
+
+  const columns = [
+    ['Member', ''],
+    ['Role', ''],
+    ...(teams.length > 0 ? [['Team', 'when']] : []),
+    ['Threads', 'number'],
+    ['Posts', 'number'],
+    ['Reactions', 'number'],
+  ]
+
+  const presence = name =>
+    download && ` data-online="${isPerson(name) || awake.has(idOf(name)) ? 'on' : 'off'}"`
 
   const nameAndRole = name => html`
     <td><div class="row">${face(name)}<b>${user(name)}</b>${status(name)}</div></td>
     <td>${escape(roleOf(name))}</td>
   `
 
-  const memberRow = ({ name, written, received }) => html`
-    <tr data-find="${escape(`${shown(name)} ${roleOf(name)}`)}">
+  const memberRow = ({ name, written, received }, index) => html`
+    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}" data-place="${String(index)}"${presence(name)}>
       ${nameAndRole(name)}
       ${teams.length > 0 && html`<td class="when">${homeOf(name)}</td>`}
       <td class="number">${written.filter(({ place }) => place === 1).length}</td>
@@ -305,14 +465,14 @@ export function membersView(forum) {
   `
 
   const waitingRow = ({ name }) => html`
-    <tr data-find="${escape(`${name} ${roleOf(name)}`)}">
+    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}"${presence(name)}>
       ${nameAndRole(name)}
       <td class="when">${homeOf(name)}</td>
     </tr>
   `
 
   const waitingTable = html`
-    <table class="box">
+    <table class="box quiet">
       <caption>
         No posts yet<span>In a saved team, but they haven't posted on this forum</span>
       </caption>
@@ -331,18 +491,20 @@ export function membersView(forum) {
     <section class="view" id="members">
       ${crumbs('Member list')}
       <table class="box here">
-        <caption>Member list</caption>
+        <caption>
+          <div class="list-bar">
+            Member list
+            ${download && filterMenu()}
+            ${orderMenu(columns)}
+          </div>
+        </caption>
         <thead>
           <tr>
-            <th scope="col">Member</th>
-            <th scope="col">Role</th>
-            ${teams.length > 0 && '<th scope="col" class="when">Team</th>'}
-            <th scope="col" class="number">Threads</th>
-            <th scope="col" class="number">Posts</th>
-            <th scope="col" class="number">Reactions</th>
+            ${columns.map(([label, kind]) => html`<th scope="col"${kind && ` class="${kind}"`}>${label}</th>`)}
           </tr>
         </thead>
         <tbody>${people.filter(isHere).map(memberRow)}</tbody>
+        <tfoot hidden><tr><td colspan="${String(columns.length)}"></td></tr></tfoot>
       </table>
       ${waiting.length > 0 && waitingTable}
       ${formerTable(former)}

@@ -7,13 +7,28 @@ const HOT = 25
 const THREADS_A_PAGE = 10
 const POSTS_A_PAGE = 20
 
-const caption = (label, about) =>
-  html`<caption>${escape(label)}${about && html`<span>${escape(about)}</span>`}</caption>`
+const caption = (label, about, tools) =>
+  html`<caption>${tools}${escape(label)}${about && html`<span>${escape(about)}</span>`}</caption>`
 
 const lookOf = ({ solvedBy, replies }) => {
   if (solvedBy) return 'done'
   return replies.length >= HOT ? 'hot' : ''
 }
+
+const shift = (name, step, isEnd) => {
+  const way = step < 0 ? 'up' : 'down'
+  const label = `Move ${escape(name)} ${way}`
+  return html`<button type="button" class="button" data-name="${escape(name)}" data-step="${step}" title="${label}" aria-label="${label}"${isEnd && ' disabled'}>${step < 0 ? '&#9650;' : '&#9660;'}</button>`
+}
+
+const shifts = (name, siblings, parent = '') =>
+  siblings.length > 1 &&
+  html`
+    <div class="shifts" data-parent="${escape(parent)}">
+      ${shift(name, -1, siblings[0] === name)}
+      ${shift(name, 1, siblings.at(-1) === name)}
+    </div>
+  `
 
 export function placesIn({ threads, categories }) {
   const recent = [...threads].sort(byActivity)
@@ -52,9 +67,9 @@ export function threadParts({ user }) {
     </tr>
   `
 
-  const listing = (id, name, inside, about, isHome) => html`
-    <table class="box">
-      ${caption(name, about)}
+  const listing = (id, name, inside, about, isHome, tools) => html`
+    <table class="box" id="box-${id}">
+      ${caption(name, about, tools)}
       <thead>
         <tr>
           <th scope="col" colspan="2">Thread / Thread starter</th>
@@ -63,7 +78,7 @@ export function threadParts({ user }) {
         </tr>
       </thead>
       <tbody data-list="${id}" data-size="${THREADS_A_PAGE}"${isHome && ' data-home'}>
-        ${inside.map(row)}
+        ${inside.length ? inside.map(row) : '<tr><td colspan="4">No threads here yet.</td></tr>'}
       </tbody>
     </table>
     ${pagesOf(id, inside.length, THREADS_A_PAGE)}
@@ -76,13 +91,21 @@ export function forumViews(forum) {
   const { threads, all, people, shouts, download } = forum
   const { user, inline, lastPost, listing } = forum
   const { parentOf, inSections, aboutOf, subsOf, within, tops } = forum.places
-  const used = tops.filter(name => within(name).length)
-  const starts = download && '<p class="starts"><a class="button" href="#new">New thread</a></p>'
+  const used = download ? tops : tops.filter(name => within(name).length)
+  const startsIn = (parent = '') =>
+    download &&
+    html`
+      <p class="starts">
+        <a class="button" href="#category" data-parent="${escape(parent)}">New category</a>
+        <a class="button" href="#new">New thread</a>
+      </p>
+    `
 
-  const folderRow = (id, label, inside, about) => html`
+  const folderRow = (id, label, inside, about, tools) => html`
     <tr>
       <td class="icon"><span class="folder" aria-hidden="true"></span></td>
       <td>
+        ${tools}
         <a class="title" href="#${id}">${escape(label)}</a>
         ${about && html`<div class="small">${escape(about)}</div>`}
       </td>
@@ -92,8 +115,8 @@ export function forumViews(forum) {
   `
 
   const folder = name => html`
-    <table class="box">
-      ${caption(name, aboutOf(name))}
+    <table class="box" id="box-in-${slug(name)}">
+      ${caption(name, aboutOf(name), download && shifts(name, used))}
       <thead>
         <tr>
           <th scope="col" colspan="2">Subcategory</th>
@@ -103,15 +126,15 @@ export function forumViews(forum) {
       </thead>
       <tbody>
         ${folderRow(`all-${slug(name)}`, 'All threads', within(name))}
-        ${subsOf(name).map(sub => folderRow(`in-${slug(sub)}`, sub, within(sub), aboutOf(sub)))}
+        ${subsOf(name).map((sub, _, subs) => folderRow(`in-${slug(sub)}`, sub, within(sub), aboutOf(sub), download && shifts(sub, subs, name)))}
       </tbody>
     </table>
   `
 
-  const sectionView = ({ id, path, label, inside, about, isHome }) => html`
+  const sectionView = ({ id, path, label, inside, about, isHome, parent }) => html`
     <section class="view" id="${id}">
       ${crumbs(...path)}
-      ${starts}
+      ${startsIn(parent)}
       ${
         inside.length
           ? listing(`list-${id}`, label, inside, about, isHome)
@@ -128,6 +151,7 @@ export function forumViews(forum) {
       inside: within(name),
       about: aboutOf(name),
       isHome: true,
+      parent: name,
     }),
     ...subsOf(name).map(sub =>
       sectionView({
@@ -136,6 +160,7 @@ export function forumViews(forum) {
         label: sub,
         inside: within(sub),
         about: aboutOf(sub),
+        parent: name,
       }),
     ),
   ]
@@ -179,12 +204,19 @@ export function forumViews(forum) {
   const section = name =>
     subsOf(name).length
       ? folder(name)
-      : listing(`in-${slug(name)}`, name, inSections[name], aboutOf(name), true)
+      : listing(
+          `in-${slug(name)}`,
+          name,
+          inSections[name] ?? [],
+          aboutOf(name),
+          true,
+          download && shifts(name, used),
+        )
 
   const index = html`
     <section class="view index">
       ${(download || shouts.length > 0) && shoutbox}
-      ${starts}
+      ${startsIn()}
       ${used.length ? used.map(section) : '<p>There are no threads yet.</p>'}
       ${box('Forum statistics', statistics)}
     </section>
@@ -195,7 +227,7 @@ export function forumViews(forum) {
 
 export function topicViews(forum) {
   const { threads, pictures, download } = forum
-  const { user, face, status, pips, facts, roleOf, format, question } = forum
+  const { user, face, status, pips, facts, format, question } = forum
   const { parentOf, subsOf } = forum.places
 
   const wayTo = name => {
@@ -247,9 +279,19 @@ export function topicViews(forum) {
   }
 
   const replyButton = ({ from }, place) => {
-    const name = escape(from)
+    const name = escape(forum.shown(from))
     const label = `Reply to ${name}, post ${place}`
     return html`<button type="button" class="to" data-name="${name}" aria-label="${label}">Reply</button>`
+  }
+
+  const actions = (post, place, canAnswer) => {
+    const reply = canAnswer && replyButton(post, place)
+    const move =
+      download &&
+      place === 1 &&
+      '<button type="button" class="move" aria-haspopup="dialog">Move</button>'
+    const shown = [reply, move].filter(Boolean)
+    return shown.length > 0 && html`<span class="does">${shown.join(' &middot; ')}</span>`
   }
 
   const message = (thread, post, place) => {
@@ -264,15 +306,15 @@ export function topicViews(forum) {
       <article class="post" id="${id}" data-at="${escape(post.at)}" data-find="${escape(words)}">
         <div class="bar">
           <span>${dateOf(post.at)}</span>
-          <span>${canAnswer && replyButton(post, place)}<a href="#${id}">#${place}</a></span>
+          <span>${actions(post, place, canAnswer)}<a href="#${id}">#${place}</a></span>
         </div>
         <div class="inner">
           <div class="who">
             <div class="name">${user(post.from)}</div>
-            <div class="role">${escape(roleOf(post.from))}</div>
             ${status(post.from)}
             ${pips(post.from)}
             ${face(post.from)}
+            ${forum.chips(post.from)}
             ${facts(post.from)}
           </div>
           <div class="said">
@@ -303,7 +345,7 @@ export function topicViews(forum) {
     `
 
     return html`
-      <section class="view" id="${id}">
+      <section class="view" id="${id}" data-section="${escape(thread.section)}">
         ${crumbs(...wayTo(thread.section), escape(thread.title))}
         <h2>${solved(thread)}${escape(thread.title)}</h2>
         ${jump}

@@ -3,8 +3,10 @@ import { join } from 'node:path'
 
 import { counted, dateOf, escape, html, show } from './html.mjs'
 import { favicon, logo } from './logo.mjs'
-import { meButton, meDialog } from './me.mjs'
-import { BELL, QUESTION } from './parts.mjs'
+import { meButton, meDialog, phoneDialog, settingsButton, settingsDialog } from './me.mjs'
+import { BELL, PENCIL, QUESTION } from './parts.mjs'
+import { moveDialog, renameDialog } from './forms.mjs'
+import { labelDialog } from './teams.mjs'
 import { iconStyles } from './text.mjs'
 
 const LIMITS = { five_hour: '5 hours', seven_day: 'Week' }
@@ -21,20 +23,27 @@ const read = name => readFileSync(join(import.meta.dirname, name), 'utf8')
 
 const styles = () => ['style.css', 'themes.css'].map(read).join('\n')
 
-const ALWAYS = ['theme', 'search', 'paging', 'relations']
+const ALWAYS = ['theme', 'search', 'paging', 'relations', 'members']
 
 const LIVE = [
+  'hash',
   'connection',
   'memes',
   'emojis',
   'compose',
   'post',
   'staff',
+  'categories',
+  'rename',
+  'labels',
   'shouts',
   'memory',
   'questions',
   'alerts',
   'profile',
+  'settings',
+  'qr',
+  'phone',
   'updates',
 ]
 
@@ -54,19 +63,21 @@ function usage(limits) {
   return lines.length > 0 && `<p class="usage">Usage left: ${lines.join(' &nbsp; ')}</p>`
 }
 
-function facesStyle({ everyone, faces }) {
+function facesStyle({ everyone, faces, glances }) {
+  const rule = (kind, id) => `.face-${kind}{--face:url(${faces[id]});--glance:url(${glances[id]})}`
   const drawn = [...everyone]
     .sort((one, two) => one.index - two.index)
-    .map(({ id, index }) => `.face-${index}{background-image:url(${faces[id]})}`)
-  return [...drawn, `.face-me{background-image:url(${faces.user})}`].join('\n')
+    .map(({ id, index }) => rule(index, id))
+  return [...drawn, rule('me', 'user')].join('\n')
 }
 
-function header({ title, threads, all, people, limits, download }) {
+function header({ title, name, usual, teams, threads, all, people, limits, download }) {
   const counts = [
     counted(threads.length, 'thread', 'threads'),
     counted(all.length, 'post', 'posts'),
     counted(people.length, 'member', 'members'),
   ]
+  const crews = teams.map(team => team.name).join(', ')
 
   return html`
     <header class="top">
@@ -74,6 +85,8 @@ function header({ title, threads, all, people, limits, download }) {
         ${logo()}
         <div>
           <h1>${escape(title)}</h1>
+          ${download && html`<button type="button" class="rename" data-name="${escape(name)}" data-usual="${escape(usual)}" title="Rename this board" aria-label="Rename this board" aria-haspopup="dialog">${PENCIL}</button>`}
+          ${crews && crews !== title && html`<p class="crews">${escape(crews)}</p>`}
           <p>${download ? '<span class="light own" role="status">Connecting</span> - ' : 'Bulletin forum: '}${counts.join(', ')}</p>
           ${usage(limits)}
         </div>
@@ -96,6 +109,7 @@ function tabs(forum) {
       ${download && '<a href="#memory">Memory</a>'}
       <a href="#attachments">Attachments</a>
       ${download && html`<a class="alerts-tab" href="#alerts" title="Notifications" aria-label="Notifications">${BELL}<b class="news" hidden></b><span class="waiting" hidden>${QUESTION}<b></b></span></a>`}
+      ${download && settingsButton()}
       ${download && meButton(forum)}
     </nav>
   `
@@ -150,6 +164,11 @@ ${iconStyles(forum.icons).join('\n')}</style></head>`,
     answer,
     `${footer(forum)}</div>`,
     download ? meDialog() : '',
+    download ? settingsDialog() : '',
+    download ? phoneDialog() : '',
+    download ? labelDialog() : '',
+    download ? moveDialog() : '',
+    download ? renameDialog() : '',
     download ? '<div class="popups" role="status"></div>' : '',
     `<script>${scripts(!!download)}</script></body></html>`,
   ]

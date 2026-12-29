@@ -1,4 +1,7 @@
 :root[data-theme='paper'] {
+  --role-line: #26405f;
+  --role-top: #4f75a3;
+  --role-bottom: #33547c;
   --web-tag: #2d9570;
   --web-react: #205790;
   --web-against: #88383b;
@@ -28,6 +31,9 @@
 }
 
 :root[data-theme='midnight'] {
+  --role-line: #2ba79c;
+  --role-top: #1a7a72;
+  --role-bottom: #0f514c;
   --web-tag: #0671d1;
   --web-react: #30b1a4;
   --web-against: #dd385c;
@@ -57,6 +63,9 @@
 }
 
 :root[data-theme='dystopia'] {
+  --role-line: #b48a26;
+  --role-top: #8a6714;
+  --role-bottom: #5c430a;
   --web-tag: #cd8a51;
   --web-react: #006b9a;
   --web-against: #cb234a;
@@ -86,6 +95,9 @@
 }
 
 :root[data-theme='terminal'] {
+  --role-line: #2d9fb3;
+  --role-top: #0f5966;
+  --role-bottom: #083a44;
   --web-tag: #077900;
   --web-react: #008fad;
   --web-against: #dd3858;

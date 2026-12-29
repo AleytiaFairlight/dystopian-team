@@ -22,8 +22,8 @@ export function peopleParts({ memberOf, leftOf, awake, download, shown }) {
 
   const tagged = (name, label) =>
     memberOf(name)
-      ? html`<a class="user tagged" href="#member-${slug(name)}">${face(name)}${escape(isPerson(name) ? `@${shown(label.slice(1))}` : label)}</a>`
-      : escape(isPerson(name) ? `@${shown(label.slice(1))}` : label)
+      ? html`<a class="user tagged" href="#member-${slug(name)}">${face(name)}${escape(`@${shown(label.slice(1))}`)}</a>`
+      : escape(`@${shown(label.slice(1))}`)
 
   const status = name => {
     const gone = leftOf(name)

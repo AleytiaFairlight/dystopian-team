@@ -24,7 +24,7 @@ export const skillButtons = (owner, { name, about, body }) =>
 
 export const skillId = (owner, { name }) => `skill-${slug(owner)}-${name}`
 
-export function memoryParts({ board, byId, download, minds, user, format }) {
+export function memoryParts({ board, byId, download, minds, user, shown, format }) {
   const whereOf = ({ thread }, session) => {
     if (!thread) return ''
     return session === board && byId.has(thread)
@@ -96,7 +96,7 @@ export function memoryParts({ board, byId, download, minds, user, format }) {
         <h3>Memory</h3>
         <div class="stats">
           <div class="mind-top">
-            <span class="small">${used} Only ${escape(name)} writes here, and you can correct it</span>
+            <span class="small">${used} Only ${escape(shown(name))} writes here, and you can correct it</span>
             ${sessions.length > 1 && sessionPicker(name, sessions)}
           </div>
           ${sessions.map((other, index) => sessionBox(name, other, index === 0))}

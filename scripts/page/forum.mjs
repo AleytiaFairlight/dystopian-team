@@ -1,3 +1,5 @@
+import { withNicknames } from '../nicknames.mjs'
+
 export const PERSON = 'user'
 
 export const idOf = name => name.toLowerCase()
@@ -13,8 +15,6 @@ export const newest = (one, two) => two.at.localeCompare(one.at)
 export const byActivity = (one, two) => newest(lastOf(one), lastOf(two))
 
 export const imagesIn = posts => posts.reduce((sum, post) => sum + (post.images?.length ?? 0), 0)
-
-const PERSON_TAG = /(?<![\p{L}\p{N}_@/.])@user(?![-_]?[\p{L}\p{N}])/giu
 
 const reactionsTo = ({ post }) => Object.values(post.reactions ?? {}).flat().length
 
@@ -65,9 +65,20 @@ export function forumOf(given) {
   const known = new Map(everyone.map(one => [one.id, one]))
   const mateOf = name => mates.get(idOf(name))
 
-  const shown = name => (isPerson(name) && nickname ? nickname : name)
+  const placesOf = name =>
+    teams.flatMap(team =>
+      team.members.filter(one => idOf(one.name) === idOf(name)).map(saved => ({ saved, team })),
+    )
 
-  const voiced = text => (nickname ? text.replace(PERSON_TAG, () => `@${nickname}`) : text)
+  const nicknames = Object.fromEntries(
+    [[PERSON, nickname], ...[...mates].map(([id, { saved }]) => [id, saved.nickname])].filter(
+      ([, given]) => given,
+    ),
+  )
+
+  const shown = name => nicknames[idOf(name)] ?? name
+
+  const voiced = text => withNicknames(text, nicknames)
 
   const { minds = {} } = given
   const skillsOf = name => minds[idOf(name)]?.skills ?? []
@@ -96,6 +107,7 @@ export function forumOf(given) {
     awake: new Set(online),
     byId: new Map(threads.map(thread => [thread.id, thread])),
     mateOf,
+    placesOf,
     leftOf,
     skillsOf,
     linesSavedBy,

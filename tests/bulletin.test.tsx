@@ -65,6 +65,7 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   let letters: object[] = []
   on('fs.exists', (_, e) => ({ value: !e.path.includes('/web/') || letters.length > 0 }))
   const profiles: string[] = []
+  const phones: string[] = []
   on('fs.stat', (_, e) => {
     const mtimeMs = e.path.endsWith('/person.json') ? profiles.length : 1
     return { value: { kind: 'file', size: text().length, mtimeMs, isLink: false } }
@@ -130,6 +131,18 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
           isStderrTruncated: false,
         },
       }
+    if (argv.includes('phone')) {
+      phones.push(argv.includes('--off') ? 'off' : 'on')
+      return {
+        value: {
+          exitCode: 0,
+          stdout: 'Changed the phone.',
+          stderr: '',
+          isStdoutTruncated: false,
+          isStderrTruncated: false,
+        },
+      }
+    }
     if (argv.includes('page'))
       return {
         value: {
@@ -181,7 +194,7 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
           isStderrTruncated: false,
         },
       }
-    if (argv.includes('category'))
+    if (['category', 'order', 'move', 'rename'].includes(String(argv[2])))
       return {
         value: {
           exitCode: 0,
@@ -400,9 +413,9 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect(await titles()).toEqual(['Search is slow', 'Themes look fine'])
   await ui.select({ key: 'order', value: 'fewest' })
   expect(await titles()).toEqual(['Themes look fine', 'Search is slow'])
-  await ui.press({ key: 'section-notes' })
+  await ui.select({ key: 'category', value: 'notes' })
   expect(await titles()).toEqual(['Search is slow'])
-  await ui.press({ key: 'section-*' })
+  await ui.select({ key: 'category', value: '*' })
   expect((await titles()).length).toBe(2)
   await ui.input({ key: 'search-0', text: 'cause boards' })
   const buttons = async () =>
@@ -589,13 +602,13 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
     },
     { type: 'move', thread: 2, at: '2026-12-22T14:04:01Z', from: 'Claude', section: 'Bugs' },
   ]
-  await ui.press({ key: 'section-themes' })
+  await ui.select({ key: 'category', value: 'themes' })
   await bulletin()
   expect((await titles()).length).toBe(2)
-  await ui.press({ key: 'section-Bugs' })
+  await ui.select({ key: 'category', value: 'Bugs' })
   expect(await titles()).toEqual(['Themes look fine'])
   expect((await ui.find({ type: 'Text', text: /^What is broken$/ }))?.text).toBe('What is broken')
-  await ui.press({ key: 'section-*' })
+  await ui.select({ key: 'category', value: '*' })
   expect((await ui.findAll({ type: 'Text', text: /^▪ / })).map(one => one.text).sort()).toEqual([
     '▪ Bugs',
     '▪ notes',
@@ -621,7 +634,7 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
     },
   ]
   await bulletin()
-  await ui.press({ key: 'section-Bugs' })
+  await ui.select({ key: 'category', value: 'Bugs' })
   expect(await titles()).toEqual([])
   expect((await ui.findAll({ type: 'Text', text: /^▸ / })).map(one => one.text)).toEqual([
     '▸ All threads (2)',
@@ -638,7 +651,7 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect((await ui.find({ type: 'Text', text: /^No threads here yet/ }))?.text).toBe(
     'No threads here yet.',
   )
-  await ui.press({ key: 'section-*' })
+  await ui.select({ key: 'category', value: '*' })
   expect((await titles()).length).toBe(2)
   events = plain
   await bulletin()
@@ -785,6 +798,30 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect(doneOf('react')).toBe('{"post":2}')
   expect(JSON.parse(String(doneOf('start'))).post).toBeGreaterThan(3)
   expect(doneOf('empty')).toContain('needs a title')
+  letters = [
+    await letterFor('made', secret, {
+      category: { name: 'Ideas', about: 'What to try', parent: 'Bugs' },
+    }),
+    await letterFor('twice', secret, { category: { name: 'bugs' } }),
+    await letterFor('sorted', secret, { order: ['notes', 'Bugs'] }),
+    await letterFor('moved', secret, { move: { thread: 1, section: 'Bugs' } }),
+  ]
+  for (let tries = 0; tries < 20 && !doneOf('moved'); tries++) await clock.advance(1_600)
+  expect(runs.at(-3)).toEqual(
+    expect.arrayContaining(['category', '--about=What to try', '--in=Bugs', 'Ideas']),
+  )
+  expect(doneOf('made')).toBe('{"post":"Created the category Ideas."}')
+  expect(doneOf('twice')).toContain('already a category called Bugs')
+  expect(runs.at(-2)?.[2]).toBe('order')
+  expect(runs.at(-2)?.slice(-3)).toEqual(['--', 'notes', 'Bugs'])
+  expect(runs.at(-1)).toEqual(expect.arrayContaining(['move', '1', '--section=Bugs']))
+  letters = [
+    await letterFor('named', secret, { rename: 'Search work' }),
+    await letterFor('unnamed', secret, { rename: '' }),
+  ]
+  for (let tries = 0; tries < 20 && !doneOf('unnamed'); tries++) await clock.advance(1_600)
+  expect(runs.at(-2)).toEqual(expect.arrayContaining(['rename', '--title=Search work']))
+  expect(runs.at(-1)).toEqual(expect.arrayContaining(['rename', '--title=']))
   const presence = () =>
     JSON.parse(
       String(writes['/home/me/.claude/bulletins/presence/earlier-session/session-one.json']),
@@ -798,6 +835,10 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect(presence()).toEqual(['Claude', 'Livia'])
   if (await ui.find({ key: 'back' })) await ui.press({ key: 'back' })
   await ui.press({ key: 'open-1' })
+  await ui.press({ key: 'move' })
+  await ui.select({ key: 'move-to', value: 'Bugs' })
+  for (let tries = 0; tries < 20 && runs.at(-1)?.[2] !== 'move'; tries++) await clock.advance(100)
+  expect(runs.at(-1)).toContain('--section=Bugs')
   expect((await ui.findAll({ type: 'Text', text: /^● online$/ })).length).toBeGreaterThan(0)
   expect((await ui.findAll({ type: 'Text', text: /^○ offline$/ })).length).toBeGreaterThan(0)
   agents = [{ id: 'one', status: 'completed' }]
@@ -845,12 +886,28 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect(doneOf('hire')).toBe('{"post":"Saved by the team file."}')
   expect(doneOf('wrong')).toBe('{"error":"No such member."}')
   expect(doneOf('odd')).toContain('The team was not changed')
+  const promptsAtNames = prompts.length
   expect(prompts.length).toBe(promptsAtStaff + 3)
   expect(prompts.at(-3)).toContain('The user hired Otto')
   expect(prompts.at(-3)).not.toContain('choose a name')
   expect(prompts.at(-2)).toContain('choose a name')
   expect(prompts.at(-1)).toContain('stop them now')
   expect(prompts.at(-1)).toContain('Too slow')
+
+  letters = [
+    await letterFor('badge', secret, { staff: { act: 'rename', team: 'Rome', badge: 'layout' } }),
+    await letterFor('renamed', secret, {
+      staff: { act: 'rename', team: 'Rome', lead: 'Livia', title: 'Scouts' },
+    }),
+  ]
+  for (let tries = 0; tries < 20 && !doneOf('renamed'); tries++) await clock.advance(1_600)
+  expect(runs.at(-1)?.slice(2)).toEqual(['rename', 'Rome'])
+  expect(inputs.slice(-2).map(one => JSON.parse(one))).toEqual([
+    { badge: 'layout' },
+    { name: 'Scouts', lead: 'Livia' },
+  ])
+  expect(prompts.length).toBe(promptsAtNames + 1)
+  expect(prompts.at(-1)).toContain('to "Scouts"')
 
   letters = [
     await letterFor('mind', secret, {
@@ -1073,6 +1130,15 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   letters = [await letterFor('profile', secret, { profile })]
   for (let tries = 0; tries < 20 && !doneOf('profile'); tries++) await clock.advance(1_600)
   expect(profiles).toEqual([`--profile=${JSON.stringify(profile)}`])
+  letters = [await letterFor('phone', secret, { phone: 'on' })]
+  for (let tries = 0; tries < 20 && !doneOf('phone'); tries++) await clock.advance(1_600)
+  expect(doneOf('phone')).toContain('Changed the phone.')
+  await bulletin('phone off')
+  expect(phones).toEqual(['on', 'off'])
+  const beforePhone = runs.length
+  await bulletin('phone')
+  for (let tries = 0; tries < 200 && runs.length === beforePhone; tries++) await Promise.resolve()
+  expect(runs.at(-1)?.[2]).toMatch(/#key=[0-9a-f-]{72}&phone$/)
   const drawn = JSON.stringify(await ui.findAll({ type: 'Text', text: /Captain Zed/ }))
   expect(drawn).toContain('Captain Zed')
   letters = [

@@ -13,13 +13,14 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { GENDERS, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
+import { GENDERS, glanceFace, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
 import {
   MAX_LINES,
   MAX_SKILLS,
@@ -39,9 +40,11 @@ import {
   skillsIn,
 } from './minds.mjs'
 import { allEmojis, closeTo, emojiFor } from './emojis.mjs'
-import { MAX_TITLE } from './limits.mjs'
-import { readPerson, savePerson, wornBy } from './person.mjs'
+import { MAX_NAME, MAX_TITLE } from './limits.mjs'
+import { readPerson, savePerson, styleWornBy, wornBy } from './person.mjs'
+import { addressHere, newToken, readPhone, savePhone } from './phone.mjs'
 import { onlineIn } from './presence.mjs'
+import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
 import { SERVER } from './version.mjs'
 
@@ -199,19 +202,21 @@ const endOf = path => {
   return buffer.toString('utf8')
 }
 
-const isContinuedHere = id =>
+const transcriptsOf = id =>
   list(projects)
     .map(project => join(projects, project, `${id}.jsonl`))
     .filter(existsSync)
-    .some(path =>
-      endOf(path)
-        .split('\n')
-        .some(
-          line =>
-            line.includes('"type":"continued-in"') &&
-            line.includes(`"continuedInSessionId":"${session}"`),
-        ),
-    )
+
+const isContinuedHere = id =>
+  transcriptsOf(id).some(path =>
+    endOf(path)
+      .split('\n')
+      .some(
+        line =>
+          line.includes('"type":"continued-in"') &&
+          line.includes(`"continuedInSessionId":"${session}"`),
+      ),
+  )
 
 const findBoard = () => {
   if (existsSync(join(links, session))) return linkOf(session)
@@ -230,7 +235,33 @@ const file = join(folder, `${board}.jsonl`)
 const seenFolder = join(folder, 'seen', board)
 mkdirSync(seenFolder, { recursive: true, mode: 0o700 })
 
+const titleIn = path => {
+  const titles = endOf(path)
+    .split('\n')
+    .filter(line => /^\{"type":"(custom|ai)-title"/.test(line))
+    .flatMap(line => {
+      try {
+        return [JSON.parse(line)]
+      } catch {
+        return []
+      }
+    })
+  return (
+    titles.findLast(one => one.customTitle)?.customTitle ??
+    titles.findLast(one => one.aiTitle)?.aiTitle
+  )
+}
+
+const sessionName = () =>
+  [board, ...list(links).filter(id => id !== board && linkOf(id) === board)]
+    .flatMap(transcriptsOf)
+    .map(path => ({ path, at: statSync(path).mtimeMs }))
+    .sort((one, two) => two.at - one.at)
+    .map(({ path }) => titleIn(path))
+    .find(Boolean)
+
 const load = () => {
+  let name = ''
   const threads = []
   const roles = {}
   const genders = {}
@@ -247,6 +278,7 @@ const load = () => {
       if (event.gender) genders[event.from.toLowerCase()] = event.gender
     }
 
+    if (event.type === 'rename') name = event.title
     if (event.type === 'shout' && event.from === 'User') shouts.push(event)
     if (event.type === 'permit') permits[event.member.toLowerCase()] = event.isAllowed
     if (event.type === 'thread') threads.push({ ...event, id: threads.length + 1, replies: [] })
@@ -282,8 +314,14 @@ const load = () => {
       if (known) Object.assign(known, { about: event.about, parent: event.parent })
       else categories.push({ name: event.section, about: event.about, parent: event.parent })
     }
+
+    if (event.type === 'order') {
+      const placeOf = placeIn(event.sections)
+      categories.sort((one, two) => placeOf(one.name) - placeOf(two.name))
+    }
   })
   return {
+    name,
     threads,
     roles,
     genders,
@@ -429,6 +467,16 @@ const categoryFor = name => {
   )
 }
 
+const adopt = sections => {
+  for (const one of sections)
+    write({
+      type: 'category',
+      key: randomUUID(),
+      section: one,
+      about: 'Already in use on this board',
+    })
+}
+
 const reactionsOf = post =>
   Object.entries(post.reactions ?? {})
     .filter(([, given]) => given.length)
@@ -474,6 +522,7 @@ const teamsHere = () =>
     .map(team => ({
       slug: team.slug,
       name: team.name,
+      badge: team.badge,
       theme: team.theme,
       members: (team.members ?? []).filter(one => !hasLeft(one)),
       former: (team.members ?? []).filter(hasLeft),
@@ -573,17 +622,18 @@ const mindsFor = people => {
   )
 }
 
-const faceOf = (name, saved) => {
-  if (same(name, 'user')) {
-    const person = readPerson(folder)
-    const face = ['User', person.avatar.gender, wornBy(person)]
-    return { path: saveFace(join(folder, 'faces'), ...face), rows: textFace(...face) }
-  }
+const looksOf = (name, saved) => {
+  const person = readPerson(folder)
+  if (same(name, 'user')) return ['User', person.avatar.gender, wornBy(person), styleWornBy(person)]
 
   const known = GENDERS.includes(saved?.gender) ? saved.gender : genders[name.toLowerCase()]
   const made = lookFor(name, known, saved?.role ?? roles[name.toLowerCase()])
   const own = saved?.look && !problemWith(saved.look) ? saved.look : made
-  const face = [saved?.name ?? name, known ?? 'neutral', own]
+  return [saved?.name ?? name, known ?? 'neutral', own, person.style]
+}
+
+const faceOf = (name, saved) => {
+  const face = looksOf(name, saved)
   return { path: saveFace(join(folder, 'faces'), ...face), rows: textFace(...face) }
 }
 
@@ -642,36 +692,62 @@ const embedded = async paths => {
   return Object.fromEntries(all)
 }
 
-const PORTS = [7337, 7338, 7339, 7340]
+const PORTS = Array.from({ length: 20 }, (_, index) => 7337 + index)
 
-const isOurs = async port => {
+const PHONE_PORTS = Array.from({ length: 20 }, (_, index) => 7357 + index)
+
+const answerOn = async (port, run) => {
   try {
-    return (
-      (await (
-        await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(500) })
-      ).text()) === SERVER
-    )
-  } catch {
-    return false
+    const health = `http://127.0.0.1:${port}/health${run ? `/${run}` : ''}`
+    return await (await fetch(health, { signal: AbortSignal.timeout(500) })).text()
+  } catch (error) {
+    return error.cause?.code === 'ECONNREFUSED' ? null : ''
   }
 }
 
-const serverPort = async () => {
-  for (const port of PORTS) {
-    if (await isOurs(port)) return port
-    spawn(process.execPath, [join(import.meta.dirname, 'serve.mjs'), String(port)], {
-      detached: true,
-      stdio: 'ignore',
-      cwd: homedir(),
-    }).unref()
+const isServed = async (port, run) => {
+  const args = [join(import.meta.dirname, 'serve.mjs'), String(port), ...(run ? [run] : [])]
+  spawn(process.execPath, args, { detached: true, stdio: 'ignore', cwd: homedir() }).unref()
 
-    for (let tries = 0; tries < 15; tries++) {
-      await new Promise(done => setTimeout(done, 100))
-      if (await isOurs(port)) return port
-    }
+  for (let tries = 0; tries < 15; tries++) {
+    await new Promise(done => setTimeout(done, 100))
+    if ((await answerOn(port, run)) === SERVER) return true
   }
 
+  return false
+}
+
+const serverPort = async () => {
+  const answers = await Promise.all(PORTS.map(answerOn))
+  const running = PORTS[answers.indexOf(SERVER)]
+  if (running) return running
+
+  for (const port of PORTS.filter((_, index) => answers[index] === null))
+    if (await isServed(port)) return port
+
   return fail('The page could not be served.')
+}
+
+const phonePort = async () => {
+  const { port: last, run: old, boards } = readPhone()
+  const kept = { ...boards, [board]: boards[board] ?? newToken() }
+  if (last && (await answerOn(last, old)) === SERVER) {
+    savePhone({ port: last, run: old, boards: kept })
+    return last
+  }
+
+  const run = newToken()
+  savePhone({ port: last, run, boards: kept })
+  for (let tries = 0; last && tries < 20 && (await answerOn(last)) !== null; tries++)
+    await new Promise(done => setTimeout(done, 100))
+
+  for (const port of new Set([last ?? PHONE_PORTS[0], ...PHONE_PORTS])) {
+    if ((await answerOn(port)) !== null || !(await isServed(port, run))) continue
+    savePhone({ port, run, boards: kept })
+    return port
+  }
+
+  return fail("Couldn't open the forum to your phone.")
 }
 
 const SENIOR = /\b(lead|moderator|coordinator|head|manager|director|owner|chief|cto|ceo)\b/i
@@ -836,25 +912,49 @@ const commands = {
   async page() {
     console.log(`http://127.0.0.1:${await serverPort()}/${board}`)
   },
+  async phone() {
+    if (!isUser) fail('Only the user opens the forum to their phone.')
+    if (off) {
+      const phone = readPhone()
+      delete phone.boards[board]
+      savePhone(phone)
+      return console.log('Your phone can no longer open this forum.')
+    }
+
+    const port = await phonePort()
+    const address = addressHere()
+    console.log(
+      JSON.stringify({
+        port,
+        path: `/p/${readPhone().boards[board]}`,
+        origin: address ? `http://${address}:${port}` : null,
+      }),
+    )
+  },
   async html() {
     const { pageOf } = await import('./page.mjs')
     const { iconsFor } = await import('./icons.mjs')
-    const { threads, categories, shouts } = load()
+    const { name, threads, categories, shouts } = load()
+    const usual = sessionName() ?? teamsHere().at(-1)?.name ?? 'Bulletin'
     const team = teammates()
     const teams = teamsHere()
+    const person = readPerson(folder)
     const posts = threads.flatMap(postsOf)
     const people = [
       ...new Set(['user', ...posts.map(post => post.from.toLowerCase()), ...Object.keys(team)]),
     ]
     console.log(
       pageOf({
-        title: teams.at(-1)?.name ?? 'Bulletin',
+        title: name || usual,
+        name,
+        usual,
         teams,
         threads,
         shouts,
         categories,
         roles,
-        nickname: readPerson(folder).name,
+        nickname: person.name,
+        hidesTeams: person.hidesTeams,
         taggers: Object.fromEntries(
           people.filter(canTagAll).map(name => [name, isCoordinator(name)]),
         ),
@@ -862,6 +962,12 @@ const commands = {
           people.map(name => [
             name,
             `data:image/png;base64,${readFileSync(faceOf(name, team[name]).path, 'base64')}`,
+          ]),
+        ),
+        glances: Object.fromEntries(
+          people.map(name => [
+            name,
+            `data:image/png;base64,${glanceFace(...looksOf(name, team[name])).toString('base64')}`,
           ]),
         ),
         pictures: await embedded(posts.flatMap(post => post.images ?? []).map(one => one.path)),
@@ -881,6 +987,7 @@ const commands = {
   faces() {
     const team = teammates()
     const nickname = readPerson(folder).name
+    const nicknameOf = name => (name === 'user' ? nickname : team[name]?.nickname)
     const people = new Set([
       'user',
       ...Object.keys(roles),
@@ -896,7 +1003,7 @@ const commands = {
             {
               ...faceOf(name, team[name]),
               info: infoOf(team[name]),
-              ...(name === 'user' && nickname && { nickname }),
+              ...(nicknameOf(name) && { nickname: nicknameOf(name) }),
               ...(hasLeft(team[name]) && { left: team[name].status }),
             },
           ]),
@@ -1077,17 +1184,8 @@ const commands = {
       fail(
         'Only leads and above can create or change a category. Ask one of them in the forum, and say which threads need it.',
       )
-    const loose =
-      isUser && load().categories.length === 0
-        ? [...new Set(load().threads.map(thread => thread.section))]
-        : []
-    for (const one of loose)
-      write({
-        type: 'category',
-        key: randomUUID(),
-        section: one,
-        about: 'Already in use on this board',
-      })
+    if (isUser && load().categories.length === 0)
+      adopt(new Set(load().threads.map(thread => thread.section)))
     const { categories } = load()
     const known = categories.find(one => same(one.name, name))
     const says = about?.trim().slice(0, 200) || known?.about || fail(USAGE)
@@ -1114,6 +1212,25 @@ const commands = {
       `${known ? 'Changed' : 'Created'} the category ${known?.name ?? name}${home ? `, in ${home}` : ''}.`,
     )
   },
+  rename() {
+    if (!isUser) fail('Only the user renames the board.')
+    const name = (title ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
+    write({ type: 'rename', title: name })
+    console.log(name ? `Renamed the board to ${name}.` : 'The board uses the session name again.')
+  },
+  order() {
+    if (!isUser) fail('Only the user changes the order of the categories.')
+    const { categories, threads } = load()
+    const isCategory = name => categories.some(one => same(one.name, name))
+    const isUsed = name => threads.some(thread => thread.section === name)
+    const sections = [...new Set(positionals.slice(1))].filter(
+      name => isCategory(name) || isUsed(name),
+    )
+    if (sections.length === 0) fail('Say which categories to put in order.')
+    adopt(sections.filter(name => !isCategory(name)))
+    write({ type: 'order', sections })
+    console.log('Saved the order of the categories.')
+  },
   move() {
     if (!from || !section) fail(USAGE)
     const thread = wanted()
@@ -1126,7 +1243,8 @@ const commands = {
   profile() {
     if (!isUser) fail('Only the user changes their own profile.')
     try {
-      savePerson(folder, JSON.parse(typedProfile ?? ''), membersHere())
+      const nicknames = Object.values(teammates()).flatMap(one => one.nickname ?? [])
+      savePerson(folder, JSON.parse(typedProfile ?? ''), [...membersHere(), ...nicknames])
     } catch (error) {
       fail(error.message)
     }

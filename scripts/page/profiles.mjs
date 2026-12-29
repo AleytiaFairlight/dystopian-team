@@ -2,7 +2,7 @@ import { byActivity, idOf, imagesIn, isPerson, newest } from './forum.mjs'
 import { brief, dateOf, dayOf, escape, html } from './html.mjs'
 import { box, clip, crumbs, pagesOf, paneBoxes, paneRow } from './parts.mjs'
 import { slug } from './people.mjs'
-import { bossIn, reportsIn, unledIn, worksOn } from './teams.mjs'
+import { bossIn, crewCrest, crewName, reportsIn, unledIn, worksOn } from './teams.mjs'
 
 const REPLIES_A_PAGE = 20
 const NO_TEAM = { rows: '', about: '', bio: '', crews: '' }
@@ -35,10 +35,10 @@ function historyOf(name, { promotions = [], absences = [] }, team) {
 }
 
 export function profileViews(forum) {
-  const { threads, everyone, taggers, pictures, download, mateOf, leftOf, roleOf } = forum
+  const { threads, everyone, taggers, pictures, download, mateOf, placesOf, leftOf, roleOf } = forum
   const { shown, voiced } = forum
   const { user, face, status, pips, blocks, listing } = forum
-  const { crewLink, leaving, returning, cards, mindPanes } = forum
+  const { teamLink, crewLink, leaving, returning, renaming, cards, mindPanes } = forum
 
   const colleaguesOf = (saved, team, boss, reports) => {
     if (leftOf(saved.name) || (!boss && reports.length)) return []
@@ -54,13 +54,15 @@ export function profileViews(forum) {
     const boss = bossIn(team, saved)
     const reports = reportsIn(team, saved)
     const colleagues = colleaguesOf(saved, team, boss, reports)
+    const others = placesOf(name).filter(one => one.team !== team)
     const history = historyOf(name, saved, team)
     const isOwnLevel = level && idOf(level) !== idOf(roleOf(name))
 
     const rows = [
+      ['Real name:', saved.nickname && escape(name)],
       [
         'Team:',
-        `${boss ? `${crewLink(team, boss)}, ` : ''}<a href="#teams">${escape(team.name)}</a>`,
+        `${boss ? `${crewLink(team, boss)}, ` : ''}${[team, ...others.map(one => one.team)].map(teamLink).join(', ')}`,
       ],
       ['Left:', gone?.leftAt && dateOf(gone.leftAt)],
       ['Reason:', gone?.leftReason && escape(gone.leftReason)],
@@ -73,13 +75,16 @@ export function profileViews(forum) {
       ['Model:', escape(worksOn(saved))],
     ]
 
-    const place = boss ? ` in ${escape(boss.name)}'s team` : ''
+    const place = boss ? ` in ${escape(crewName(boss))}` : ''
     return {
       rows: rows.filter(([, value]) => value).map(fact),
       bio: character && html`<p class="bio">${escape(brief(character))}</p>`,
       about: [
         character &&
-          box(`About ${escape(name)}`, html`<div class="stats text">${blocks(character)}</div>`),
+          box(
+            `About ${escape(shown(name))}`,
+            html`<div class="stats text">${blocks(character)}</div>`,
+          ),
         history.length > 0 &&
           box(
             'History',
@@ -87,7 +92,7 @@ export function profileViews(forum) {
           ),
       ],
       crews: [
-        reports.length > 0 && box(`${escape(name)}'s team (${reports.length})`, cards(reports)),
+        reports.length > 0 && box(`${crewCrest(saved)} (${reports.length})`, cards(reports)),
         colleagues.length > 0 &&
           box(`Colleagues${place} (${colleagues.length})`, cards(colleagues)),
       ],
@@ -176,7 +181,7 @@ export function profileViews(forum) {
             ${face(name)}
             <div>
               <h2>${escape(shown(name))}</h2>
-              <div class="role">${escape(roleOf(name))}</div>
+              ${forum.chips(name)}
               ${status(name)}
               ${hasPosts && pips(name)}
               ${bio}
@@ -189,8 +194,8 @@ export function profileViews(forum) {
                 ${extra('Images posted:', imagesIn(written.map(({ post }) => post)))}
                 ${permitOf(one)}
               </dl>
-              ${download && isPerson(name) && html`<p class="more"><button type="button" class="button me-change">Change name or avatar</button></p>`}
-              ${mateOf(name) && html`<p class="more">${change}</p>`}
+              ${download && isPerson(name) && html`<p class="more"><button type="button" class="button me-change">Edit your profile</button></p>`}
+              ${mateOf(name) && html`<p class="more">${renaming(name)} ${change}</p>`}
             </div>
           </div>
         </div>

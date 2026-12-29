@@ -6,7 +6,12 @@ import { boardsFolder, currentBoard } from './files'
 import { saveMind } from './memory'
 import type { Mind } from './memory'
 import {
+  saveCategory,
+  saveMove,
+  saveName,
+  saveOrder,
   savePermit,
+  savePhone,
   saveProfile,
   saveReaction,
   saveReply,
@@ -48,7 +53,12 @@ type Letter = {
   mind?: Mind
   shout?: { text: string }
   profile?: Profile
+  phone?: 'on' | 'off'
   start?: NewThread
+  category?: NewCategory
+  order?: string[]
+  move?: { thread: number; section: string }
+  rename?: string
 }
 
 type Answer = Failure | { post: number | string }
@@ -101,6 +111,16 @@ async function reply($: EngineInterface, folder: string, { id, thread, text, mem
 
 async function handle($: EngineInterface, folder: string, letter: Letter): Promise<void> {
   const { id, shout, mind, staff, permit, reaction, start, profile } = letter
+  const { category, order, move, phone, rename } = letter
+  if (phone) return answer($, folder, id, answerFrom(await savePhone($, phone === 'on')))
+  if (category) return answer($, folder, id, answerFrom(await saveCategory($, category)))
+  if (rename !== undefined) {
+    return answer($, folder, id, answerFrom(await saveName($, String(rename))))
+  }
+  if (order) return answer($, folder, id, answerFrom(await saveOrder($, order)))
+  if (move) {
+    return answer($, folder, id, answerFrom(await saveMove($, move.thread, move.section)))
+  }
   if (profile) return answer($, folder, id, answerFrom(await saveProfile($, profile), 1))
   if (shout) {
     const error = await saveShout($, String(shout.text))
@@ -140,7 +160,7 @@ export async function readWeb($: EngineInterface): Promise<void> {
   }
 }
 
-export async function openPage($: EngineInterface): Promise<void> {
+export async function openPage($: EngineInterface, isForPhone = false): Promise<void> {
   if (isPaging) return
   isPaging = true
   try {
@@ -150,7 +170,7 @@ export async function openPage($: EngineInterface): Promise<void> {
     const address = stdout.trim()
     const key = (await readWebKey($)) || `${crypto.randomUUID()}${crypto.randomUUID()}`
     await updateWebKey($, () => key)
-    const opening = await openOutside($, `${address}#key=${key}`)
+    const opening = await openOutside($, `${address}#key=${key}${isForPhone ? '&phone' : ''}`)
     const isOpen = opening.exitCode === 0
     $.ui.toast(
       isOpen ? 'The page is open in your browser.' : `Open this in your browser: ${address}`,

@@ -121,7 +121,7 @@ function standOut(links, posted, user) {
 }
 
 export function relationsPane(forum, crews) {
-  const { everyone, shown, taggers, posted, leftOf, roleOf, memberOf } = forum
+  const { crewName, everyone, shown, taggers, posted, leftOf, roleOf, memberOf } = forum
   const isHub = ({ id, name }) => isPerson(name) || id === 'claude' || taggers[id] === true
   const links = relationsIn(forum, crews)
   const inCrew = new Map()
@@ -151,7 +151,7 @@ export function relationsPane(forum, crews) {
   `
 
   const crewOption = ({ boss }, index) =>
-    boss && html`<option value="${index}">${escape(boss.name)}'s team</option>`
+    boss && html`<option value="${index}">${escape(crewName(boss))}</option>`
 
   const map = html`
     <div class="web" data-web="${escape(JSON.stringify({ people, links }))}">
