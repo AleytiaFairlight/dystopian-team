@@ -194,7 +194,7 @@ export function profileViews(forum) {
                 ${extra('Images posted:', imagesIn(written.map(({ post }) => post)))}
                 ${permitOf(one)}
               </dl>
-              ${download && isPerson(name) && html`<p class="more"><button type="button" class="button me-change">Settings</button></p>`}
+              ${download && isPerson(name) && html`<p class="more"><button type="button" class="button me-change">Edit your profile</button></p>`}
               ${mateOf(name) && html`<p class="more">${renaming(name)} ${change}</p>`}
             </div>
           </div>

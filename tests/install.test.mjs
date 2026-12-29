@@ -295,6 +295,37 @@ test('a named group comes first, has its own page, and chips can be hidden', () 
   assert.match(page(), /class="role"/)
 })
 
+test('an avatar style is for everyone, and saving it keeps the rest of the profile', () => {
+  const folder = home()
+  const session = randomUUID()
+  const bulletin = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const save = changes =>
+    bulletin(
+      'profile',
+      '--from',
+      'User',
+      '--key',
+      randomUUID(),
+      `--profile=${JSON.stringify(changes)}`,
+    )
+  const facesOf = html => [...html.matchAll(/--face:url\(([^)]+)\)/g)].map(([, face]) => face)
+  bulletin('new', '--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hi')
+  save({ name: 'Zed', hasCrown: false })
+  const before = facesOf(bulletin('html'))
+  save({ style: 'robots', hidesTeams: true })
+  const after = facesOf(bulletin('html'))
+  assert.equal(after.length, before.length)
+  assert.ok(after.every((face, index) => face !== before[index]))
+  const kept = join(folder, '.claude', 'bulletins', 'person.json')
+  const { name, hasCrown, hidesTeams, style } = JSON.parse(readFileSync(kept, 'utf8'))
+  assert.deepEqual([name, hasCrown, hidesTeams, style], ['Zed', false, true, 'robots'])
+  save({ name: 'Zoe' })
+  assert.deepEqual(facesOf(bulletin('html')), after)
+  save({ style: 'classic' })
+  assert.deepEqual(facesOf(bulletin('html')), before)
+  assert.throws(() => save({ style: 'nope' }), /Pick one of the avatar styles/)
+})
+
 test('a phone needs the link, sees only its board, and is cut off when told', async t => {
   const folder = home()
   const [mine, other] = [randomUUID(), randomUUID()]
@@ -329,7 +360,14 @@ test('a phone needs the link, sees only its board, and is cut off when told', as
   }
 
   const statusOf = async (...args) => (await get(...args)).status
-  for (const path of ['/', '/health', `/${mine}`, `/${mine}/download`, '/avatars/1.json'])
+  for (const path of [
+    '/',
+    '/health',
+    `/${mine}`,
+    `/${mine}/download`,
+    '/avatars/1.json',
+    '/styles.json',
+  ])
     assert.equal(await statusOf(path), 403, path)
   assert.equal(await statusOf(`/p/${'x'.repeat(22)}`), 403)
   assert.equal(await statusOf(`/${mine}`, `bulletin-${mine}=${'x'.repeat(22)}`), 403)
@@ -339,6 +377,7 @@ test('a phone needs the link, sees only its board, and is cut off when told', as
   const [cookie] = opened.headers.get('set-cookie').split(';')
   assert.equal(await statusOf(`/${mine}`, cookie), 200)
   assert.equal(await statusOf('/avatars/1.json', cookie), 200)
+  assert.equal(await statusOf('/styles.json', cookie), 200)
   assert.equal(await statusOf(`/${other}`, cookie), 403)
   assert.equal(await statusOf(`/${mine}/reply`, '', { method: 'POST' }), 403)
   const headers = { cookie, origin: 'http://elsewhere.test', 'content-type': 'application/json' }

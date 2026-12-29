@@ -623,15 +623,16 @@ const mindsFor = people => {
 }
 
 const looksOf = (name, saved) => {
+  const { style } = readPerson(folder)
   if (same(name, 'user')) {
     const person = readPerson(folder)
-    return ['User', person.avatar.gender, wornBy(person)]
+    return ['User', person.avatar.gender, wornBy(person), style]
   }
 
   const known = GENDERS.includes(saved?.gender) ? saved.gender : genders[name.toLowerCase()]
   const made = lookFor(name, known, saved?.role ?? roles[name.toLowerCase()])
   const own = saved?.look && !problemWith(saved.look) ? saved.look : made
-  return [saved?.name ?? name, known ?? 'neutral', own]
+  return [saved?.name ?? name, known ?? 'neutral', own, style]
 }
 
 const faceOf = (name, saved) => {

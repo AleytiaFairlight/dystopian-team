@@ -15,7 +15,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { memesIn, pictureOf } from './memes.mjs'
-import { avatarsFor, personStamp } from './person.mjs'
+import { avatarsFor, personStamp, stylesFor } from './person.mjs'
 import { boardFor, boardsIn, cookieFor, readPhone } from './phone.mjs'
 import { onlineIn } from './presence.mjs'
 import { MANIFEST, SERVER } from './version.mjs'
@@ -249,6 +249,8 @@ const server = createServer((request, response) => {
   const set = AVATARS.exec(request.url)?.[1]
   if (set)
     return send(response, 'application/json', JSON.stringify(avatarsFor(FOLDER, Number(set))), 0)
+  if (request.url === '/styles.json')
+    return send(response, 'application/json', JSON.stringify(stylesFor(FOLDER)), 0)
   const meme = MEME.exec(request.url)?.[1]
   if (meme || request.url === '/memes.json')
     return void (meme ? sendMeme(response, meme) : sendMemes(response)).catch(

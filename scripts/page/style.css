@@ -2264,6 +2264,72 @@ td .staff {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
+.settings-open {
+  align-self: center;
+  margin-left: 4px;
+  padding: 5px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--on-bar);
+  line-height: 0;
+  cursor: pointer;
+}
+
+.settings-open:hover,
+.settings-open:focus-visible {
+  background: var(--tabs-hover);
+}
+
+.settings-open .icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.3;
+}
+
+.styles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+  min-height: 300px;
+  margin-bottom: 14px;
+}
+
+.styles button {
+  align-self: start;
+  padding: 6px;
+  border: 2px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-alternate);
+  color: inherit;
+  font: bold 12px/1.5 var(--font);
+  cursor: pointer;
+}
+
+.styles span {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  margin-bottom: 4px;
+}
+
+.styles img {
+  display: block;
+  width: 100%;
+  border-radius: 3px;
+  image-rendering: pixelated;
+}
+
+.styles button:hover {
+  border-color: var(--field-line);
+}
+
+.styles button[aria-pressed='true'],
+.styles button:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
 .me-box {
   width: min(760px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
@@ -2755,12 +2821,12 @@ td .staff {
     flex: 1 1 100%;
     box-sizing: border-box;
     min-width: 0;
-    padding-right: 136px;
+    padding-right: 180px;
     gap: 10px;
   }
 
   .top:has(~ .tabs .news:not([hidden])) .brand {
-    padding-right: 166px;
+    padding-right: 210px;
   }
 
   .brand > div {
@@ -2835,6 +2901,7 @@ td .staff {
   }
 
   .tabs .alerts-tab,
+  .tabs .settings-open,
   .tabs .me {
     position: absolute;
     top: 10px;
@@ -2844,7 +2911,7 @@ td .staff {
   }
 
   .tabs .alerts-tab {
-    right: 58px;
+    right: 102px;
     padding: 0 10px;
     border-radius: 4px;
     background: linear-gradient(var(--tabs-top), var(--tabs-bottom));
@@ -2852,6 +2919,12 @@ td .staff {
 
   .tabs .alerts-tab.has-new {
     background: var(--accent);
+  }
+
+  .tabs .settings-open {
+    right: 56px;
+    width: 38px;
+    background: linear-gradient(var(--tabs-top), var(--tabs-bottom));
   }
 
   .tabs .me {
@@ -3129,6 +3202,10 @@ td .staff {
 
   .me-faces {
     grid-template-columns: repeat(6, 1fr);
+  }
+
+  .styles {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .me-close {
