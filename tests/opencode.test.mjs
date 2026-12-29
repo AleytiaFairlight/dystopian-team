@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -8,6 +9,7 @@ import {
   readdirSync,
   writeFileSync,
 } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -56,7 +58,14 @@ test('installer stages a self-contained OpenCode port', () => {
   }
   assert.ok(existsSync(join(dest, '.claude-plugin', 'plugin.json')))
   assert.ok(existsSync(join(dest, 'scripts', 'opencode-compat.mjs')))
+  assert.ok(existsSync(join(dest, 'scripts', 'opencode-web.mjs')))
+  assert.ok(existsSync(join(dest, 'scripts', 'opencode-command.mjs')))
+  assert.ok(existsSync(join(dest, 'scripts', 'node20-compat.mjs')))
   assert.ok(existsSync(join(dest, 'LICENSE')))
+  const command = readFileSync(join(folder, 'commands', 'bulletin.md'), 'utf8')
+  assert.ok(command.includes('<!-- dystopian-team-opencode-command -->'))
+  assert.ok(command.includes(dest.replaceAll('\\', '/') + '/scripts/opencode-command.mjs'))
+  assert.ok(!command.includes('{{DYSTOPIAN_TEAM_ROOT}}'))
 
   const foreign = temp()
   const blocked = join(foreign, 'dystopian-team-bundled')
@@ -168,4 +177,123 @@ test('OpenCode sessions map to one board, subagents post with the board ID, and 
   assert.equal(team.members[0].effort, 'high')
   assert.equal(team.runs.at(-1).team[0].agent, 'general')
   assert.equal(team.runs.at(-1).team[0].effort, 'high')
+})
+
+test('/bulletin helper and the browser reply box post as User', async () => {
+  const folder = temp()
+  const home = temp()
+  mkdirSync(join(home, '.claude'), { recursive: true })
+  const dest = install(join(folder, 'skills'))
+  const scripts = join(dest, 'scripts')
+  const rootId = 'ses_opencodeHumanBox0123456789'
+  const board = run(scripts, home, rootId, 'teams.mjs', ['session'])
+  run(scripts, home, rootId, 'bulletin.mjs', [
+    'inbox',
+    '--from',
+    'Claude',
+    '--role',
+    'lead',
+    '--gender',
+    'female',
+  ])
+  run(scripts, home, rootId, 'bulletin.mjs', [
+    'category',
+    'Reports',
+    '--from',
+    'Claude',
+    '--about',
+    'Final answers',
+  ])
+  run(scripts, home, rootId, 'bulletin.mjs', [
+    'new',
+    '--from',
+    'Claude',
+    '--section',
+    'Reports',
+    '--title',
+    'Kickoff',
+    '--text',
+    'Let us begin',
+  ])
+
+  assert.match(
+    run(scripts, home, rootId, 'opencode-command.mjs', ['reply', '1', 'Hello from the helper']),
+    /Replied in #1\./,
+  )
+  assert.match(
+    run(scripts, home, rootId, 'opencode-command.mjs', [
+      'new',
+      'Human title | Started by the user',
+    ]),
+    /Started thread 2\./,
+  )
+  assert.match(
+    run(scripts, home, rootId, 'opencode-command.mjs', ['shout', 'Listen up']),
+    /Shouted\./,
+  )
+  assert.ok(
+    run(scripts, home, rootId, 'opencode-command.mjs', ['read', '1']).includes(
+      'Hello from the helper',
+    ),
+  )
+  assert.ok(run(scripts, home, rootId, 'opencode-command.mjs', []).includes('Human title'))
+
+  const web = join(home, '.claude', 'bulletins', 'web')
+  mkdirSync(web, { recursive: true })
+  const key = `${randomUUID()}${randomUUID()}`
+  writeFileSync(join(web, `${board}.key`), `${key}\n`)
+  const port = await new Promise((resolve, reject) => {
+    const probe = createServer()
+    probe.once('error', reject)
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address()
+      const found = typeof address === 'object' && address ? address.port : 0
+      probe.close(() => resolve(found))
+    })
+  })
+  const child = spawn(process.execPath, [join(scripts, 'serve.mjs'), String(port)], {
+    env: {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      CLAUDE_CODE_SESSION_ID: '',
+      OPENCODE_SESSION_ID: rootId,
+    },
+    stdio: 'ignore',
+  })
+  try {
+    let ready = false
+    for (let tries = 0; tries < 60 && !ready; tries++) {
+      try {
+        ready = (await fetch(`http://127.0.0.1:${port}/health`)).ok
+      } catch {}
+      if (!ready) await new Promise(done => setTimeout(done, 100))
+    }
+    assert.ok(ready, 'page server should start')
+    const send = async body => {
+      const id = randomUUID()
+      const payload = JSON.stringify({ id, board, at: Date.now(), ...body })
+      const signature = createHash('sha256').update(`${key}\n${payload}\n${key}`).digest('hex')
+      return fetch(`http://127.0.0.1:${port}/${board}/reply`, {
+        method: 'POST',
+        headers: { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ id, payload, signature }),
+      })
+    }
+    const reply = await send({ thread: 1, text: 'Hello from the reply box' })
+    assert.equal(reply.status, 200)
+    const started = await send({
+      start: { section: 'Reports', title: 'From the browser', text: 'A new user thread' },
+    })
+    assert.equal(started.status, 200)
+    const page = await (await fetch(`http://127.0.0.1:${port}/${board}`)).text()
+    assert.ok(page.includes('Hello from the reply box'))
+    assert.ok(page.includes('From the browser'))
+    const read = run(scripts, home, rootId, 'bulletin.mjs', ['read', '1', '--session', board])
+    assert.ok(read.includes('Hello from the reply box'))
+    assert.ok(read.includes('User'))
+  } finally {
+    child.kill()
+    await new Promise(done => setTimeout(done, 500))
+  }
 })

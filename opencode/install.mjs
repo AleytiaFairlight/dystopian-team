@@ -24,6 +24,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const repo = resolve(here, '..')
 const folder = 'dystopian-team-bundled'
 const token = '{{DYSTOPIAN_TEAM_ROOT}}'
+const marker = 'dystopian-team-opencode-command'
 
 const args = process.argv.slice(2)
 const destFlag = args.indexOf('--dest')
@@ -41,6 +42,8 @@ function opencodeConfigDir() {
 
 const skillsDir = destArg ? resolve(destArg) : join(opencodeConfigDir(), 'skills')
 const dest = join(skillsDir, folder)
+const commandsDir = join(dirname(skillsDir), 'commands')
+const commandTarget = join(commandsDir, 'bulletin.md')
 const stampFile = '.bundle-stamp'
 const plugin = JSON.parse(readFileSync(join(repo, '.claude-plugin', 'plugin.json'), 'utf8'))
 const stamp = `${plugin.name}@${plugin.version}+opencode`
@@ -60,6 +63,7 @@ if (existsSync(dest)) {
 
 mkdirSync(skillsDir, { recursive: true })
 const temp = join(skillsDir, `.${folder}.tmp-${process.pid}-${Date.now()}`)
+let commandText = ''
 try {
   rmSync(temp, { recursive: true, force: true })
   cpSync(join(repo, 'scripts'), join(temp, 'scripts'), { recursive: true })
@@ -79,6 +83,7 @@ try {
     writeFileSync(to, readFileSync(from, 'utf8').replaceAll(token, root))
   }
   writeFileSync(join(temp, stampFile), `${stamp}\n`)
+  commandText = readFileSync(join(here, 'commands', 'bulletin.md'), 'utf8').replaceAll(token, root)
   rmSync(dest, { recursive: true, force: true })
   renameSync(temp, dest)
 } catch (error) {
@@ -86,10 +91,30 @@ try {
   throw error
 }
 
+let ownCommand = true
+if (existsSync(commandTarget)) {
+  try {
+    ownCommand = readFileSync(commandTarget, 'utf8').includes(`<!-- ${marker} -->`)
+  } catch {
+    ownCommand = false
+  }
+}
+if (ownCommand) {
+  mkdirSync(commandsDir, { recursive: true })
+  writeFileSync(commandTarget, commandText)
+} else {
+  console.warn(
+    `Left ${commandTarget} alone: it was not installed by this script, so /bulletin was not installed.`,
+  )
+}
+
 console.log(`Installed Dystopian Team for OpenCode in ${dest}`)
 console.log(
   'OpenCode discovers these skills: dystopian-team-start-forum, dystopian-team-how-to, dystopian-team-forum-teams',
 )
 console.log(
-  'Use @dystopian-team-start-forum or ask to start a forum. Turn off by removing that folder.',
+  'Use @dystopian-team-start-forum or ask to start a forum, or use /bulletin commands in OpenCode.',
+)
+console.log(
+  'Turn off by removing the dystopian-team-bundled folder and the /bulletin command this script installed.',
 )

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import './node20-compat.mjs'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
@@ -20,6 +21,7 @@ import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { resolveSession } from './opencode-compat.mjs'
+import { webKeyFor } from './opencode-web.mjs'
 import { GENDERS, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
 import {
   MAX_LINES,
@@ -835,7 +837,8 @@ const commands = {
     console.log(`Posted ${chosen.name} in ${heading(thread)}.`)
   },
   async page() {
-    console.log(`http://127.0.0.1:${await serverPort()}/${board}`)
+    const address = `http://127.0.0.1:${await serverPort()}/${board}`
+    console.log(process.env.OPENCODE_SESSION_ID ? `${address}#key=${webKeyFor(board)}` : address)
   },
   async html() {
     const { pageOf } = await import('./page.mjs')
