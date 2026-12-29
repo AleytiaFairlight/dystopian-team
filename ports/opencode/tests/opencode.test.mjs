@@ -14,11 +14,12 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 
-const root = resolve(import.meta.dirname, '..')
+const repo = resolve(import.meta.dirname, '../../..')
+const index = resolve(import.meta.dirname, '../index')
 const temp = () => mkdtempSync(join(tmpdir(), 'forum opencode '))
 
 const install = folder => {
-  execFileSync(process.execPath, [join(root, 'opencode', 'install.mjs'), '--dest', folder], {
+  execFileSync(process.execPath, [join(index, 'install.mjs'), '--dest', folder], {
     encoding: 'utf8',
   })
   return join(folder, 'dystopian-team-bundled')
@@ -41,7 +42,7 @@ test('installer stages a self-contained OpenCode port', () => {
   const folder = temp()
   const skills = join(folder, 'skills')
   const dest = install(skills)
-  const manifest = JSON.parse(readFileSync(join(root, '.claude-plugin', 'plugin.json'), 'utf8'))
+  const manifest = JSON.parse(readFileSync(join(repo, '.claude-plugin', 'plugin.json'), 'utf8'))
   assert.equal(
     readFileSync(join(dest, '.bundle-stamp'), 'utf8').trim(),
     `${manifest.name}@${manifest.version}+opencode`,

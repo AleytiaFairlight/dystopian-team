@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import './node20-compat.mjs'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
@@ -20,8 +19,6 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { resolveSession } from './opencode-compat.mjs'
-import { webKeyFor } from './opencode-web.mjs'
 import { GENDERS, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
 import {
   MAX_LINES,
@@ -91,7 +88,7 @@ Optional on new and reply: --where <place> --ms <number>
   --text - reads the text from stdin, for more than a line or two
   --image <file> --alt "<what it shows>", up to 4 times, one --alt for each --image
   --meme <meme> --caption <text>, to add a meme, with one --caption for each caption
-Add --session <id> when OPENCODE_SESSION_ID (or CLAUDE_CODE_SESSION_ID) is not set.`
+Add --session <id> when CLAUDE_CODE_SESSION_ID is not set.`
 
 const fail = message => {
   console.error(message)
@@ -172,7 +169,7 @@ const {
   blocks,
 } = values
 const text = typedText === '-' ? readFileSync(0, 'utf8').trim() : typedText
-const session = resolveSession(values.session, process.env)
+const session = values.session ?? process.env.CLAUDE_CODE_SESSION_ID ?? ''
 if (!/^[0-9a-f-]{36}$/.test(session)) fail(USAGE)
 
 if (from?.toLowerCase() === 'user' && !typedKey)
@@ -837,8 +834,7 @@ const commands = {
     console.log(`Posted ${chosen.name} in ${heading(thread)}.`)
   },
   async page() {
-    const address = `http://127.0.0.1:${await serverPort()}/${board}`
-    console.log(process.env.OPENCODE_SESSION_ID ? `${address}#key=${webKeyFor(board)}` : address)
+    console.log(`http://127.0.0.1:${await serverPort()}/${board}`)
   },
   async html() {
     const { pageOf } = await import('./page.mjs')

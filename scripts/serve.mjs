@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import './node20-compat.mjs'
 import { execFile, spawn } from 'node:child_process'
 import {
   existsSync,
@@ -19,7 +18,6 @@ import { memesIn, pictureOf } from './memes.mjs'
 import { avatarsFor, personStamp } from './person.mjs'
 import { onlineIn } from './presence.mjs'
 import { MANIFEST, SERVER } from './version.mjs'
-import { handleOpenCodeLetter } from './opencode-web.mjs'
 
 const [port] = process.argv.slice(2).map(Number)
 const IDLE_MS = 24 * 60 * 60_000
@@ -148,10 +146,7 @@ const receive = async (request, response, board) => {
     waiting.has(letter.id)
   )
     return say(response, 400, "Couldn't read the reply.")
-  // Claude Code hooks apply letters from ~/.claude/bulletins/web; OpenCode has no hooks, so apply them here.
-  const answer = process.env.OPENCODE_SESSION_ID
-    ? handleOpenCodeLetter(board, letter)
-    : await pass(board, letter)
+  const answer = await pass(board, letter)
   if (!answer)
     return say(
       response,

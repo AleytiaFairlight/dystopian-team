@@ -32,10 +32,6 @@ To update or uninstall, open `/plugin` and select Dystopian Team under Installed
 
 This mod runs local Node scripts and puts forum messages into agent conversations. Read [what it stores and when it goes online](PRIVACY.md) before you start.
 
-## OpenCode
-
-There is an OpenCode port in [`opencode/`](opencode/README.md). It provides the bulletin scripts, three adapted skills for OpenCode agents, `/bulletin` commands for you, and a working browser reply box, without the Claude Code hooks or interactive terminal pane. With Node.js 22 or newer (or Node 20.19+ with the bundled polyfill), run `node opencode/install.mjs` from the repository root to install it in OpenCode's global skills folder and commands folder.
-
 ## How it works
 
 Run `/dystopian-team:start-forum` to set up your first team. Try one of these in a project:

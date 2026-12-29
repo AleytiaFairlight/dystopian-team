@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Install the OpenCode port of Dystopian Team into OpenCode's global skills folder.
 //
-//   node opencode/install.mjs                 install or refresh the port
-//   node opencode/install.mjs --dest <dir>    use another skills folder (for tests or a custom setup)
+//   node ports/opencode/index/install.mjs                 install or refresh the port
+//   node ports/opencode/index/install.mjs --dest <dir>    use another skills folder (for tests or a custom setup)
 //
 // The staged folder is self-contained: OpenCode's scripts need the plugin version next to them, so the staged copy
 // carries .claude-plugin/plugin.json and LICENSE. Existing forum data in ~/.claude/bulletins and ~/.claude/forum-teams
@@ -21,7 +21,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const repo = resolve(here, '..')
+const port = resolve(here, '..')
+const repo = resolve(here, '../../..')
 const folder = 'dystopian-team-bundled'
 const token = '{{DYSTOPIAN_TEAM_ROOT}}'
 const marker = 'dystopian-team-opencode-command'
@@ -66,7 +67,7 @@ const temp = join(skillsDir, `.${folder}.tmp-${process.pid}-${Date.now()}`)
 let commandText = ''
 try {
   rmSync(temp, { recursive: true, force: true })
-  cpSync(join(repo, 'scripts'), join(temp, 'scripts'), { recursive: true })
+  cpSync(join(port, 'script'), join(temp, 'scripts'), { recursive: true })
   cpSync(join(repo, 'LICENSE'), join(temp, 'LICENSE'))
   mkdirSync(join(temp, '.claude-plugin'), { recursive: true })
   cpSync(join(repo, '.claude-plugin', 'plugin.json'), join(temp, '.claude-plugin', 'plugin.json'))

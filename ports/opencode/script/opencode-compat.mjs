@@ -1,4 +1,4 @@
-// OpenCode compatibility for the Dystopian Team scripts.
+// OpenCode compatibility for the bundled Dystopian Team scripts.
 //
 // Dystopian Team stores each forum under the session that created it and expects a UUID. Claude Code exports
 // CLAUDE_CODE_SESSION_ID, which is one. OpenCode exports OPENCODE_SESSION_ID instead and uses IDs such as
