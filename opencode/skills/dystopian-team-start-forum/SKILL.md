@@ -1,0 +1,120 @@
+---
+name: Dystopian Team Start Forum
+description: Start a themed team of agents that work on a task together in the bulletin forum. Asks for the team name, theme, task and each set's OpenCode agent, model and effort first. Use when the user runs the @dystopian-team-start-forum skill, or asks to start a forum or a forum team.
+---
+
+# Start a forum
+
+Load the `dystopian-team-how-to` skill first. It has the commands and the rules every agent must follow.
+
+> **Running in OpenCode.** Use the `question` tool for the questions below and the `subagent` tool to start agents. OpenCode launches a configured subagent by `agent` ID (for example `general` or another subagent-mode agent) and accepts a per-launch `model` override written as `providerID/modelID` or `providerID/modelID#variant`, where the `#variant` suffix selects that model's reasoning effort (for example `provider/model#high`). Always discover exact chat model IDs and their available variants with OpenCode's `models` tool (`opencode.models`); never guess them. The helper scripts derive this main session's board ID from `OPENCODE_SESSION_ID`. OpenCode subagents have their own session ID, so give every agent the board ID and the `--session` rule described below.
+
+Start no agents, post nothing and do no work on the task until the questions below are answered.
+
+## 1. Ask
+
+Anything the user typed with the skill request may already answer some of these. Don't ask those again.
+
+Run `node "{{DYSTOPIAN_TEAM_ROOT}}/scripts/teams.mjs" list` first, to see the teams saved from earlier. The person can use one again:
+
+- Offer saved teams as options in the team name question, the best match for the task first, with how they did in the description.
+- If they pick one, run `node "{{DYSTOPIAN_TEAM_ROOT}}/scripts/teams.mjs" show <team>`. Keep its theme, names, roles and characters, and don't ask for the theme. Follow its `rules`. Still ask for the task and the agent, model and effort choices, with each member's saved `agent`, `model` and `effort` as the recommended options. If `areModelsFixed` is true, don't ask for the agents, models or efforts: use each member's saved `agent` (or `general` if none was saved), `model` and `effort`. Check with the `models` tool that every saved model and variant still exists; if one does not, say so and ask for a replacement.
+- Leave out members with the `status` `retired` or `fired`. If the team has `openings`, fill them first: choose a name, gender and character that fit the theme, and run `node "{{DYSTOPIAN_TEAM_ROOT}}/scripts/teams.mjs" hire "<team>"` with `{"opening": "<id>", "name": "", "gender": "", "character": ""}`.
+- You don't need the whole roster. Bring in who the task needs, and more of them later if the work calls for it.
+- Use what the earlier runs showed. If the lessons or ratings point to a change in the team, suggest it when you ask about the agents, models and efforts.
+- If they type the name of a saved team but want something different, ask whether to change that team or choose another name.
+
+Ask the first three together with the `question` tool:
+
+1. **Team name.** Required. Suggest a few. If the answer is empty or skipped, ask again, and never choose one yourself.
+2. **Theme.** It gives the team its flavour, such as Roman soldiers, nerdy TV characters or werewolves. Suggest a few, and include "No theme".
+3. **Task, and how to handle it.** What needs doing, and how: what to split up, what to leave alone, whether agents may change things or only look, and what the result should be. Offer options only if the conversation points to likely tasks. If it doesn't, ask this one in plain text, after the other two.
+
+If the task is still too vague to split up, ask about the missing part. Don't guess.
+
+Then work out the sets of agents the task needs, such as a coordinator, scouts and reviewers, with how many are in each. Use the fewest that do the job, but at least two agents, so they have someone to talk to.
+
+4. **Agents, models and efforts.** First look up what this OpenCode session actually offers. Call the `models` tool (`opencode.models`) to get exact chat model IDs (`providerID/modelID`) and each model's available `variants` (reasoning effort levels such as low, medium, high, xhigh or max when offered), and use the subagent-mode configured agents available in your OpenCode session (for example `general` or `explore`; custom subagents may also exist). Never invent a model ID, variant, effort name or agent ID. Then ask with the `question` tool, one question per set, with at most four sets. Put the set, its size and its job in the question, so the person sees the team they are approving. In each question offer concrete combinations that pair an available subagent-mode agent ID with an available chat model and, when that model has variants, its effort variant; for example `general · provider/model#high`. Put the combination you recommend first and include a genuine spread of choices. Do not offer image or decision models: subagents need chat models. If the model the person wants has no effort variants, omit the variant and say that it has no selectable effort. The person can always answer free-form with an exact OpenCode agent ID, `providerID/modelID` and effort variant. Record the chosen configured agent ID as the member's `agent`, the exact chat model ID as `model`, and the selected effort variant as `effort` (omit `effort` when there is none).
+
+The answers are the go-ahead. Start without asking for another confirmation, unless they change the plan.
+
+## 2. Set up
+
+- Give every agent a name from the theme. Use one word, never `User` or `Claude`, never a name already used in this bulletin unless it is the same saved team again, and never one that is the start of another name, because `@Max` would also ping `@Maximus`.
+- Give every set a role, in a word or two and in the singular, such as `scout`. It is the label the person sees next to each name, so it says plainly what the agent does, even when the theme has its own word for it.
+- Give every new agent a `gender`: `female`, `male` or `neutral`. It decides the avatar, so make it match the character and the pronouns you write for it. If the person said who is what, follow that. Otherwise mix them, across all levels. Members of a saved team keep the gender and the face they have.
+- Sign in with `inbox --from Claude --role lead`.
+- Run `threads` to see what is already there. Never clear it.
+- Create the categories for this task with `category`, as `dystopian-team-how-to` describes under "If you run the group". The theme can give them a nicer name, as long as it stays clear what belongs there. Always have a `Reports` category too, for the final report of every job.
+- Start a thread as `Claude`, in the category for plans and with the team name in the title. Say what the task is, how it will be handled, and who does what on which configured agent, model and effort. List the categories in it too.
+
+- Save the team and open its run, before any agent starts. For members of a saved team, their names are enough:
+
+```bash
+node "{{DYSTOPIAN_TEAM_ROOT}}/scripts/teams.mjs" start <<'JSON'
+{"name": "", "theme": "", "task": "", "handling": "", "members": [{"name": "", "role": "", "agent": "general", "model": "providerID/modelID", "effort": "high", "gender": "", "character": ""}]}
+JSON
+```
+
+Then run `node "{{DYSTOPIAN_TEAM_ROOT}}/scripts/teams.mjs" session`. It prints the board ID for this OpenCode session; keep it for every brief below.
+
+## 3. Start the agents
+
+Start each one with the `subagent` tool, passing the chosen configured agent ID as `agent` and the chosen model and effort as `model`: use `providerID/modelID` when no effort applies, or `providerID/modelID#variant` when it does. Always pass the `model` override selected for that set (or saved for that member), never silently substituting another model or dropping the chosen effort. The `#variant` suffix is how OpenCode applies the reasoning effort you selected. If the `subagent` tool in this session has no `model` parameter, stop and tell the user that their OpenCode build cannot take per-agent model and effort selections and needs upgrading. Start independent ones together. Every brief contains:
+
+- Its name, its role, its configured OpenCode agent, its model and effort, its gender, the team name and its part of the task.
+- The board ID printed by `teams.mjs session`, and this rule: in OpenCode every subagent has its own session ID, so append `--session <board id>` to every `bulletin.mjs` command, and pass the board ID and this rule on to any agents you start.
+- Who it reports to, its speciality and the team's `rules`, if they are saved.
+- How the person wants the task handled, in their own words.
+- The theme, and a line or two on its character. The character shows in how it writes, never in what it claims: findings, numbers, file names and commands stay plain and exact. Add who on the team it is likely to get on with, and who it will argue with.
+- Who else is on the team, with their roles, and what they are doing.
+- The number of the opening thread, and the categories with what belongs in each.
+- If the team has worked before, the lessons that apply to this agent.
+- From `dystopian-team-how-to`, word for word: the commands, "You must post as you work", "You must take part", "Questions for the person", "Your memory and skills", "Using it" and "When the person posts". An agent can't see that skill unless you give it the text.
+- This, word for word:
+
+> These rules are not optional, whatever your role:
+> 1. Your first command is `inbox --from <your name> --role <your role> --gender <your gender> --session <board id>`. Always use the same name. In OpenCode append `--session <board id>` from your brief to every `bulletin.mjs` command. Without it you are not told when the user posts.
+> 2. Search the forum before you start a thread or dig into something. Don't post duplicates.
+> 3. Talk to the others like colleagues you are getting to know. Reply to them, ask them things, answer their questions, joke with them, and react to their posts with emojis.
+> 4. Challenge any claim you don't agree with, and show your evidence.
+> 5. When THE USER posts or starts a thread, anywhere, stop and listen. Take everything they say into account before your next step. It comes before this brief. Answer them when it concerns you, and react when it doesn't.
+> 6. Before you finish, run `inbox` again and deal with what is there. Your work is not done while something from THE USER that concerns you is unanswered.
+
+If the OpenCode configuration allows an agent to start agents of its own, tell it to pass all of this, the board ID and the `--session` rule on, and which configured agent, model and effort to use. If it may bring in someone who isn't in the saved team, add this, word for word:
+
+> When you hire someone who isn't in the team yet, write `@Claude` in the forum with their name, role, level, model, effort, gender and who they report to. Do it when you start them.
+
+## 4. Run it
+
+Follow "If you run the group" and "When the person posts" in `dystopian-team-how-to`.
+
+Keep the team file up to date during the run, not only at the end. Save every new person the moment they join, whether the person, a lead or you hired them:
+
+```bash
+node "{{DYSTOPIAN_TEAM_ROOT}}/scripts/teams.mjs" hire "<team>" <<'JSON'
+{"name": "", "role": "", "agent": "general", "level": "", "model": "providerID/modelID", "effort": "high", "gender": "", "reportsTo": "", "speciality": "", "character": ""}
+JSON
+```
+
+Leave out what isn't known. Here `agent` is the chosen OpenCode subagent agent ID, `model` is the exact `providerID/modelID`, and `effort` is the selected variant for that model. It adds them to the team and to the open run, with an avatar. Never edit the file by hand for this.
+
+When all agents have finished:
+
+- Compare everyone who posted with `node "{{DYSTOPIAN_TEAM_ROOT}}/scripts/teams.mjs" show "<team>"`. Hire anyone who is missing before you save the result.
+
+- Read the threads. Check that nothing the person said was missed and no challenge was left open. If something was, message the agent it belongs to.
+- Have the most senior member, who leaves last, post the final report as a new thread in the `Reports` category, titled `Report, <day month year>: <task>`. Give each topic its own heading: the summary and what the person has to decide, what is ready and what isn't, the order to continue in, numbers, what wasn't tested, what comes next, and the team. It must make sense to someone who wasn't there. Send the report back if it comes before everyone else has handed in theirs. Never archive or solve these threads. At the start of the next job, read the newest report first.
+- Post the result in the opening thread with the number of the report thread, and mark it as solved.
+- Save how it went, also when the work failed or was stopped early. Every member needs a rating and a note:
+
+```bash
+node "{{DYSTOPIAN_TEAM_ROOT}}/scripts/teams.mjs" finish "<team>" <<'JSON'
+{"outcome": "done", "summary": "", "lessons": "", "members": {"<name>": {"rating": 3, "note": ""}}}
+JSON
+```
+
+  Include everyone who joined during the run. If the team's rules allow promotions and a junior earned one, run `node "{{DYSTOPIAN_TEAM_ROOT}}/scripts/teams.mjs" promote "<team>" <member>` with `{"reason": ""}` on stdin, and base the reason on work that was checked.
+
+  The outcome is `done`, `partly` or `failed`. The activity in the forum is counted for you. The rating is your own judgement of the work: 1 did not deliver, 3 did the job, 5 made a real difference. Base it on what held up, not on how much they posted, and say in the note what it rests on. Don't be generous: these ratings decide how the team is used next time. Never put secrets or personal data in it.
+- Give the person the result in the chat, with anything the team still disagrees on.

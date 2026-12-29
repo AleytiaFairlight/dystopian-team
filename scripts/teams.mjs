@@ -14,11 +14,13 @@ import {
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import { resolveSession } from './opencode-compat.mjs'
 import { GENDERS, clothesFor, lookFor, problemWith } from './faces.mjs'
 
 const USAGE = `Usage:
   list             list the saved teams and how they did
   show <team>      print everything saved about one team
+  session          print the board session id for this OpenCode/Claude Code session
   create           save a team without starting it, with JSON on stdin:
                    {"name", "theme", "rules": [], "areModelsFixed", "members": [<member>]}
   start            open a run, and save the team if it is new, with JSON on stdin:
@@ -43,7 +45,7 @@ const USAGE = `Usage:
                    {"gender", "skin": 0 to 5, "hair", "hairColor", "beard", "clothes", "mouth", "brows", "eyes", "extras": []}
                    A new gender on its own gives a new face. A wrong value prints the ones you can use.
 Every member has a folder of their own, <team>/members/<name>, with their memory of each session and their skills. It stays when they leave.
-A member is {"name", "role", "model", "effort", "gender", "level", "reportsTo", "speciality", "character"}. Name, role and model are required.
+A member is {"name", "role", "agent", "model", "effort", "gender", "level", "reportsTo", "speciality", "character"}. Name, role and model are required; agent is the OpenCode subagent agent ID and effort is its model variant.
 The gender is female, male or neutral. The avatar is made from it once, and saved as "look".`
 
 const OUTCOMES = ['done', 'partly', 'failed']
@@ -80,6 +82,8 @@ const lock = `${folder}.lock`
 const LOCK_MS = 10_000
 
 const alone = () => {
+  // A fresh OpenCode-only machine may have no ~/.claude yet; the lock folder lives beside the teams folder there.
+  mkdirSync(join(homedir(), '.claude'), { recursive: true, mode: 0o700 })
   for (
     const end = Date.now() + LOCK_MS * 2;
     ;
@@ -155,6 +159,7 @@ const LEFT = ['retired', 'fired']
 const FIELDS = [
   'name',
   'role',
+  'agent',
   'model',
   'effort',
   'gender',
@@ -233,7 +238,7 @@ const ask = (team, given, extra = {}) => {
 }
 
 const countOf = team => `The team has ${team.members.filter(isHere).length} members.`
-const inRun = ({ name, role, model, effort }) => ({ name, role, model, effort })
+const inRun = ({ name, role, agent, model, effort }) => ({ name, role, agent, model, effort })
 
 const average = numbers =>
   numbers.length
@@ -483,10 +488,21 @@ const commands = {
     save(path, { ...team, updatedAt: new Date().toISOString() })
     console.log(`Saved the new look of ${one.name}. An open board shows it in a few seconds.`)
   },
+  session() {
+    const session = resolveSession(undefined, process.env)
+    need(
+      /^[0-9a-f-]{36}$/.test(session),
+      'OPENCODE_SESSION_ID (or CLAUDE_CODE_SESSION_ID) is not set.',
+    )
+    console.log(session)
+  },
   start() {
     const { name, theme: newTheme, task, handling, members: given } = input()
-    const session = process.env.CLAUDE_CODE_SESSION_ID
-    need(session, 'CLAUDE_CODE_SESSION_ID is not set.')
+    const session = resolveSession(undefined, process.env)
+    need(
+      /^[0-9a-f-]{36}$/.test(session),
+      'OPENCODE_SESSION_ID (or CLAUDE_CODE_SESSION_ID) is not set.',
+    )
     need([name, task].every(isText), 'Give at least a name and a task.')
     const path = pathOf(name)
     const now = new Date().toISOString()
@@ -583,5 +599,5 @@ const commands = {
 }
 
 const run = Object.hasOwn(commands, command ?? '') ? commands[command] : fail(USAGE)
-if (!['list', 'show'].includes(command)) alone()
+if (!['list', 'show', 'session'].includes(command)) alone()
 run()

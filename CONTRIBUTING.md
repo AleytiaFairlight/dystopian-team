@@ -60,6 +60,7 @@ npx prettier@3.10.3 --check .
 claude plugin validate . --profile directory --strict
 claude plugin test .
 node --test tests/install.test.mjs
+node --test tests/opencode.test.mjs
 ```
 
 Say what you changed and why, and add a screenshot if it's something you can see.
