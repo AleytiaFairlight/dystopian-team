@@ -81,7 +81,7 @@ const KINDS = {
     for (const x of [4, 17]) box(x, 2, 3, 4, ink.dark)
     round(box, ink.fur)
     for (const x of [5, 12]) {
-      box(x, 7, 7, 7, ink.pale)
+      box(x, 7, 7, 7, ink.hasGlasses ? INK : ink.pale)
       box(x + 1, 8, 5, 5, '#f7c948')
       box(x + 2 - ink.by, 9, 3, 3, INK)
       box(x + 2 - ink.by, 9, 1, 1, '#ffffff')
@@ -137,9 +137,11 @@ export function drawCritter(look, drawClassic) {
     pale: hexMix(fur, CREAM, 0.72),
     eyes: hexMix(eyes, '#7fd1ff', 0.3),
     by: isGlancing ? 1 : 0,
+    hasGlasses: extras.includes('glasses'),
   }
   paint(box, ink)
-  for (const one of extras) if (!['freckles', 'wrinkles'].includes(one)) EXTRAS[one](box)
+  const drawnAlready = ['freckles', 'wrinkles', ...(paint === KINDS.owl ? ['glasses'] : [])]
+  for (const one of extras) if (!drawnAlready.includes(one)) EXTRAS[one](box)
   if (paint === KINDS.frog && extras.some(one => HATS.includes(one))) bulgingEyes(box, ink)
   return outlined(cells, INK, () => color)
 }

@@ -40,18 +40,21 @@ export function drawBlocks({
     const by = grain(x, y)
     return hexMix(shade, by < 0 ? '#000000' : '#ffffff', Math.abs(by) * 0.055)
   }
-  const texel = (x, y, shade, isFlat) =>
+  const texel = (x, y, shade, isFlat, left = LEFT) =>
     box(
-      LEFT + x * TEXEL,
+      left + x * TEXEL,
       TOP + y * TEXEL,
       TEXEL,
       TEXEL,
       isFlat ? shade : rough(shade, x + 9, y + 9),
     )
-  const block = (x, y, width, height, shade, isFlat) => {
+  const block = (x, y, width, height, shade, isFlat, left) => {
     for (let row = y; row < y + height; row++)
-      for (let column = x; column < x + width; column++) texel(column, row, shade, isFlat)
+      for (let column = x; column < x + width; column++) texel(column, row, shade, isFlat, left)
   }
+  const front = isGlancing ? LEFT - 1 : LEFT
+  const onFace = (x, y, width, height, shade, isFlat) =>
+    block(x, y, width, height, shade, isFlat, front)
 
   box(0, 0, SIDE, SIDE, color)
 
@@ -97,12 +100,13 @@ export function drawBlocks({
   }
 
   const white = '#ffffff'
-  const looking = isGlancing ? [eyes, white, eyes, white] : [white, eyes, eyes, white]
-  ;[1, 2, 5, 6].forEach((x, index) => texel(x, 4, looking[index], true))
-  if (gender === 'female') for (const x of [1, 5]) box(LEFT + x * 2, TOP + 7, 4, 1, INK)
+  for (const x of [1, 6]) onFace(x, 4, 1, 1, white, true)
+  for (const x of [2, 5]) onFace(x, 4, 1, 1, eyes, true)
+  if (gender === 'female') for (const x of [1, 5]) box(front + x * 2, TOP + 7, 4, 1, INK)
   else
-    for (const x of [1, 5]) box(LEFT + x * 2, TOP + 7, 4, 1, hair === 'bald' ? '#6b6b73' : hairDark)
-  block(3, 5, 2, 1, skinDark)
+    for (const x of [1, 5])
+      box(front + x * 2, TOP + 7, 4, 1, hair === 'bald' ? '#6b6b73' : hairDark)
+  onFace(3, 5, 2, 1, skinDark)
 
   if (beard === 'full') {
     block(0, 5, 1, 3, locks)
@@ -110,33 +114,33 @@ export function drawBlocks({
     block(1, 6, 6, 2, locks)
   }
   if (beard === 'stubble') block(1, 6, 6, 2, skinDark)
-  if (beard === 'moustache') block(2, 6, 4, 1, locks)
+  if (beard === 'moustache') onFace(2, 6, 4, 1, locks)
   if (beard === 'goatee') {
-    block(2, 6, 1, 2, locks)
-    block(5, 6, 1, 2, locks)
-    block(3, 7, 2, 1, locks)
+    onFace(2, 6, 1, 2, locks)
+    onFace(5, 6, 1, 2, locks)
+    onFace(3, 7, 2, 1, locks)
   }
   const lip = gender === 'female' ? '#b5424f' : hexMix(skinDark, '#3f1f18', 0.55)
   const line = TOP + (beard === 'moustache' ? 14 : 13)
-  box(LEFT + 6, line, 4, 1, lip)
-  if (mouth === 'smile' || mouth === 'grin') box(LEFT + 5, line - 1, 1, 1, lip)
-  if (mouth !== 'flat') box(LEFT + 10, line - 1, 1, 1, lip)
-  if (mouth === 'grin') box(LEFT + 6, line - 1, 4, 1, white)
+  box(front + 6, line, 4, 1, lip)
+  if (mouth === 'smile' || mouth === 'grin') box(front + 5, line - 1, 1, 1, lip)
+  if (mouth !== 'flat') box(front + 10, line - 1, 1, 1, lip)
+  if (mouth === 'grin') box(front + 6, line - 1, 4, 1, white)
 
-  if (has('freckles')) for (const x of [1, 6]) texel(x, 5, skinDark, true)
-  if (has('wrinkles')) for (const x of [1, 6]) box(LEFT + x * 2, TOP + 11, 2, 1, skinDark)
+  if (has('freckles')) for (const x of [1, 6]) onFace(x, 5, 1, 1, skinDark, true)
+  if (has('wrinkles')) for (const x of [1, 6]) box(front + x * 2, TOP + 11, 2, 1, skinDark)
   if (has('glasses')) {
     for (const x of [1, 5]) {
-      box(LEFT + x * 2 - 1, TOP + 7, 6, 1, INK)
-      box(LEFT + x * 2 - 1, TOP + 10, 6, 1, INK)
-      for (const side of [-1, 4]) box(LEFT + x * 2 + side, TOP + 7, 1, 4, INK)
+      box(front + x * 2 - 1, TOP + 7, 6, 1, INK)
+      box(front + x * 2 - 1, TOP + 10, 6, 1, INK)
+      for (const side of [-1, 4]) box(front + x * 2 + side, TOP + 7, 1, 4, INK)
     }
-    box(LEFT + 7, TOP + 8, 2, 1, INK)
+    box(front + 7, TOP + 8, 2, 1, INK)
   }
   if (has('shades')) {
-    block(0, 4, 8, 1, INK, true)
-    for (const x of [1, 5]) box(LEFT + x * 2, TOP + 10, 4, 1, INK)
-    for (const x of [1, 5]) box(LEFT + x * 2, TOP + 8, 1, 1, '#7d86a8')
+    onFace(0, 4, 8, 1, INK, true)
+    for (const x of [1, 5]) box(front + x * 2, TOP + 10, 4, 1, INK)
+    for (const x of [1, 5]) box(front + x * 2, TOP + 8, 1, 1, '#7d86a8')
   }
   if (has('earring') || has('earrings')) box(LEFT + 16, TOP + 11, 1, 2, GOLD)
   if (has('earrings')) box(LEFT - 1, TOP + 11, 1, 2, GOLD)

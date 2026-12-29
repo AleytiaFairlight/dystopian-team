@@ -83,11 +83,11 @@ const saveMe = async () => {
   meTell('Saving...')
 
   try {
-    const { gender, look } = mePicked
+    const { gender, look, style } = mePicked
     await post({
       profile: {
         name: meNick.value.trim(),
-        avatar: { gender, look },
+        avatar: { gender, look, style },
         hasCrown: meCrown.checked,
       },
     })

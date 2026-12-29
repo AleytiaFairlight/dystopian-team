@@ -649,16 +649,16 @@ const DRAWN = {
 
 export const MIXED = 'mixed'
 
-export const FACE_STYLES = [...Object.keys(DRAWN), MIXED]
+export const DRAWN_STYLES = Object.keys(DRAWN)
+
+export const FACE_STYLES = [...DRAWN_STYLES, MIXED]
 
 const drawOf = (name, style) =>
   createHash('sha256').update(`${name.toLowerCase()} ${style}`).digest('hex')
 
 export const styleOf = (name, style = 'classic') =>
   style === MIXED
-    ? Object.keys(DRAWN).reduce((best, one) =>
-        drawOf(name, one) > drawOf(name, best) ? one : best,
-      )
+    ? DRAWN_STYLES.reduce((best, one) => (drawOf(name, one) > drawOf(name, best) ? one : best))
     : style
 
 const draw = (name, gender, look, style, more = {}) =>

@@ -6,6 +6,7 @@ import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 
 const root = resolve(import.meta.dirname, '..')
@@ -311,6 +312,7 @@ test('an avatar style is for everyone, and saving it keeps the rest of the profi
   const facesOf = html => [...html.matchAll(/--face:url\(([^)]+)\)/g)].map(([, face]) => face)
   bulletin('new', '--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hi')
   save({ name: 'Zed', hasCrown: false })
+  const plain = readFileSync(join(folder, '.claude', 'bulletins', 'person.json'), 'utf8')
   const before = facesOf(bulletin('html'))
   save({ style: 'robots', hidesTeams: true })
   const after = facesOf(bulletin('html'))
@@ -324,6 +326,32 @@ test('an avatar style is for everyone, and saving it keeps the rest of the profi
   save({ style: 'mixed' })
   const mixed = facesOf(bulletin('html'))
   assert.deepEqual(facesOf(bulletin('html')), mixed)
+  const offered = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `import { avatarsFor } from ${JSON.stringify(pathToFileURL(join(root, 'scripts', 'person.mjs')).href)}
+        console.log(JSON.stringify(avatarsFor(${JSON.stringify(join(folder, '.claude', 'bulletins'))}, 7).avatars))`,
+      ],
+      { encoding: 'utf8' },
+    ),
+  )
+  assert.equal(new Set(offered.map(one => one.style)).size, 11)
+  const picked = ['robots', 'aliens'].map(wanted => {
+    const { gender, look } = offered[0]
+    save({ avatar: { gender, look, style: wanted } })
+    save({ name: 'Zoe' })
+    assert.equal(JSON.parse(readFileSync(kept, 'utf8')).avatar.style, wanted)
+    return facesOf(bulletin('html'))
+  })
+  assert.equal(picked[0].filter((face, index) => face !== picked[1][index]).length, 1)
+  assert.throws(
+    () => save({ avatar: { ...offered[0], style: 'mixed' } }),
+    /Pick one of the avatars/,
+  )
+  save({ avatar: JSON.parse(plain).avatar })
   save({ style: 'classic' })
   assert.deepEqual(facesOf(bulletin('html')), before)
   assert.throws(() => save({ style: 'nope' }), /Pick one of the avatar styles/)
