@@ -347,6 +347,104 @@ caption span {
   font-weight: normal;
 }
 
+#members .here {
+  overflow: visible;
+}
+
+#members .here caption {
+  border-radius: 4px 4px 0 0;
+}
+
+.list-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.list-menu {
+  position: relative;
+  margin: -4px 0;
+}
+
+.list-menu:first-of-type {
+  margin-left: auto;
+}
+
+.list-menu summary {
+  position: relative;
+  padding: 4px;
+  border-radius: 4px;
+  line-height: 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.list-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.list-menu summary:hover,
+.list-menu summary:focus-visible,
+.list-menu[open] summary {
+  background: var(--tabs-hover);
+}
+
+.list-menu.used summary::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--light-on);
+}
+
+.list-menu > div {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 5;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--box-line);
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
+  text-shadow: none;
+}
+
+.list-menu button {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--ink);
+  font: 12px/1.3 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.list-menu button:hover,
+.list-menu button:focus-visible {
+  background: var(--hover);
+}
+
+.list-menu button[aria-pressed='true'] {
+  background: var(--tag);
+  font-weight: bold;
+}
+
+.list-menu i {
+  color: var(--ink-soft);
+  font-style: normal;
+  white-space: nowrap;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

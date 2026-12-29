@@ -647,10 +647,22 @@ const DRAWN = {
   terminal: look => inPhosphor(drawClassic(look), look),
 }
 
-export const FACE_STYLES = Object.keys(DRAWN)
+export const MIXED = 'mixed'
 
-const draw = (name, gender, look, style = 'classic', more = {}) =>
-  DRAWN[style]({ ...look, gender, color: backgroundOf(name), ...more })
+export const FACE_STYLES = [...Object.keys(DRAWN), MIXED]
+
+const drawOf = (name, style) =>
+  createHash('sha256').update(`${name.toLowerCase()} ${style}`).digest('hex')
+
+export const styleOf = (name, style = 'classic') =>
+  style === MIXED
+    ? Object.keys(DRAWN).reduce((best, one) =>
+        drawOf(name, one) > drawOf(name, best) ? one : best,
+      )
+    : style
+
+const draw = (name, gender, look, style, more = {}) =>
+  DRAWN[styleOf(name, style)]({ ...look, gender, color: backgroundOf(name), ...more })
 
 export const textFace = (name, gender, look, style) =>
   glyphRows(draw(name, gender, look, style, { isSmall: true }))

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'no
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { FACE_STYLES, GENDERS, looksFor, pictureFace, problemWith } from './faces.mjs'
+import { FACE_STYLES, GENDERS, looksFor, pictureFace, problemWith, styleOf } from './faces.mjs'
 
 const LONGEST_NAME = 24
 const NAME = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N} ._'-]*[\p{L}\p{M}\p{N}.])?$/u
@@ -21,6 +21,7 @@ const STYLE_NAMES = {
   critters: 'Critters',
   aliens: 'Aliens',
   terminal: 'Terminal',
+  mixed: 'Mix and match',
 }
 const BEINGS = { robots: 'robot', critters: 'critter', aliens: 'alien' }
 
@@ -113,7 +114,7 @@ const drawn = (avatar, style) => {
   return {
     gender,
     look,
-    label: labelOf(look, style),
+    label: labelOf(look, styleOf('User', style)),
     plain: picture(false),
     crowned: picture(true),
   }

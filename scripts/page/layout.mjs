@@ -23,7 +23,7 @@ const read = name => readFileSync(join(import.meta.dirname, name), 'utf8')
 
 const styles = () => ['style.css', 'themes.css'].map(read).join('\n')
 
-const ALWAYS = ['theme', 'search', 'paging', 'relations']
+const ALWAYS = ['theme', 'search', 'paging', 'relations', 'members']
 
 const LIVE = [
   'hash',

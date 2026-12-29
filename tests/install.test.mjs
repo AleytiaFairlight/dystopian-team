@@ -321,9 +321,30 @@ test('an avatar style is for everyone, and saving it keeps the rest of the profi
   assert.deepEqual([name, hasCrown, hidesTeams, style], ['Zed', false, true, 'robots'])
   save({ name: 'Zoe' })
   assert.deepEqual(facesOf(bulletin('html')), after)
+  save({ style: 'mixed' })
+  const mixed = facesOf(bulletin('html'))
+  assert.deepEqual(facesOf(bulletin('html')), mixed)
   save({ style: 'classic' })
   assert.deepEqual(facesOf(bulletin('html')), before)
   assert.throws(() => save({ style: 'nope' }), /Pick one of the avatar styles/)
+})
+
+test('the member list can be sorted by every column, and filtered on the live page', () => {
+  const folder = home()
+  const session = randomUUID()
+  const bulletin = (...args) => run(folder, session, 'bulletin.mjs', args)
+  bulletin('new', '--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hi')
+  bulletin('reply', '1', '--from', 'Bob', '--text', 'Hello')
+  const page = bulletin('html')
+  const list = page.match(/<table class="box here">.*?<\/table>/s)[0]
+  const headers = [...list.matchAll(/<th [^>]*>([^<]+)/g)].map(([, label]) => label)
+  const choices = [...list.matchAll(/data-by="([^"]*)"/g)].map(([, label]) => label)
+  assert.deepEqual(choices, ['', ...headers])
+  assert.deepEqual(
+    [...list.matchAll(/data-place="(\d+)"/g)].map(([, place]) => place),
+    ['0', '1'],
+  )
+  assert.doesNotMatch(list, /data-show|data-online/)
 })
 
 test('a phone needs the link, sees only its board, and is cut off when told', async t => {
