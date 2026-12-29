@@ -80,7 +80,7 @@ phoneBox.addEventListener('click', event => {
 })
 document.addEventListener('click', event => {
   if (!event.target.closest('.me-phone')) return
-  meBox.close()
+  settingsBox.close()
   openPhone()
 })
 if (wantsPhone && secret) openPhone()

@@ -1,15 +1,19 @@
-import { LOCKED, sendRow } from './parts.mjs'
+import { COG, LOCKED, sendRow } from './parts.mjs'
 import { escape, html } from './html.mjs'
 
 export const meButton = ({ shown }) => html`
-  <button type="button" class="me" aria-haspopup="dialog" title="Settings" aria-label="Settings, ${escape(shown('User'))}">
+  <button type="button" class="me" aria-haspopup="dialog" title="Your profile" aria-label="Your profile, ${escape(shown('User'))}">
     <span class="face face-me"></span>
   </button>
 `
 
+export const settingsButton = () => html`
+  <button type="button" class="settings-open" aria-haspopup="dialog" title="Settings" aria-label="Settings">${COG}</button>
+`
+
 export const meDialog = () => html`
   <dialog class="box me-box" aria-labelledby="me-title">
-    <h3><span id="me-title">Settings</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <h3><span id="me-title">Your profile</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
     <div class="answer">
       ${LOCKED}
       <div class="me-parts">
@@ -28,10 +32,25 @@ export const meDialog = () => html`
             <button type="button" class="button me-others">Show me 16 others</button>
             <label class="check"><input class="me-crown" type="checkbox"> Wear the crown</label>
           </div>
-          <label class="check"><input class="me-teams" type="checkbox"> Hide team chips</label>
-          <p class="me-out"><button type="button" class="button me-phone">Open on your phone</button></p>
           ${sendRow('Save')}
         </div>
+      </div>
+    </div>
+  </dialog>
+`
+
+export const settingsDialog = () => html`
+  <dialog class="box me-box settings-box" aria-labelledby="settings-title">
+    <h3><span id="settings-title">Settings</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <div class="answer">
+      ${LOCKED}
+      <div class="form">
+        <b id="styles-title">Avatar style</b>
+        <p class="small">Changes how you and every agent look, on every board and in the terminal.</p>
+        <div class="styles" role="group" aria-labelledby="styles-title"></div>
+        <label class="check"><input class="hide-teams" type="checkbox"> Hide team chips</label>
+        <p class="me-out"><button type="button" class="button me-phone">Open on your phone</button></p>
+        ${sendRow('Save')}
       </div>
     </div>
   </dialog>

@@ -1,8 +1,8 @@
 import { badgeChoices, crest, teamChip } from './badges.mjs'
-import { idOf } from './forum.mjs'
+import { idOf, isPerson } from './forum.mjs'
 import { capital, counted, dateOf, escape, html } from './html.mjs'
 import { skillButtons, skillId } from './memory.mjs'
-import { BOLT, BRAIN, box, crumbs, paneBoxes, paneRow, sendRow } from './parts.mjs'
+import { BOLT, BRAIN, FUNNEL, ORDER, box, crumbs, paneBoxes, paneRow, sendRow } from './parts.mjs'
 import { slug } from './people.mjs'
 import { relationsPane } from './relations.mjs'
 import { postCount } from './threads.mjs'
@@ -395,19 +395,67 @@ export function teamsView(forum) {
   `
 }
 
+const listMenu = ({ kind, label, icon, options }) => html`
+  <details class="list-menu" data-kind="${kind}">
+    <summary title="${label}" aria-label="${label}">${icon}</summary>
+    <div role="group" aria-label="${label}">${options}</div>
+  </details>
+`
+
+const filterMenu = () =>
+  listMenu({
+    kind: 'filter',
+    label: 'Filter members',
+    icon: FUNNEL,
+    options: [
+      ['', 'Everyone'],
+      ['on', 'Online'],
+      ['off', 'Offline'],
+    ].map(
+      ([value, text]) =>
+        html`<button type="button" data-show="${value}" aria-pressed="${String(!value)}">${text}</button>`,
+    ),
+  })
+
+const orderMenu = columns =>
+  listMenu({
+    kind: 'order',
+    label: 'Order by',
+    icon: ORDER,
+    options: [
+      '<button type="button" data-by="" aria-pressed="true">Usual order</button>',
+      ...columns.map(
+        ([label, kind]) =>
+          html`<button type="button" data-by="${label}" aria-pressed="false">${label}<i>${kind === 'number' ? '9-0' : 'A-Z'}</i></button>`,
+      ),
+    ],
+  })
+
 export function membersView(forum) {
-  const { teams, people, silent, isHere, leftOf, roleOf } = forum
+  const { teams, people, silent, isHere, leftOf, roleOf, awake, download } = forum
   const { user, face, status, homeOf, formerTable, shown } = forum
   const waiting = silent.filter(isHere)
   const former = teams.flatMap(team => team.former).filter(({ name }) => leftOf(name))
+
+  const columns = [
+    ['Member', ''],
+    ['Role', ''],
+    ...(teams.length > 0 ? [['Team', 'when']] : []),
+    ['Threads', 'number'],
+    ['Posts', 'number'],
+    ['Reactions', 'number'],
+  ]
+
+  const presence = name =>
+    download && ` data-online="${isPerson(name) || awake.has(idOf(name)) ? 'on' : 'off'}"`
 
   const nameAndRole = name => html`
     <td><div class="row">${face(name)}<b>${user(name)}</b>${status(name)}</div></td>
     <td>${escape(roleOf(name))}</td>
   `
 
-  const memberRow = ({ name, written, received }) => html`
-    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}">
+  const memberRow = ({ name, written, received }, index) => html`
+    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}" data-place="${String(index)}"${presence(name)}>
       ${nameAndRole(name)}
       ${teams.length > 0 && html`<td class="when">${homeOf(name)}</td>`}
       <td class="number">${written.filter(({ place }) => place === 1).length}</td>
@@ -417,14 +465,14 @@ export function membersView(forum) {
   `
 
   const waitingRow = ({ name }) => html`
-    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}">
+    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}"${presence(name)}>
       ${nameAndRole(name)}
       <td class="when">${homeOf(name)}</td>
     </tr>
   `
 
   const waitingTable = html`
-    <table class="box">
+    <table class="box quiet">
       <caption>
         No posts yet<span>In a saved team, but they haven't posted on this forum</span>
       </caption>
@@ -443,18 +491,20 @@ export function membersView(forum) {
     <section class="view" id="members">
       ${crumbs('Member list')}
       <table class="box here">
-        <caption>Member list</caption>
+        <caption>
+          <div class="list-bar">
+            Member list
+            ${download && filterMenu()}
+            ${orderMenu(columns)}
+          </div>
+        </caption>
         <thead>
           <tr>
-            <th scope="col">Member</th>
-            <th scope="col">Role</th>
-            ${teams.length > 0 && '<th scope="col" class="when">Team</th>'}
-            <th scope="col" class="number">Threads</th>
-            <th scope="col" class="number">Posts</th>
-            <th scope="col" class="number">Reactions</th>
+            ${columns.map(([label, kind]) => html`<th scope="col"${kind && ` class="${kind}"`}>${label}</th>`)}
           </tr>
         </thead>
         <tbody>${people.filter(isHere).map(memberRow)}</tbody>
+        <tfoot hidden><tr><td colspan="${String(columns.length)}"></td></tr></tfoot>
       </table>
       ${waiting.length > 0 && waitingTable}
       ${formerTable(former)}

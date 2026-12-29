@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { counted, dateOf, escape, html, show } from './html.mjs'
 import { favicon, logo } from './logo.mjs'
-import { meButton, meDialog, phoneDialog } from './me.mjs'
+import { meButton, meDialog, phoneDialog, settingsButton, settingsDialog } from './me.mjs'
 import { BELL, PENCIL, QUESTION } from './parts.mjs'
 import { moveDialog, renameDialog } from './forms.mjs'
 import { labelDialog } from './teams.mjs'
@@ -23,7 +23,7 @@ const read = name => readFileSync(join(import.meta.dirname, name), 'utf8')
 
 const styles = () => ['style.css', 'themes.css'].map(read).join('\n')
 
-const ALWAYS = ['theme', 'search', 'paging', 'relations']
+const ALWAYS = ['theme', 'search', 'paging', 'relations', 'members']
 
 const LIVE = [
   'hash',
@@ -41,6 +41,7 @@ const LIVE = [
   'questions',
   'alerts',
   'profile',
+  'settings',
   'qr',
   'phone',
   'updates',
@@ -108,6 +109,7 @@ function tabs(forum) {
       ${download && '<a href="#memory">Memory</a>'}
       <a href="#attachments">Attachments</a>
       ${download && html`<a class="alerts-tab" href="#alerts" title="Notifications" aria-label="Notifications">${BELL}<b class="news" hidden></b><span class="waiting" hidden>${QUESTION}<b></b></span></a>`}
+      ${download && settingsButton()}
       ${download && meButton(forum)}
     </nav>
   `
@@ -162,6 +164,7 @@ ${iconStyles(forum.icons).join('\n')}</style></head>`,
     answer,
     `${footer(forum)}</div>`,
     download ? meDialog() : '',
+    download ? settingsDialog() : '',
     download ? phoneDialog() : '',
     download ? labelDialog() : '',
     download ? moveDialog() : '',

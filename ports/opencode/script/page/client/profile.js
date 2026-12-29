@@ -1,7 +1,6 @@
 const meBox = document.querySelector('.me-box')
 const meNick = meBox.querySelector('.me-nickname')
 const meCrown = meBox.querySelector('.me-crown')
-const meTeams = meBox.querySelector('.me-teams')
 const meFaces = meBox.querySelector('.me-faces')
 const meOthers = meBox.querySelector('.me-others')
 const meSave = meBox.querySelector('.send button')
@@ -66,10 +65,9 @@ const openMe = async () => {
   meNick.focus()
 
   try {
-    const { name, hasCrown, hidesTeams, current, avatars } = await newAvatars()
+    const { name, hasCrown, current, avatars } = await newAvatars()
     meNick.value = name
     meCrown.checked = hasCrown
-    meTeams.checked = hidesTeams
     mePicked = current
     offer(avatars)
     drawMe()
@@ -85,18 +83,17 @@ const saveMe = async () => {
   meTell('Saving...')
 
   try {
-    const { gender, look } = mePicked
+    const { gender, look, style } = mePicked
     await post({
       profile: {
         name: meNick.value.trim(),
-        avatar: { gender, look },
+        avatar: { gender, look, style },
         hasCrown: meCrown.checked,
-        hidesTeams: meTeams.checked,
       },
     })
     await refresh().catch(() => {})
     meBox.close()
-    popup('Saved your settings.')
+    popup('Saved your profile.')
   } catch (error) {
     meTell(error.message, true)
   } finally {
@@ -117,7 +114,6 @@ meCrown.addEventListener('change', () => {
   meTell('')
   drawMe()
 })
-meTeams.addEventListener('change', () => meTell(''))
 meOthers.addEventListener('click', async () => {
   meOthers.disabled = true
 

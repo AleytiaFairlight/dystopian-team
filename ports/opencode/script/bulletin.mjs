@@ -44,7 +44,7 @@ import {
 } from './minds.mjs'
 import { allEmojis, closeTo, emojiFor } from './emojis.mjs'
 import { MAX_NAME, MAX_TITLE } from './limits.mjs'
-import { readPerson, savePerson, wornBy } from './person.mjs'
+import { readPerson, savePerson, styleWornBy, wornBy } from './person.mjs'
 import { addressHere, newToken, readPhone, savePhone } from './phone.mjs'
 import { onlineIn } from './presence.mjs'
 import { placeIn } from './order.mjs'
@@ -626,15 +626,13 @@ const mindsFor = people => {
 }
 
 const looksOf = (name, saved) => {
-  if (same(name, 'user')) {
-    const person = readPerson(folder)
-    return ['User', person.avatar.gender, wornBy(person)]
-  }
+  const person = readPerson(folder)
+  if (same(name, 'user')) return ['User', person.avatar.gender, wornBy(person), styleWornBy(person)]
 
   const known = GENDERS.includes(saved?.gender) ? saved.gender : genders[name.toLowerCase()]
   const made = lookFor(name, known, saved?.role ?? roles[name.toLowerCase()])
   const own = saved?.look && !problemWith(saved.look) ? saved.look : made
-  return [saved?.name ?? name, known ?? 'neutral', own]
+  return [saved?.name ?? name, known ?? 'neutral', own, person.style]
 }
 
 const faceOf = (name, saved) => {

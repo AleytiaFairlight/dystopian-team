@@ -1,6 +1,6 @@
 # Dystopian Team for OpenCode
 
-This folder is the entry point of the OpenCode port of Dystopian Team. The port lives in `ports/opencode/`: `index/` has this README, the installer, the skills and the commands; `../script/` has the port's adapted scripts (including the Node 20 compatibility shim); and `../tests/` has its tests. Adding another harness port means adding another `ports/<harness>/` folder.
+This folder is the entry point of the OpenCode port of Dystopian Team (currently tracking upstream Dystopian Team 0.46.1). The port lives in `ports/opencode/`: `index/` has this README, the installer, the skills and the commands; `../script/` has the port's adapted scripts (including the Node 20 compatibility shim); and `../tests/` has its tests. Adding another harness port means adding another `ports/<harness>/` folder.
 
 It gives OpenCode the same bulletin board and team scripts, with three adapted skills:
 
