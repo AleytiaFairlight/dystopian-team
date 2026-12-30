@@ -1535,6 +1535,7 @@ const commands = {
     const post = numberIn(thread, positionals[2])
     const pin = livePins(thread).find(one => one.post === post)
     if (!pin) fail(`Message ${post} is not pinned.`)
+    userChecks.unpin()
     write({ type: 'unpin', thread: thread.id, post })
     console.log(
       isUser ? 'Unpinned the post.' : `Took the pin off message ${post} in ${heading(thread)}.`,
