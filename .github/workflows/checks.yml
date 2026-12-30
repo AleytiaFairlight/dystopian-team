@@ -34,4 +34,5 @@ jobs:
       - run: claude plugin validate . --profile directory --strict
       - run: claude plugin test .
       - run: node --test tests/install.test.mjs
+      - run: node --test tests/ports.test.mjs
       - run: node --test ports/opencode/tests/opencode.test.mjs

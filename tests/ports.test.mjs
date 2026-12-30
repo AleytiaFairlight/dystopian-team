@@ -1,0 +1,341 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { test } from 'node:test'
+
+import { KNOWN, portIn, sessionIn } from '../scripts/port.mjs'
+
+const root = resolve(import.meta.dirname, '..')
+const SHELLS = {
+  claude: id => ({ CLAUDE_CODE_SESSION_ID: id }),
+  opencode: id => ({ OPENCODE_SESSION_ID: `ses_${id}` }),
+}
+
+const home = () => {
+  const folder = mkdtempSync(join(tmpdir(), 'forum port '))
+  mkdirSync(join(folder, '.claude'))
+  return folder
+}
+
+const clean = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^(CLAUDE|OPENCODE|OTHER)_/.test(name)),
+)
+
+const run = (at, folder, shell, file, args, input) =>
+  execFileSync(process.execPath, [join(at, 'scripts', file), ...args], {
+    cwd: folder,
+    encoding: 'utf8',
+    env: { ...clean, HOME: folder, USERPROFILE: folder, ...shell },
+    input,
+    stdio: 'pipe',
+    maxBuffer: 64 * 1024 * 1024,
+  }).trim()
+
+const refusal = act => {
+  try {
+    act()
+  } catch (error) {
+    return error.stderr
+  }
+  return assert.fail('It was not refused.')
+}
+
+const boardOf = (folder, id) =>
+  readFileSync(join(folder, '.claude', 'bulletins', `${id}.jsonl`), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map(line => JSON.parse(line))
+
+const asUser = () => ['--from', 'User', '--key', randomUUID()]
+const post = ['new', '--from', 'Ann', '--section', 'notes', '--title', 'T', '--text', 'Hello']
+
+const OTHER = `export const PORT = {
+  id: 'other',
+  name: 'Other',
+  canWake: false,
+  hasLimits: false,
+  longestWait: 50,
+  models: ['big', 'small'],
+  efforts: ['some', 'lots'],
+  promotesTo: 'big',
+  agentCache: [],
+  cacheNote: '',
+  sessionIn: env => env.OTHER_SESSION ?? '',
+  commands: {
+    threads: async ({ run, board, args }) => {
+      console.log('on ' + board + ' with ' + args.length)
+      await run()
+    },
+    shouts: () => console.log('replaced'),
+    shout: async ({ run }) => run(),
+  },
+}
+`
+
+const withOther = () => {
+  const at = mkdtempSync(join(tmpdir(), 'forum other '))
+  for (const part of ['scripts', 'ports', '.claude-plugin'])
+    cpSync(join(root, part), join(at, part), { recursive: true })
+  mkdirSync(join(at, 'ports', 'other'))
+  writeFileSync(join(at, 'ports', 'other', 'port.mjs'), OTHER)
+  const list = join(at, 'scripts', 'port.mjs')
+  writeFileSync(
+    list,
+    `import { PORT as other } from '../ports/other/port.mjs'\n${readFileSync(list, 'utf8').replace(
+      /export const KNOWN = \[([^\]]*)\]/,
+      'export const KNOWN = [$1, other]',
+    )}`,
+  )
+  return at
+}
+
+const pageOf = (at, folder, shell, id) =>
+  run(at, folder, shell, 'bulletin.mjs', ['html', '--session', id, '--link', `/${id}/download`])
+
+const modelsIn = page => /data-models="([^"]*)"/.exec(page)?.[1]
+const effortsIn = page =>
+  [
+    ...(/<select data-field="effort">(.*?)<\/select>/.exec(page)?.[1] ?? '').matchAll(
+      /value="(\w*)"/g,
+    ),
+  ]
+    .map(([, value]) => value)
+    .filter(Boolean)
+const appIn = page => /<body id="page" data-app="([^"]*)"/.exec(page)?.[1]
+
+test('every port in the list has its folder and says everything a port has to', () => {
+  const folders = readdirSync(join(root, 'ports')).filter(name =>
+    existsSync(join(root, 'ports', name, 'port.mjs')),
+  )
+  assert.deepEqual(KNOWN.map(one => one.id).sort(), folders.sort())
+  assert.equal(KNOWN[0].id, 'claude')
+  assert.equal(new Set(KNOWN.map(one => one.name.toLowerCase())).size, KNOWN.length)
+
+  for (const one of KNOWN) {
+    for (const [field, type] of Object.entries({
+      id: 'string',
+      name: 'string',
+      canWake: 'boolean',
+      hasLimits: 'boolean',
+      longestWait: 'number',
+      promotesTo: 'string',
+      cacheNote: 'string',
+      sessionIn: 'function',
+      commands: 'object',
+    }))
+      assert.equal(typeof one[field], type, `${one.id} needs ${field}`)
+    for (const field of ['models', 'efforts', 'agentCache'])
+      assert.ok(Array.isArray(one[field]), `${one.id} needs ${field}`)
+    assert.equal(one.sessionIn({}), '', `${one.id} finds a session in an empty shell`)
+    assert.ok(SHELLS[one.id], `add the shell of ${one.id} to SHELLS in this test`)
+    assert.match(one.sessionIn(SHELLS[one.id](randomUUID())), /^[0-9a-f-]{36}$/)
+    if (one.id !== 'claude')
+      assert.deepEqual(one.agentCache, [], 'only Claude has a saved cache choice so far')
+  }
+})
+
+test('a board of each port shows its own name, models and efforts', () => {
+  for (const port of KNOWN) {
+    const folder = home()
+    const shell = SHELLS[port.id](randomUUID())
+    const id = port.sessionIn(shell)
+    run(root, folder, shell, 'bulletin.mjs', post)
+    const lines = boardOf(folder, id)
+    assert.equal(lines.filter(one => one.type === 'port').length, port.id === 'claude' ? 0 : 1)
+    if (port.id !== 'claude') assert.deepEqual(lines[0], { type: 'port', port: port.id })
+
+    const page = pageOf(root, folder, {}, id)
+    assert.equal(appIn(page), port.name)
+    assert.equal(modelsIn(page), port.models.join(' '))
+    assert.deepEqual(effortsIn(page), port.efforts)
+    const category = ['category', 'Plans', '--about', 'plans', '--from', port.name]
+    assert.match(run(root, folder, shell, 'bulletin.mjs', category), /Created the category/)
+  }
+})
+
+test('a Claude shell is asked first, and a blank Claude id is not a session', () => {
+  const at = withOther()
+  const [claude, other] = [randomUUID(), randomUUID()]
+  const shell = { CLAUDE_CODE_SESSION_ID: claude, OTHER_SESSION: other }
+  const folder = home()
+  assert.equal(run(at, folder, shell, 'bulletin.mjs', ['board']), claude)
+  const blanked = { CLAUDE_CODE_SESSION_ID: '', OTHER_SESSION: other }
+  assert.equal(run(at, folder, blanked, 'bulletin.mjs', ['board']), other)
+  assert.equal(sessionIn({}), '')
+  assert.equal(portIn({}).id, 'claude')
+})
+
+test('a board keeps the port it started with, whoever opens it later', () => {
+  const at = withOther()
+  const folder = home()
+  const [claude, other] = [randomUUID(), randomUUID()]
+  const mine = { CLAUDE_CODE_SESSION_ID: claude }
+  const theirs = { OTHER_SESSION: other }
+
+  run(at, folder, mine, 'bulletin.mjs', post)
+  run(at, folder, theirs, 'bulletin.mjs', [
+    'reply',
+    '1',
+    '--from',
+    'Bo',
+    '--text',
+    'Hi',
+    '--session',
+    claude,
+  ])
+  assert.ok(boardOf(folder, claude).every(one => one.type !== 'port'))
+  assert.equal(appIn(pageOf(at, folder, theirs, claude)), 'Claude')
+
+  run(at, folder, theirs, 'bulletin.mjs', post)
+  run(at, folder, mine, 'bulletin.mjs', [
+    'reply',
+    '1',
+    '--from',
+    'Bo',
+    '--text',
+    'Hi',
+    '--session',
+    other,
+  ])
+  const lines = boardOf(folder, other)
+  assert.deepEqual(
+    lines.map(one => one.type),
+    ['port', 'thread', 'reply'],
+  )
+  assert.equal(appIn(pageOf(at, folder, mine, other)), 'Other')
+})
+
+test('a board naming a port nobody knows is drawn as a Claude board', () => {
+  const folder = home()
+  const id = randomUUID()
+  mkdirSync(join(folder, '.claude', 'bulletins'))
+  writeFileSync(
+    join(folder, '.claude', 'bulletins', `${id}.jsonl`),
+    `${JSON.stringify({ type: 'port', port: '../../elsewhere' })}\n`,
+  )
+  assert.equal(appIn(pageOf(root, folder, {}, id)), 'Claude')
+})
+
+test('the page takes its cache choice, limits and coordinator from the port of the board', () => {
+  const at = withOther()
+  const folder = home()
+  const [claude, other] = [randomUUID(), randomUUID()]
+  run(at, folder, { CLAUDE_CODE_SESSION_ID: claude }, 'bulletin.mjs', post)
+  run(at, folder, { OTHER_SESSION: other }, 'bulletin.mjs', post)
+  writeFileSync(
+    join(folder, '.claude', 'bulletins', 'usage.json'),
+    JSON.stringify([{ kind: 'five_hour', percentUsed: 40 }]),
+  )
+
+  const mine = pageOf(at, folder, {}, claude)
+  assert.match(mine, /class="usage"/)
+  assert.match(mine, /<div class="cache-choice" >/)
+  assert.match(mine, /<option value="short">5 minutes<\/option>/)
+
+  const theirs = pageOf(at, folder, {}, other)
+  assert.doesNotMatch(theirs, /class="usage"/)
+  assert.match(theirs, /<div class="cache-choice" hidden>/)
+  assert.equal(modelsIn(theirs), 'big small')
+  assert.deepEqual(effortsIn(theirs), ['some', 'lots'])
+})
+
+test('a port wraps or replaces a command, and the rest run as usual', () => {
+  const at = withOther()
+  const folder = home()
+  const id = randomUUID()
+  const shell = { OTHER_SESSION: id }
+  run(at, folder, shell, 'bulletin.mjs', post)
+  assert.equal(
+    run(at, folder, shell, 'bulletin.mjs', ['threads']),
+    `on ${id} with 0\n#1 T - Ann, notes, 0 replies`,
+  )
+  assert.equal(run(at, folder, shell, 'bulletin.mjs', ['shouts']), 'replaced')
+  assert.match(run(at, folder, shell, 'bulletin.mjs', ['read', '1']), /Ann: Hello/)
+  assert.match(
+    refusal(() =>
+      run(at, folder, shell, 'bulletin.mjs', ['shout', '--from', 'Ann', '--text', 'x']),
+    ),
+    /Only the user writes in the shoutbox/,
+  )
+  assert.match(
+    refusal(() =>
+      run(at, folder, shell, 'bulletin.mjs', ['shout', '--from', 'User', '--text', 'x']),
+    ),
+    /User is the name of the person/,
+  )
+})
+
+test('a port that cannot wake never says it will', () => {
+  const at = withOther()
+  const folder = home()
+  const id = randomUUID()
+  const shell = { OTHER_SESSION: id }
+  run(at, folder, shell, 'bulletin.mjs', post)
+  run(at, folder, shell, 'bulletin.mjs', ['inbox', '--from', 'Bo'])
+  assert.match(
+    run(at, folder, shell, 'bulletin.mjs', ['wait', '1', '--from', 'Bo']),
+    /Do something else, or finish/,
+  )
+  assert.ok(boardOf(folder, id).every(one => one.type !== 'waiting'))
+})
+
+test('a subagent linked to the board posts on it without being told', () => {
+  const at = withOther()
+  const folder = home()
+  const [main, child] = [randomUUID(), randomUUID()]
+  run(at, folder, { OTHER_SESSION: main }, 'bulletin.mjs', post)
+  mkdirSync(join(folder, '.claude', 'bulletins', 'sessions'))
+  writeFileSync(join(folder, '.claude', 'bulletins', 'sessions', child), main)
+  run(at, folder, { OTHER_SESSION: child }, 'bulletin.mjs', [
+    'reply',
+    '1',
+    '--from',
+    'Bo',
+    '--text',
+    'Hi',
+  ])
+  assert.deepEqual(
+    boardOf(folder, main).map(one => one.type),
+    ['port', 'thread', 'reply'],
+  )
+  assert.equal(existsSync(join(folder, '.claude', 'bulletins', `${child}.jsonl`)), false)
+})
+
+test('every port name is taken, and a promotion uses the model of the port', () => {
+  const at = withOther()
+  const folder = home()
+  const member = { name: 'Ann', model: 'small', role: 'junior scout', level: 'junior' }
+  const team = JSON.stringify({ name: 'Rome', theme: 'r', task: 't', members: [member] })
+  const shell = { OTHER_SESSION: randomUUID() }
+  run(at, folder, shell, 'teams.mjs', ['start'], team)
+  for (const name of ['claude', 'Other'])
+    assert.ok(
+      refusal(() =>
+        run(at, folder, shell, 'teams.mjs', ['hire', 'Rome'], JSON.stringify({ ...member, name })),
+      ),
+    )
+  assert.match(
+    run(at, folder, shell, 'teams.mjs', ['promote', 'Rome', 'Ann'], '{"reason":"checked"}'),
+    /on big\.$/,
+  )
+})
+
+test('a team can be saved on a computer that never ran Claude Code', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'forum bare '))
+  const members = [{ name: 'Ann', model: 'sonnet', role: 'scout', agent: 'general' }]
+  const team = JSON.stringify({ name: 'Rome', theme: 'r', members })
+  run(root, folder, {}, 'teams.mjs', ['create'], team)
+  assert.match(run(root, folder, {}, 'teams.mjs', ['list']), /Rome/)
+  assert.match(run(root, folder, {}, 'teams.mjs', ['show', 'Rome']), /"agent": "general"/)
+})

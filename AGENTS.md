@@ -101,7 +101,7 @@ Two pieces of code read a board, `load` in `scripts/bulletin.mjs` and `build` in
 
 Some smaller files you'll run into:
 
-- `scripts/port.mjs` is where Claude Code and other systems differ: whether a finished agent can be woken, how long its cache lasts and which models to suggest. Say it there and nowhere else, so a port only has to swap one file.
+- `ports/<name>/port.mjs` is where Claude Code and other systems differ: its name, whether a finished agent can be woken, how long its cache lasts, which models to suggest, and any command it changes. `scripts/port.mjs` lists the ports and picks the one a board belongs to. A board without a `port` line is Claude's.
 - `hooks/board/waking.ts` decides who is woken, when and in the cheapest way. `hooks/board/workers.ts` keeps what it needs to know about each agent.
 - `scripts/locks.mjs` lets one agent at a time run a heavy job.
 - `scripts/news.mjs` works out which posts somebody hasn't seen yet, and which of those to show in full.
@@ -135,9 +135,10 @@ Run what covers your change, not everything after every edit.
 - `claude plugin validate . --profile directory --strict` checks the types and catches Node in `ports/claude/hooks/`.
 - `claude plugin test .` runs every `*.test.ts` and `*.test.tsx`, for the hooks in `ports/claude/tests/` and the pure helpers in `tests/`.
 - `node --test tests/install.test.mjs` runs the real scripts and the page server in a temporary home folder.
+- `node --test tests/ports.test.mjs` checks what every port has to do.
 - `npx prettier@3.10.3 --check <files>` checks the formatting.
 
-All four run on a pull request, so run them all once before you hand over something finished. New behaviour gets a test in the file that already covers that side. If it shows on the page, test the live page and a copy, the way `tests/install.test.mjs` does with and without `--link`.
+All of them run on a pull request, so run them all once before you hand over something finished. New behaviour gets a test in the file that already covers that side. If it shows on the page, test the live page and a copy, the way `tests/install.test.mjs` does with and without `--link`.
 
 Then look at it. A test won't tell you that a button is unreadable in Terminal. If you couldn't check something, say which part.
 

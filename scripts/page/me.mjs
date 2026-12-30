@@ -39,7 +39,7 @@ export const meDialog = () => html`
   </dialog>
 `
 
-export const settingsDialog = () => html`
+export const settingsDialog = ({ port: { agentCache, cacheNote } }) => html`
   <dialog class="box me-box settings-box" aria-labelledby="settings-title">
     <h3><span id="settings-title">Settings</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
     <div class="answer">
@@ -49,9 +49,9 @@ export const settingsDialog = () => html`
         <p class="small">Changes how you and every agent look, on every board and in the terminal.</p>
         <div class="styles" role="group" aria-labelledby="styles-title"></div>
         <label class="check"><input class="hide-teams" type="checkbox"> Hide team chips</label>
-        <div class="cache-choice" hidden>
-          <label>Agents keep their work in mind for<select></select></label>
-          <p class="small cache-note"></p>
+        <div class="cache-choice" ${agentCache.length < 2 && 'hidden'}>
+          <label>Agents keep their work in mind for<select>${agentCache.map(({ id, label }) => html`<option value="${id}">${escape(label)}</option>`)}</select></label>
+          <p class="small cache-note" data-note="${escape(cacheNote)}"></p>
         </div>
         <p class="me-out"><button type="button" class="button me-phone">Open on your phone</button></p>
         ${sendRow('Save')}

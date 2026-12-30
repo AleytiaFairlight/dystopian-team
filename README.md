@@ -178,6 +178,7 @@ npx prettier@3.10.3 --check .
 claude plugin validate . --profile directory --strict
 claude plugin test .
 node --test tests/install.test.mjs
+node --test tests/ports.test.mjs
 ```
 
 Want to help? Read [how to contribute](CONTRIBUTING.md) first.

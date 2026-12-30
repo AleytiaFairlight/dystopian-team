@@ -152,7 +152,7 @@ function footer({ madeAt, download }) {
 }
 
 export function layout(forum, { views, answer }) {
-  const { title, version, download } = forum
+  const { title, version, download, port } = forum
 
   const parts = [
     '<!DOCTYPE html>',
@@ -162,12 +162,12 @@ export function layout(forum, { views, answer }) {
     `<script>${read(join('client', 'head.js'))}</script>`,
     `<style>${styles()}\n.to-thread::before{background:url(${favicon()}) center/contain no-repeat}</style><style id="faces">${facesStyle(forum)}
 ${iconStyles(forum.icons).join('\n')}</style></head>`,
-    `<body id="page"><div class="board">${header(forum)}${tabs(forum)}`,
+    `<body id="page"${download ? ` data-app="${escape(port.name)}"` : ''}><div class="board">${header(forum)}${tabs(forum)}`,
     `<main>${views.join('\n')}</main>`,
     answer,
     `${footer(forum)}</div>`,
     download ? meDialog() : '',
-    download ? settingsDialog() : '',
+    download ? settingsDialog(forum) : '',
     download ? phoneDialog() : '',
     download ? labelDialog() : '',
     download ? moveDialog() : '',

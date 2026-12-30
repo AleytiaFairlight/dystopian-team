@@ -46,9 +46,11 @@ const jobIn = root => {
       ].filter(one => one !== skip)
 
       const used = (team?.members || []).map(one => one.model).filter(Boolean)
-      const models = [...new Set([...used, ...hireView.dataset.models.split(' ')])]
-      field('model').placeholder = `${models[0]}, or an exact version`
-      field('model').dataset.usual = models[0]
+      const models = [...new Set([...used, ...hireView.dataset.models.split(' ')])].filter(Boolean)
+      field('model').placeholder = models[0]
+        ? `${models[0]}, or an exact version`
+        : 'For example: provider/model'
+      field('model').dataset.usual = models[0] ?? ''
       field('model').list.replaceChildren(
         ...models.map(one => {
           const option = make('option')
@@ -81,6 +83,7 @@ const jobIn = root => {
 
       job.model ??= field('model').dataset.usual
       if (!job.role) throw new Error('Give the job a title.')
+      if (!job.model) throw new Error('Name the model they run on.')
       if (!field('auto').checked && !job.name)
         throw new Error('Give them a name, or let the coordinator choose.')
       return job
