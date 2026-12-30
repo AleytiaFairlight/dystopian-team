@@ -2,7 +2,18 @@ import { badgeChoices, crest, teamChip } from './badges.mjs'
 import { idOf, isPerson } from './forum.mjs'
 import { capital, counted, dateOf, escape, html } from './html.mjs'
 import { skillButtons, skillId } from './memory.mjs'
-import { BOLT, BRAIN, FUNNEL, ORDER, box, crumbs, paneBoxes, paneRow, sendRow } from './parts.mjs'
+import {
+  BOLT,
+  BRAIN,
+  FUNNEL,
+  ORDER,
+  box,
+  crumbs,
+  listMenu,
+  paneBoxes,
+  paneRow,
+  sendRow,
+} from './parts.mjs'
 import { slug } from './people.mjs'
 import { relationsPane } from './relations.mjs'
 import { postCount } from './threads.mjs'
@@ -394,13 +405,6 @@ export function teamsView(forum) {
     ${teams.flatMap(pagesOf)}
   `
 }
-
-const listMenu = ({ kind, label, icon, options }) => html`
-  <details class="list-menu" data-kind="${kind}">
-    <summary title="${label}" aria-label="${label}">${icon}</summary>
-    <div role="group" aria-label="${label}">${options}</div>
-  </details>
-`
 
 const filterMenu = () =>
   listMenu({

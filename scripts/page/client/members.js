@@ -82,7 +82,7 @@ document.addEventListener('click', event => {
     if (one !== menu) one.open = false
 
   const button = menu && event.target.closest('button')
-  if (!button) return
+  if (!button || !menu.closest('#members')) return
   if (menu.dataset.kind === 'filter') presenceShown = button.dataset.show
   else orderBy(button.dataset.by)
   drawMembers()

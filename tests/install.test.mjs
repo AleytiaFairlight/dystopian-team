@@ -509,3 +509,30 @@ test('the page is named after the session, with the team underneath, until the u
     /Only the user/,
   )
 })
+
+test('the page lists every thread, and folders know which threads they hold', () => {
+  const folder = home()
+  const session = randomUUID()
+  const bulletin = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const start = (from, title) =>
+    bulletin('new', '--from', from, '--section', 'notes', '--title', title, '--text', 'Hello')
+  start('Ann', 'First')
+  start('Bob', 'Second')
+  bulletin('reply', '1', '--from', 'Bob', '--text', 'Hi')
+  bulletin('solve', '2', '--from', 'Bob')
+  const live = bulletin('html', '--link', '/x')
+  const copy = bulletin('html')
+  const listed = [...live.matchAll(/<tr id="listed-(\d+)" data-holds="\1" data-is="(\w+)"/g)]
+  assert.deepEqual(
+    listed.map(([, id, is]) => [id, is]),
+    [
+      ['1', 'open'],
+      ['2', 'done'],
+    ],
+  )
+  assert.match(live, /<caption data-holds="1 2">/)
+  assert.match(live, /data-posts="2" data-people="2" data-title="First"/)
+  assert.match(live, /<a href="#members">Show all members<\/a>/)
+  assert.match(live, /<button[^>]*data-show="unread"/)
+  assert.doesNotMatch(copy, /<button[^>]*(?:data-show="unread"|all-seen)/)
+})
