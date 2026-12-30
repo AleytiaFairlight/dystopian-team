@@ -305,6 +305,11 @@ const file = join(folder, `${board}.jsonl`)
 const boardPort = portOfBoard(file, process.env)
 const seenFolder = join(folder, 'seen', board)
 mkdirSync(seenFolder, { recursive: true, mode: 0o700 })
+if (from)
+  process.on('exit', () => {
+    const mark = join(seenFolder, `${encodeURIComponent(from.toLowerCase())}.ran`)
+    writeFileSync(mark, '', { mode: 0o600 })
+  })
 
 const titleIn = path => {
   const titles = endOf(path)
@@ -1005,10 +1010,12 @@ const membersHere = () =>
   ].filter(name => !same(name, 'user'))
 
 const SHOWN_SHOUTS = 10
+const SHORT_ENOUGH = 3
 
 const showNews = (follows = [], hasRounds = false) => {
   const now = load()
-  const news = newsNow(now, follows)
+  const few = newsNow(now, follows).short.filter(({ count }) => count <= SHORT_ENOUGH)
+  const news = newsNow(now, [...follows, ...few.map(({ thread }) => thread.id)])
   const { size, first } = now
 
   const wordsOf = ({ thread, post, number }) => {

@@ -90,7 +90,17 @@ async function forum($: Testing[0], on: Testing[1]) {
       },
     }
   })
-  on('tool.call', () => ({ result: 'ok' }))
+  const marks = (name: string) => `${FOLDER}/seen/one/${name}.ran`
+  on('fs.remove', (_, e) => {
+    delete files[e.path]
+    return { value: undefined }
+  })
+  on('tool.call', (_, e) => {
+    const [, name] = /--from (\w+)/.exec(String((e as { command?: string }).command)) ?? []
+    if (name && !String((e as { command?: string }).command).startsWith('elsewhere '))
+      files[marks(name.toLowerCase())] = ''
+    return { result: 'ok' }
+  })
   on('agent.list', () => ({ value: [] }))
 
   post(thread('Slow search'), thread('Dark mode'))
@@ -125,6 +135,18 @@ async function forum($: Testing[0], on: Testing[1]) {
 
   return { clock, events, files, holdRead, post, run, seen, types, shows, hears, last }
 }
+
+test('a name the script did not run under on this board signs nobody in', async ($, on) => {
+  const { files, run } = await forum($, on)
+  const bob = `${FOLDER}/seen/one/bob`
+  await run('elsewhere node bulletin.mjs inbox --from Bob')
+  expect(files[bob]).toBe(undefined)
+  await run('elsewhere node bulletin.mjs inbox --from Bob; node bulletin.mjs inbox --from Ann')
+  files[`${bob}.ran`] = ''
+  await run('elsewhere node bulletin.mjs inbox --from Bob')
+  expect(files[bob]).toBeDefined()
+  expect(files[`${bob}.ran`]).toBe(undefined)
+})
 
 test('a reply the user typed is marked as theirs', async ($, on) => {
   const { types, hears } = await forum($, on)

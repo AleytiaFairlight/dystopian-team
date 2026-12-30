@@ -50,6 +50,11 @@ const bulletin = (session, ...args) => {
   return ran.stdout
 }
 
+const shell = (session, command) => {
+  const [, name] = / --from (\w+)/.exec(command) ?? []
+  if (name) bulletin(session, 'threads', '--from', name)
+}
+
 before(() => {
   mkdirSync(home, { recursive: true })
   const ran = install(config)
@@ -148,6 +153,7 @@ test('the server keeps subagents on the main board, and two forums apart', async
       result: { content: [] },
     }
     await hooks['execute.before'](event)
+    shell(sessionID, command)
     await hooks['execute.after'](event)
     return event.result.content.map(one => one.text).join('\n')
   }
@@ -224,6 +230,7 @@ const runnerFor = hooks => async (sessionID, command) => {
     status: 'completed',
     result: { content: [] },
   }
+  shell(sessionID, command)
   await hooks['execute.after'](event)
   return event.result.content.map(one => one.text).join('\n')
 }
