@@ -228,6 +228,7 @@ node --test tests/install.test.mjs
 node --test tests/layers.test.mjs
 node --test tests/ports.test.mjs
 node --test tests/guide.test.mjs
+node --test tests/core.test.mjs
 ```
 
 ## Good to know

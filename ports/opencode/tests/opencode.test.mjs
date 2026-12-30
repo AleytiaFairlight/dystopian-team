@@ -605,6 +605,38 @@ test('the panel is moved through by keys, and a hidden card is skipped', async (
   assert.equal(focusAfter(writing, writing, 'back'), 'back')
 })
 
+test('what the pane hands over reaches the panel whole, each part with its own name', async () => {
+  const { ELEMENTS, reachable, settle } = await installed('ports/opencode/elements.ts')
+  const { Box, Button, Text } = ELEMENTS
+  const [box] = settle(
+    Box({
+      children: [
+        null,
+        '',
+        [Button({ key: 'send' }), [Button({})]],
+        () => Text({ children: 'later' }),
+        0,
+        true,
+      ],
+    }),
+  )
+
+  assert.deepEqual(
+    box.children.map(node => [node.kind, node.id]),
+    [
+      ['Button', 'send'],
+      ['Button', 'Button.1'],
+      ['Text', 'Text.2'],
+      ['Chars', 'chars.3'],
+    ],
+  )
+  assert.equal(box.children[2].children[0].props.value, 'later')
+  assert.deepEqual(
+    reachable([box]).map(node => node.id),
+    ['send', 'Button.1'],
+  )
+})
+
 test('what is typed in the panel is posted as the user', async () => {
   delete globalThis[Symbol.for('dystopian-team.door')]
   const { hooks, stop } = await startServer({ ses_owl: 'ses_panel' })

@@ -28,6 +28,8 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
   const agents: Record<string, unknown>[] = []
   const held: { spawn?: Promise<void> } = {}
   const unreachable = new Set<string>()
+  const faces: Record<string, { left?: boolean }> = {}
+  const toasts: unknown[] = []
   const step = async (agentId: string) => {
     const given = { agentId, model: 'claude-opus-5-5', turnId: 't', index: 0 }
     for await (const chunk of $.turn.step(given as never)) void chunk
@@ -59,7 +61,10 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
 
   on('command.register', () => ({ value: { command: 'bulletin' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.toast', () => ({ value: undefined }))
+  on('ui.toast', (_, e) => {
+    toasts.push(e)
+    return { value: undefined }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'one' }))
   on('session.usage', () => ({ value: { rateLimits: [] } }) as never)
@@ -105,7 +110,8 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
   }))
   on('process.run', (_, e) => {
     const { argv } = e as unknown as { argv: string[] }
-    const stdout = argv.includes('handover') ? 'Open: the same in list.ts.\n' : done.stdout
+    const printed = argv.includes('faces') ? JSON.stringify(faces) : done.stdout
+    const stdout = argv.includes('handover') ? 'Open: the same in list.ts.\n' : printed
     return { value: { ...done, stdout } }
   })
   on('prompt.submit', (_, e) => {
@@ -185,6 +191,8 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
     timeouts,
     agents,
     env,
+    faces,
+    toasts,
     post,
     pass,
     sleeps,
@@ -564,10 +572,16 @@ const ANSWER = 'Yes, do that one too.\n  Keep the "exact" `words`.'
 async function finished(
   $: Testing[0],
   on: Testing[1],
-  { handedOver = 1_000 as number | null, idle = 2 * HOUR, tokens = 200_000 } = {},
+  {
+    handedOver = 1_000 as number | null,
+    idle = 2 * HOUR,
+    tokens = 200_000,
+    first = (_: Awaited<ReturnType<typeof forum>>) => {},
+  } = {},
 ) {
   const all = await forum($, on)
   const { post, pass, sleeps } = all
+  first(all)
   await $.agent.spawn({ prompt: BRIEF, description: 'Fix it', subagentType: 'claude' } as never)
   await sleeps('agent-1', 'Livia', { idle, tokens })
   if (handedOver !== null)
@@ -704,4 +718,97 @@ test('a saved handover is no report, and working again asks for a new one', asyn
   expect(spawned).toHaveLength(2)
   expect(spawned[1]?.prompt).toContain(REPORT)
   expect(spawned[1]?.prompt).not.toContain('Saved.')
+})
+
+type Forum = Awaited<ReturnType<typeof forum>>
+
+const agentCalled = (name: string) => ({
+  id: 'other',
+  type: 'claude',
+  status: 'completed',
+  cwd: '/work',
+  name,
+  tokenCount: 0,
+})
+
+const HAS_LEFT = ({ faces }: Forum) => {
+  faces.livia = { left: true }
+}
+const RUNS_THE_TEAM = ({ post }: Forum) =>
+  post({ type: 'member', at: ago(2 * HOUR), from: 'Livia', role: 'coordinator' })
+
+const NEVER_AGAIN: Record<string, (board: Forum) => void> = {
+  'has retired or been fired': HAS_LEFT,
+  'coordinates the team': RUNS_THE_TEAM,
+}
+
+for (const [how, first] of Object.entries(NEVER_AGAIN)) {
+  test(`an agent that ${how} is never started again by a message`, async ($, on) => {
+    const { sent, spawned, tells } = await finished($, on, { first })
+    sent.length = 0
+    expect(await tells('livia')).not.toContain('had gone cold')
+    expect(sent.map(({ to }) => to)).toEqual(['livia'])
+    expect(spawned).toHaveLength(1)
+  })
+
+  test(`an agent that ${how} is not woken by a tag from a colleague`, async ($, on) => {
+    const { sent, spawned, post, pass, sleeps, ...board } = await forum($, on)
+    first({ sent, spawned, post, pass, sleeps, ...board })
+    await sleeps('a', 'Livia', { idle: 2 * HOUR })
+    await sleeps('b', 'Trajan')
+    post(say('Augustus', '@Livia and @Trajan', 60_000))
+    await pass()
+    expect(sent.map(({ to }) => to)).toEqual(['b'])
+    expect(spawned).toHaveLength(0)
+  })
+
+  test(`an agent that ${how} is not woken when the user tags them`, async ($, on) => {
+    const board = await forum($, on)
+    first(board)
+    await board.sleeps('a', 'Livia', { idle: 2 * HOUR })
+    await $.command.run({ command: 'bulletin', args: 'reply 1 @Livia one more' } as never)
+    await board.pass()
+    expect(board.sent).toHaveLength(0)
+    expect(board.spawned).toHaveLength(0)
+    expect(board.submitted).toHaveLength(1)
+  })
+}
+
+test('the agent the main session signed in as is never started again', async ($, on) => {
+  const { sent, spawned, tells } = await finished($, on)
+  await $.tool.call({ tool: 'Bash', command: 'node bulletin.mjs inbox --from Livia' })
+  sent.length = 0
+  expect(await tells('livia')).not.toContain('had gone cold')
+  expect(sent.map(({ to }) => to)).toEqual(['livia'])
+  expect(spawned).toHaveLength(1)
+})
+
+test('a teammate is never started again by a message', async ($, on) => {
+  const { agents, sent, spawned, tells } = await finished($, on)
+  agents[0]!.teammateId = 'livia@rome'
+  sent.length = 0
+  expect(await tells('agent-1')).not.toContain('had gone cold')
+  expect(sent.map(({ to }) => to)).toEqual(['agent-1'])
+  expect(spawned).toHaveLength(1)
+})
+
+test('a name that another agent holds now is left to that agent', async ($, on) => {
+  const { agents, sent, spawned, tells } = await finished($, on)
+  agents.push(agentCalled('livia'))
+  sent.length = 0
+  expect(await tells('livia')).not.toContain('had gone cold')
+  expect(sent.map(({ to }) => to)).toEqual(['livia'])
+  expect(spawned).toHaveLength(1)
+})
+
+test('somebody who left is not passed on with everyone, and the others are', async ($, on) => {
+  const { faces, submitted, pass, sleeps } = await forum($, on)
+  faces.livia = { left: true }
+  await sleeps('a', 'Livia')
+  await sleeps('b', 'Trajan')
+  await $.command.run({ command: 'bulletin', args: 'reply 1 @everyone stop' } as never)
+  await pass()
+  expect(submitted).toHaveLength(1)
+  expect(submitted[0]!.text).toContain('pass it on to the ones it affects: Trajan.')
+  expect(submitted[0]!.text).not.toMatch(/affects: [^\n]*Livia/)
 })

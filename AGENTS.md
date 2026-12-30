@@ -152,6 +152,7 @@ Run what covers your change, not everything after every edit.
 - `node --test tests/install.test.mjs` runs the real scripts and the page server in a temporary home folder.
 - `node --test tests/layers.test.mjs` fails when a port uses another port, or shared code uses one.
 - `node --test tests/ports.test.mjs` checks every port in the list, and `tests/guide.test.mjs` runs the examples in `ports/ADDING.md`.
+- `node --test tests/core.test.mjs` runs the parts of `core/` in plain Node, with a stand-in for the tool.
 - `node --test ports/opencode/tests/opencode.test.mjs` installs the OpenCode port and runs it without OpenCode.
 - `npx prettier@3.10.3 --check <files>` checks the formatting.
 

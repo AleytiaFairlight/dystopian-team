@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 
@@ -61,4 +61,19 @@ test('the check sees every way to reach into a port', () => {
     crossed('scripts/teams.mjs', "import { PORT } from '../ports/claude/port.mjs'"),
     ['claude'],
   )
+})
+
+test('every test file is run on every pull request', () => {
+  const workflow = readFileSync(join(root, '.github', 'workflows', 'checks.yml'), 'utf8')
+  const run = [...workflow.matchAll(/^\s*- run: (.+)$/gm)].map(([, command]) => command)
+  const folders = ['tests', ...readdirSync(join(root, 'ports')).map(id => `ports/${id}/tests`)]
+  const scripted = folders
+    .filter(folder => existsSync(join(root, folder)))
+    .flatMap(folder => filesIn(folder).filter(path => path.endsWith('.test.mjs')))
+
+  assert.match(workflow, /^  pull_request:\n    types: \[opened, synchronize, /m)
+  for (const file of scripted) assert.ok(run.includes(`node --test ${file}`), `${file} never runs`)
+  for (const command of ['claude plugin test .', 'prettier --check .'])
+    assert.ok(run.includes(command), `${command} never runs`)
+  assert.ok(run.some(command => command.startsWith('claude plugin validate .')))
 })

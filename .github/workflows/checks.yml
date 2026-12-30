@@ -37,4 +37,5 @@ jobs:
       - run: node --test tests/layers.test.mjs
       - run: node --test tests/ports.test.mjs
       - run: node --test tests/guide.test.mjs
+      - run: node --test tests/core.test.mjs
       - run: node --test ports/opencode/tests/opencode.test.mjs

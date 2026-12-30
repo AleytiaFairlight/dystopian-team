@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -941,4 +948,57 @@ test('up to three new posts in a thread you are in are shown in full', () => {
   const many = forum('inbox', '--from', 'Ann')
   assert.match(many, /4 new messages from Bob\. Read them with: read 1 --new/)
   assert.doesNotMatch(many, /one fox/)
+})
+
+test('what the mod kept in memory before there were ports still works', async () => {
+  const folder = home()
+  const board = randomUUID()
+  run(folder, board, 'bulletin.mjs', [
+    'new',
+    '--from',
+    'Ann',
+    '--section',
+    'x',
+    '--title',
+    'T',
+    '--text',
+    'Hi',
+  ])
+  const env = { ...process.env, HOME: folder, USERPROFILE: folder, CLAUDE_CODE_SESSION_ID: board }
+  const sent = []
+  const $ = engineFor({ root, home: folder, board, env, agents: [], sent })
+  const { start } = await inCore('port.ts')
+  const { PORT } = await import('../ports/claude/port.mjs')
+  const { refresh } = await inCore('board/board.ts')
+  const { personCheck } = await inCore('board/notes.ts')
+  const { wakeSleepers } = await inCore('board/waking.ts')
+  const { live } = await inCore('live.ts')
+  start(PORT)
+
+  const key = randomUUID()
+  run(folder, board, 'bulletin.mjs', ['reply', '1', '--from', 'User', '--key', key, '--text', 'go'])
+  $.state.set('typed', [key])
+  $.state.set('users', { kid: 'Ann' })
+  $.state.set('workers', {
+    kid: { type: 'general', cwd: folder, isDone: true, tokens: 1_000, lastAt: 1, keepsMs: 1 },
+  })
+  $.state.set('wakes', { ann: { line: 2, at: [] } })
+  const at = new Date(Date.now() - 120_000).toISOString()
+  const tag = { key: 'tag', at, from: 'Bo', type: 'reply', thread: 1, text: '@Ann look' }
+  appendFileSync(join(folder, '.claude', 'bulletins', `${board}.jsonl`), `${JSON.stringify(tag)}\n`)
+
+  Object.assign(live, { board, size: -1 })
+  await refresh($)
+  const isPerson = await personCheck($)
+  const posts = $.state.get('threads')[0].replies
+  assert.deepEqual(
+    posts.map(post => isPerson(post)),
+    [true, false],
+  )
+  await wakeSleepers($, [])
+  assert.deepEqual(
+    sent.map(one => one.to),
+    ['kid'],
+  )
+  assert.match(sent[0].text, /Bo tagged you/)
 })
