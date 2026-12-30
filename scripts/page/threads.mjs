@@ -48,6 +48,9 @@ export function placesIn({ threads, categories }) {
   const categoryOf = name => categories.find(one => one.name === name)
   const parentOf = name => categoryOf(name)?.parent
   const subsOf = name => categories.filter(({ parent }) => parent === name).map(one => one.name)
+  const within = name =>
+    recent.filter(({ section }) => section === name || parentOf(section) === name)
+  const isFolder = name => subsOf(name).length > 0 || within(name).length > THREADS_A_PAGE
   const names = [...categories.map(({ name }) => name), ...Object.keys(inSections)]
   return {
     recent,
@@ -57,9 +60,10 @@ export function placesIn({ threads, categories }) {
     aboutOf: name => categoryOf(name)?.about,
     linkTo: name => {
       if (parentOf(name)) return `#in-${slug(name)}`
-      return `#${subsOf(name).length ? 'all' : 'box-in'}-${slug(name)}`
+      return `#${isFolder(name) ? 'all' : 'box-in'}-${slug(name)}`
     },
-    within: name => recent.filter(({ section }) => section === name || parentOf(section) === name),
+    within,
+    isFolder,
     tops: [...new Set(names)].filter(name => !parentOf(name)),
   }
 }
@@ -141,7 +145,7 @@ export function threadParts({ threads, user, download }) {
 export function forumViews(forum) {
   const { threads, all, people, shouts, download } = forum
   const { user, inline, lastPost, listing, folderOf, legend } = forum
-  const { parentOf, inSections, aboutOf, subsOf, within, tops } = forum.places
+  const { parentOf, inSections, aboutOf, subsOf, within, isFolder, tops } = forum.places
   const used = download ? tops : tops.filter(name => within(name).length)
   const startsIn = (parent = '') =>
     download &&
@@ -254,7 +258,7 @@ export function forumViews(forum) {
   `
 
   const section = name =>
-    subsOf(name).length
+    isFolder(name)
       ? folder(name)
       : listing(
           `in-${slug(name)}`,
@@ -275,19 +279,19 @@ export function forumViews(forum) {
     </section>
   `
 
-  return [index, ...used.filter(name => subsOf(name).length).flatMap(viewsIn)]
+  return [index, ...used.filter(isFolder).flatMap(viewsIn)]
 }
 
 export function topicViews(forum) {
   const { threads, pictures, download } = forum
   const { user, face, status, pips, facts, format, question } = forum
-  const { parentOf, subsOf } = forum.places
+  const { parentOf, isFolder } = forum.places
 
   const wayTo = name => {
     const parent = parentOf(name)
     const all = place => `<a href="#all-${slug(place)}">${escape(place)}</a>`
     if (parent) return [all(parent), `<a href="#in-${slug(name)}">${escape(name)}</a>`]
-    return [subsOf(name).length ? all(name) : escape(name)]
+    return [isFolder(name) ? all(name) : escape(name)]
   }
 
   const picture = (id, { path, alt }) =>

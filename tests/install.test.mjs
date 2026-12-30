@@ -536,3 +536,23 @@ test('the page lists every thread, and folders know which threads they hold', ()
   assert.match(live, /<button[^>]*data-show="unread"/)
   assert.doesNotMatch(copy, /<button[^>]*(?:data-show="unread"|all-seen)/)
 })
+
+test('a category with too many threads for the first page keeps them in All threads', () => {
+  const folder = home()
+  const session = randomUUID()
+  const start = title =>
+    run(folder, session, 'bulletin.mjs', [
+      ...['new', '--from', 'Ann', '--section', 'notes'],
+      ...['--title', title, '--text', 'Hello'],
+    ])
+  const views = () =>
+    run(folder, session, 'bulletin.mjs', ['html']).split(/<section class="view(?: index)?"/)
+  for (let index = 1; index <= 10; index++) start(`Thread ${index}`)
+  assert.match(views()[1], />Thread 1</)
+  start('Thread 11')
+  const [, first, all] = views()
+  assert.match(first, /href="#all-notes">All threads</)
+  assert.doesNotMatch(first, />Thread \d+<|class="pager/)
+  assert.match(all, /id="all-notes"/)
+  assert.equal(all.match(/class="title"/g).length, 11)
+})
