@@ -415,6 +415,9 @@ test('only the words the person typed are signed', async () => {
   assert.ok(isWhatWasTyped(meme, line(drawn('Drake meme: no / yes'))))
   assert.ok(!isWhatWasTyped(meme, line(drawn('Drake meme: yes / no'))))
 
+  const lines = command('reply', '2', '--text=café 👩‍💻\r\nnow\u001b')
+  assert.ok(isWhatWasTyped(lines, line({ type: 'reply', thread: 2, text: 'café 👩‍💻\nnow' })))
+
   const shout = command('shout', '--text=stop   now')
   assert.ok(isWhatWasTyped(shout, line({ type: 'shout', text: 'stop now' })))
   assert.ok(!isWhatWasTyped(shout, line({ type: 'shout', text: 'carry on' })))

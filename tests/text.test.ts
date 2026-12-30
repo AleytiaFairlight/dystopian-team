@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { clean } from '../scripts/clean.mjs'
 import { isPlain, refForHost, refInTitle } from '../scripts/sites.mjs'
 import { textParts } from '../scripts/page/text.mjs'
 
@@ -94,4 +95,10 @@ test('links a thread by its number and shows its title', () => {
   expect(parts.inline('#7')).toContain('>#7: Back to work: the...</a>')
   const plain = 'PR #12, issue #12, tool#12, #13, #12ab34, thread 13'
   expect(parts.inline(plain)).toBe(plain)
+})
+
+test('control characters go, and words, line breaks and emoji stay', () => {
+  const kept = 'café שלום مرحبا 👩\u200D💻 ❤\uFE0F\n\tdone'
+  expect(clean(kept)).toBe(kept)
+  expect(clean('a\u0000\u001b\u007f\u009b\u202a\u202e\u2066\u2069b\r\nc\r')).toBe('ab\nc')
 })
