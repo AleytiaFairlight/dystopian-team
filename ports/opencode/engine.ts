@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -9,14 +9,22 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import type { EngineInterface } from 'claude-code'
 
 import { live } from '../claude/hooks/live'
 import { PORT } from './port.mjs'
-import type { Server } from './types'
+import { boardsFolder } from './keys'
 
 export type Agent = { id: string; type: string; cwd: string; status: 'running' | 'completed' }
+
+export type Host = {
+  send: (sessionID: string, text: string) => Promise<unknown>
+  prompt: (text: string) => Promise<unknown>
+  toast: (message: string) => void
+  open: () => void
+  ran: (command: string[]) => void
+}
 
 export type Forum = {
   board: string
@@ -31,8 +39,6 @@ type Ran = { exitCode: number; stdout: string; stderr: string }
 
 const ROOT = join(import.meta.dirname, '../..')
 const BLANK = structuredClone(live)
-
-export const boardsFolder = () => join(homedir(), '.claude', 'bulletins')
 
 export const forumFor = (board: string): Forum => ({
   board,
@@ -63,28 +69,64 @@ export function writeFile(path: string, text: string) {
   writeFileSync(path, text, { mode: 0o600 })
 }
 
-function run([first = '', ...rest]: string[], stdin = '', board = ''): Promise<Ran> {
-  const isScript = first === 'node'
-  const env = {
-    ...process.env,
-    CLAUDE_CODE_SESSION_ID: '',
-    OPENCODE_SESSION_ID: board,
-    ...(isScript && { BUN_BE_BUN: '1' }),
+const NO_NODE =
+  'No Node.js 22 or newer answered. Put a real node on your PATH, then restart OpenCode.'
+
+const PASSED_ON = new Set(
+  [
+    'HOME USERPROFILE PATH PATHEXT COMSPEC SYSTEMROOT WINDIR APPDATA LOCALAPPDATA',
+    'TMPDIR TEMP TMP LANG LC_ALL LC_CTYPE BROWSER DISPLAY WAYLAND_DISPLAY XAUTHORITY',
+    'XDG_RUNTIME_DIR XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS WSL_DISTRO_NAME WSL_INTEROP',
+  ]
+    .join(' ')
+    .split(' '),
+)
+
+const cleanEnv = () =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => PASSED_ON.has(name.toUpperCase())),
+  )
+
+const NODE_WAIT_MS = 5_000
+
+const realNode = (path: string) => {
+  const asked =
+    'process.versions.bun || Number(process.versions.node.split(".")[0]) < 22 ? "" : process.execPath'
+  const { NODE_OPTIONS, BUN_OPTIONS, BUN_INSPECT, ...env } = process.env
+  try {
+    const answer = execFileSync(path, ['-p', asked], { cwd: ROOT, env, timeout: NODE_WAIT_MS })
+    const found = String(answer).trim()
+    return isAbsolute(found) ? found : undefined
+  } catch {
+    return undefined
   }
+}
+
+const NODE = (process.env.PATH ?? '')
+  .split(delimiter)
+  .filter(folder => isAbsolute(folder))
+  .flatMap(folder => [join(folder, 'node'), join(folder, 'node.exe')])
+  .filter(path => existsSync(path) && statSync(path).isFile())
+  .reduce<string | undefined>((found, path) => found ?? realNode(path), undefined)
+
+function run([first = '', ...rest]: string[], stdin = '', board = ''): Promise<Ran> {
+  const env = { ...cleanEnv(), CLAUDE_CODE_SESSION_ID: '', OPENCODE_SESSION_ID: board }
+  if (!NODE) return Promise.resolve({ exitCode: 1, stdout: '', stderr: NO_NODE })
   return new Promise(done => {
     const child = execFile(
-      isScript ? process.execPath : first,
+      first === 'node' ? NODE : first,
       rest,
-      { env, maxBuffer: 32_000_000 },
+      { cwd: ROOT, env, maxBuffer: 32_000_000 },
       (error, stdout, stderr) => done({ exitCode: error ? 1 : 0, stdout, stderr }),
     )
+    child.stdin?.on('error', () => undefined)
     child.stdin?.end(stdin)
   })
 }
 
 export const runScript = (name: string) => run(['node', join(ROOT, 'scripts', `${name}.mjs`)])
 
-export function engineFor(server: Server, forum: Forum): EngineInterface {
+export function engineFor(host: Host, forum: Forum): EngineInterface {
   const engine = {
     state: forum.state,
     plugin: { root: ROOT },
@@ -98,13 +140,16 @@ export function engineFor(server: Server, forum: Forum): EngineInterface {
       remove: async (path: string) => rmSync(path, { force: true }),
     },
     process: {
-      run: (command: string[], options?: { stdin?: string }) =>
-        run(command, options?.stdin, forum.board),
+      run: async (command: string[], options?: { stdin?: string }) => {
+        const ran = await run(command, options?.stdin, forum.board)
+        if (ran.exitCode === 0) host.ran(command)
+        return ran
+      },
     },
     session: {
       id: async () => forum.board,
       send: async ({ to, text }: { to: { agentId: string }; text: string }) => {
-        await server.session.synthetic({ sessionID: to.agentId, text })
+        await host.send(to.agentId, text)
         return { isDelivered: true }
       },
     },
@@ -112,7 +157,11 @@ export function engineFor(server: Server, forum: Forum): EngineInterface {
       list: async () => [...forum.agents.values()].map(agent => ({ ...agent, tokenCount: 0 })),
       spawn: async () => ({ deny: 'OpenCode wakes the session it has.' }),
     },
-    ui: { toast: () => undefined, open: async () => undefined },
+    ui: {
+      toast: (message: string) => host.toast(message),
+      open: async () => host.open(),
+    },
+    prompt: { submit: ({ text }: { text: string }) => host.prompt(text) },
   }
   return engine as unknown as EngineInterface
 }

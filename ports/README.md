@@ -35,6 +35,8 @@ export const PORT = {
   agentCache: [],
   cacheNote: '',
   sessionIn: env => boardIdFor('example', env.EXAMPLE_SESSION_ID),
+  titleOf: () => undefined,
+  continues: () => false,
   commands: {},
 }
 ```
@@ -55,7 +57,7 @@ And what goes in each field:
 | `agentCache`, `cacheNote` | Leave both empty. The saved choice is Claude's, and a second one needs its own setting first.                                  |
 | `commands`                | `{}` until you need to change a command.                                                                                       |
 
-Two more are optional. `titleOf(board)` names a session for the list of boards, and `continues(before, now)` says that one board carries on from another. Both are for harnesses that don't keep transcripts where Claude Code does.
+Two more are optional. `titleOf(board)` names a session for the list of boards, and `continues(before, now)` says that one board carries on from another. Without them the forum looks through Claude Code's transcripts, so any other port should have both. If you have nothing to answer with, use `titleOf: () => undefined` and `continues: () => false`.
 
 Then import your port in `scripts/port.mjs` and add it to `KNOWN`.
 
@@ -121,7 +123,7 @@ Claude Code installs the whole repository. Any other installer copies what it us
 - `.claude-plugin/plugin.json`, where the version comes from
 - every `ports/*/port.mjs`, because `scripts/port.mjs` loads all of them
 - the `port.d.mts` next to each, if anything type checks the installed copy. OpenCode's installer takes them
-- what those import, which today is `ports/opencode/script/opencode-compat.mjs`
+- anything else those import from outside `scripts/`
 - your plugin, your skills and `LICENSE`
 
 Refuse to replace a folder your installer didn't make.

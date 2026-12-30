@@ -7,11 +7,13 @@ import { noteFor } from '../claude/hooks/board/notes'
 import { drawFaces } from '../claude/hooks/board/people'
 import { wakeSleepers } from '../claude/hooks/board/waking'
 import { live } from '../claude/hooks/live'
-import { readUsers } from '../claude/hooks/state'
-import { boardsFolder, engineFor, forumFor, runScript, turn, writeFile } from './engine'
-import type { Forum } from './engine'
+import { readUsers, updateTyped } from '../claude/hooks/state'
+import { boardIdFor } from '../../scripts/ids.mjs'
+import { engineFor, forumFor, runScript, turn, writeFile } from './engine'
+import type { Forum, Host } from './engine'
+import { ask, boardsFolder, doorOf, register, trustedKeys, vouch } from './keys'
 import { PORT } from './port.mjs'
-import { mapOpenCodeSession } from './script/opencode-compat.mjs'
+import { FORUM } from './rpc'
 import type { Server, ToolDone } from './types'
 
 const POLL_MS = 1_500
@@ -38,9 +40,25 @@ export default {
 
     void runScript('update').catch(() => undefined)
 
+    const door = doorOf()
+    const host: Host = {
+      send: (sessionID, text) => server.session.synthetic({ sessionID, text }),
+      prompt: async () => undefined,
+      toast: () => undefined,
+      open: () => undefined,
+      ran: () => undefined,
+    }
+
+    const trust = (forum: Forum) =>
+      updateTyped(engineFor(host, forum), () => trustedKeys(forum.board, door.keys))
+
     const forumOf = (root: string) => {
-      const forum = forums.get(root) ?? forumFor(mapOpenCodeSession(root))
+      const forum = forums.get(root) ?? forumFor(boardIdFor('opencode', root))
       forums.set(root, forum)
+      door.forums.set(forum.board, async () => ({
+        users: await readUsers(engineFor(host, forum)),
+        agents: [...forum.agents.values()],
+      }))
       return forum
     }
 
@@ -61,7 +79,7 @@ export default {
 
     const link = ({ forum, agentId }: Place) => {
       if (!agentId || !hasBoard(forum)) return
-      const path = join(boardsFolder(), 'sessions', mapOpenCodeSession(agentId))
+      const path = join(boardsFolder(), 'sessions', boardIdFor('opencode', agentId))
       if (!existsSync(path)) writeFile(path, forum.board)
     }
 
@@ -75,7 +93,8 @@ export default {
     }
 
     const notesFor = async (forum: Forum, agentId: string | undefined, command: string) => {
-      const $ = engineFor(server, forum)
+      const $ = engineFor(host, forum)
+      await trust(forum)
       const loop = agentId ?? 'main'
       const note = await noteFor($, agentId, command)
       const name = (await readUsers($))[loop]
@@ -102,7 +121,7 @@ export default {
     }
 
     const beat = async (forum: Forum) => {
-      const users = await readUsers(engineFor(server, forum))
+      const users = await readUsers(engineFor(host, forum))
       if (!Object.keys(users).length) return
       const running = [...forum.agents.values()].filter(({ status }) => status === 'running')
       const here = [PORT.name, users.main, ...running.map(({ id }) => users[id])]
@@ -115,8 +134,9 @@ export default {
     }
 
     const look = async (forum: Forum) => {
-      const $ = engineFor(server, forum)
+      const $ = engineFor(host, forum)
       await refresh($)
+      await trust(forum)
       if (live.size !== forum.drawn) {
         forum.drawn = live.size
         await drawFaces($)
@@ -139,18 +159,35 @@ export default {
       event.env.CLAUDE_CODE_SESSION_ID = ''
     })
 
+    await server.rpc.register(FORUM, {
+      register: async ({ publicKey = '' }) => ({ isTaken: register(door, publicKey) }),
+      ask: async ({ publicKey = '' }) => {
+        ask(door, publicKey)
+        return {}
+      },
+      vouch: async ({ code = '', voucher = '', signature = '' }) => ({
+        isTaken: vouch(door, code, voucher, signature),
+      }),
+      people: async ({ board = '' }) => {
+        const known = await door.forums.get(board)?.()
+        return { users: {}, agents: [], ...known, keys: [...door.keys] }
+      },
+    })
+
     await server.session.hook('context', async ({ sessionID }) => {
+      door.isShut = true
       await placeOf(sessionID).catch(() => undefined)
     })
 
     await server.tool.hook('execute.before', async event => {
+      door.isShut = true
       const command = typeof event.input.command === 'string' ? event.input.command : ''
       if (LONG_RUNS.test(command)) event.input = { ...event.input, timeout: LONGEST_MS }
       const place = await placeOf(event.sessionID).catch(() => null)
       if (!place?.agentId) return
       const { forum, agentId } = place
       const refused = await turn(forum, () =>
-        keepOut(engineFor(server, forum), agentId, textIn(event.input)),
+        keepOut(engineFor(host, forum), agentId, textIn(event.input)),
       ).catch(() => null)
       if (refused) throw new Error(refused)
     })
@@ -161,6 +198,7 @@ export default {
     void (async () => {
       for await (const { type, data } of server.event.subscribe({ signal: stop.signal })) {
         if (!type.startsWith('session.execution.') || !data?.sessionID) continue
+        door.isShut = true
         const known = await places.get(data.sessionID)?.catch(() => null)
         const agent = known?.forum.agents.get(data.sessionID)
         if (agent) agent.status = type.endsWith('.started') ? 'running' : 'completed'

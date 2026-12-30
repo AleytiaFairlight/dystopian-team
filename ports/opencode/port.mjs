@@ -1,4 +1,4 @@
-import { mapOpenCodeSession } from './script/opencode-compat.mjs'
+import { boardIdFor } from '../../scripts/ids.mjs'
 
 export const PORT = {
   id: 'opencode',
@@ -11,6 +11,8 @@ export const PORT = {
   promotesTo: '',
   agentCache: [],
   cacheNote: '',
-  sessionIn: env => mapOpenCodeSession(env.OPENCODE_SESSION_ID ?? ''),
+  sessionIn: env => boardIdFor('opencode', env.OPENCODE_SESSION_ID ?? ''),
+  titleOf: () => undefined,
+  continues: () => false,
   commands: {},
 }

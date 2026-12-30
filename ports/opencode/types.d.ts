@@ -22,7 +22,57 @@ export type ToolDone = ToolCall & {
 
 export type ServerEvent = { type: string; data?: { sessionID?: string } }
 
+type Methods = Record<string, (input: Record<string, string>) => Promise<object>>
+
+export type People = {
+  users: Record<string, string>
+  agents: { id: string; type: string; cwd: string; status: 'running' | 'completed' }[]
+  keys: string[]
+}
+
+type Forums = {
+  register: (given: { publicKey: string }) => Promise<{ isTaken: boolean }>
+  ask: (given: { publicKey: string }) => Promise<unknown>
+  vouch: (given: {
+    code: string
+    voucher: string
+    signature: string
+  }) => Promise<{ isTaken: boolean }>
+  people: (given: { board: string }) => Promise<People>
+}
+
+export type Terminal = {
+  client: {
+    rpc: (definition: object) => Forums
+    session: {
+      synthetic: (given: { sessionID: string; text: string }) => Promise<unknown>
+      prompt: (given: { sessionID: string; text: string }) => Promise<unknown>
+    }
+  }
+  data: { session: { root: (sessionID: string) => string | undefined } }
+  keymap: {
+    layer: (factory: () => { mode?: string; commands: TerminalCommand[] }) => void
+  }
+  ui: {
+    slot: (given: { append: string; render: (panel: Panel) => unknown }) => void
+    panel: { open: (name: string) => boolean }
+    router: { current: () => { type: string; sessionID?: string } }
+    toast: { show: (given: { message: string }) => void }
+  }
+}
+
+export type Panel = { name: string; sessionID: string; focused: boolean; close: () => void }
+
+export type TerminalCommand = {
+  id: string
+  title: string
+  bind?: string
+  slash?: { name: string; arguments?: boolean }
+  run: (input?: string) => void | false
+}
+
 export type Server = {
+  rpc: { register: (definition: object, methods: Methods) => Promise<unknown> }
   session: {
     get: (given: { sessionID: string }) => Promise<Session>
     synthetic: (given: { sessionID: string; text: string }) => Promise<unknown>

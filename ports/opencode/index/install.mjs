@@ -31,11 +31,9 @@ const COPIED = [
     .flatMap(({ name }) => ['port.mjs', 'port.d.mts'].map(file => `ports/${name}/${file}`)),
   'ports/claude/hooks',
   'ports/claude/types',
-  'ports/opencode/server.ts',
-  'ports/opencode/engine.ts',
-  'ports/opencode/tui.tsx',
-  'ports/opencode/types.d.ts',
-  'ports/opencode/script',
+  ...readdirSync(join(repo, 'ports/opencode'))
+    .filter(name => !['index', 'tests'].includes(name))
+    .map(name => `ports/opencode/${name}`),
 ]
 
 const fail = message => {

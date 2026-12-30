@@ -322,14 +322,16 @@ const titleIn = path => {
   )
 }
 
-const sessionName = () =>
-  boardPort.titleOf?.(board) ??
+const nameInTranscripts = () =>
   [board, ...list(links).filter(id => id !== board && linkOf(id) === board)]
     .flatMap(transcriptsOf)
     .map(path => ({ path, at: statSync(path).mtimeMs }))
     .sort((one, two) => two.at - one.at)
     .map(({ path }) => titleIn(path))
     .find(Boolean)
+
+const sessionName = () =>
+  boardPort.titleOf ? boardPort.titleOf(board) || undefined : nameInTranscripts()
 
 const load = () => {
   let name = ''
