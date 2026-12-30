@@ -2,12 +2,14 @@ import type { AgentInfo, EngineInterface } from 'claude-code'
 
 import { live } from '../live'
 import { same } from '../lib/names'
+import { cut } from '../lib/text'
 import { readUsers, readWorkers, updateWorkers } from '../state'
 import type { Worker } from '../../types'
 import { boardsFolder } from './files'
 
 const BUSY = ['pending', 'running', 'waiting']
 const SETTLE_MS = 30_000
+const REPORT_LENGTH = 3000
 const KEEPS_MS = { '1h': 60 * 60_000, '5m': 5 * 60_000 }
 
 export const isBusy = ({ status }: { status: string }) => BUSY.includes(status)
@@ -41,6 +43,13 @@ export async function saveBrief($: EngineInterface, agentId: string, brief: stri
   await updateWorkers($, now => ({ ...now, [agentId]: { ...now[agentId], brief, startedAt } }))
 }
 
+export async function saveReport($: EngineInterface, agentId: string, text: string) {
+  const report = cut(text, REPORT_LENGTH)
+  await updateWorkers($, now =>
+    now[agentId]?.brief ? { ...now, [agentId]: { ...now[agentId], report } } : now,
+  )
+}
+
 export async function trackWorkers($: EngineInterface, agents: readonly AgentInfo[]) {
   const users = await readUsers($)
   const known = await readWorkers($)
@@ -64,7 +73,7 @@ export async function trackWorkers($: EngineInterface, agents: readonly AgentInf
       [agent.id]: {
         ...now[agent.id],
         ...factsOf(agent),
-        ...(isBack && { startedAt: Date.now() }),
+        ...(isBack && { startedAt: Date.now(), askedAt: undefined }),
       },
     }))
     if (isDone) await freeLocks($, name).catch(() => undefined)

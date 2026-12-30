@@ -80,6 +80,7 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
           : text(),
   }))
   on('tool.call', () => ({ result: 'ok' }))
+  on('fs.remove', () => ({ value: undefined }))
   on('classic.SubagentStop', () => ({}))
 
   const runs: string[][] = []

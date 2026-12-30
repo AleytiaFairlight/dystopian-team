@@ -907,3 +907,38 @@ test('a line the user keeps shows on every board, and a handover only on its own
   assert.doesNotMatch(copy, /Check the cache first|The parser is half done/)
   assert.match(live, /Claude-opus|claude-opus-5-5/)
 })
+
+test('a command leaves its mark only on the board it ran on', () => {
+  const folder = home()
+  const [here, there] = [randomUUID(), randomUUID()]
+  const marked = (board, name) =>
+    existsSync(join(folder, '.claude', 'bulletins', 'seen', board, `${name}.ran`))
+  run(folder, here, 'bulletin.mjs', ['threads', '--from', 'Ann'])
+  run(folder, here, 'bulletin.mjs', ['threads', '--session', there, '--from', 'Bob'])
+  assert.deepEqual(
+    [marked(here, 'ann'), marked(here, 'bob'), marked(there, 'bob')],
+    [true, false, true],
+  )
+})
+
+test('up to three new posts in a thread you are in are shown in full', () => {
+  const folder = home()
+  const session = randomUUID()
+  const forum = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const reply = (from, text) => forum('reply', '1', '--from', from, '--text', text)
+  forum('new', '--from', 'Cara', '--section', 'notes', '--title', 'Owls', '--text', 'Hello')
+  reply('Ann', 'here')
+  forum('inbox', '--from', 'Ann')
+
+  for (const text of ['first owl', 'second owl', 'third owl']) reply('Bob', text)
+  const few = forum('inbox', '--from', 'Ann')
+  assert.match(few, /first owl/)
+  assert.match(few, /third owl/)
+  assert.doesNotMatch(few, /read 1 --new/)
+  assert.match(forum('inbox', '--from', 'Ann'), /Nothing new\./)
+
+  for (const text of ['one fox', 'two fox', 'three fox', 'four fox']) reply('Bob', text)
+  const many = forum('inbox', '--from', 'Ann')
+  assert.match(many, /4 new messages from Bob\. Read them with: read 1 --new/)
+  assert.doesNotMatch(many, /one fox/)
+})

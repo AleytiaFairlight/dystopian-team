@@ -99,6 +99,8 @@ test('the start-up file in the guide adds notes, refuses, waits and wakes', asyn
   const use = async command => {
     const call = { agentId: 'kid', command, result: [] }
     await on.before(call)
+    const [, name] = / --from (\w+)/.exec(command) ?? []
+    if (name) forum('threads', '--from', name)
     await on.after(call)
     return call
   }
