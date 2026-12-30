@@ -19,7 +19,18 @@ export const capital = text => text[0].toUpperCase() + text.slice(1)
 
 export const brief = text => (text.length > 220 ? `${text.slice(0, 220).trim()}...` : text)
 
-export const show = (at, options) => new Date(at).toLocaleString('en-GB', options)
+const formats = new Map()
+
+const formatFor = options => {
+  const key = JSON.stringify(options)
+  if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat('en-GB', options))
+  return formats.get(key)
+}
+
+export const show = (at, options) => {
+  const date = new Date(at)
+  return Number.isNaN(date.getTime()) ? String(date) : formatFor(options).format(date)
+}
 
 export const dayOf = at => show(at, { day: 'numeric', month: 'short', year: 'numeric' })
 
