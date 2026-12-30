@@ -16,6 +16,7 @@ import { test } from 'node:test'
 
 import { boardIdFor } from '../scripts/ids.mjs'
 import { KNOWN, portIn, sessionIn } from '../scripts/port.mjs'
+import { skillsFor } from '../scripts/skills.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -72,6 +73,7 @@ const OTHER = `export const PORT = {
   hasLimits: false,
   longestWait: 50,
   models: ['big', 'small'],
+  words: { ask: 'a card', start: 'a bell' },
   modelHelp: 'Ask for big or small.',
   coordinator: 'Run it like a ship.',
   efforts: ['some', 'lots'],
@@ -157,6 +159,7 @@ test('every port in the list has its folder and says everything a port has to', 
       sessionIn: 'function',
       commands: 'object',
       teamCommands: 'object',
+      words: 'object',
       modelHelp: 'string',
     }))
       assert.equal(typeof one[field], type, `${one.id} needs ${field}`)
@@ -413,6 +416,20 @@ test('no command keeps a user check to itself, where a port could skip it', () =
     bodies,
     /!isUser\)\s*(?:return\s*)?fail|["'`](?:Only the user|The user pinned)/,
   )
+})
+
+test('the skills name no tool, and the team list says it in the words of the port', () => {
+  for (const { name, text } of skillsFor('/x'))
+    assert.doesNotMatch(
+      text.replaceAll('~/.claude/', ''),
+      /claude|opencode|AskUserQuestion|`(?:Agent|question|subagent)` tool|dystopian-team:/i,
+      name,
+    )
+  for (const port of KNOWN) {
+    const listed = run(root, home(), shellOf(port, randomUUID()), 'teams.mjs', ['list'])
+    assert.ok(listed.includes(`You post as \`${port.name}\``), port.name)
+    for (const word of Object.values(port.words)) assert.ok(listed.includes(word), word)
+  }
 })
 
 test('a port changes a team command, and says how to choose models', () => {

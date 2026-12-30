@@ -41,7 +41,7 @@ const partCalled = name => {
   return found.trimEnd()
 }
 
-for (const part of ['scripts', 'core', 'types', 'ports', 'tests', '.claude-plugin'])
+for (const part of ['scripts', 'core', 'types', 'skills', 'ports', 'tests', '.claude-plugin'])
   cpSync(join(root, part), join(at, part), { recursive: true })
 mkdirSync(home)
 mkdirSync(lantern)

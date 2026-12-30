@@ -21,7 +21,7 @@ import { readPerson } from './person.mjs'
 import { namesOfPorts, portIn, sessionIn } from './port.mjs'
 
 const port = portIn(process.env)
-const { modelHelp, promotesTo, teamCommands } = port
+const { modelHelp, promotesTo, teamCommands, words } = port
 
 const USAGE = `Usage:
   list             list the saved teams and how they did
@@ -331,6 +331,9 @@ const commands = {
     })
 
     console.log(lines.join('\n') || 'No teams saved yet.')
+    console.log(
+      `\nYou post as \`${port.name}\`, and agents tag you with \`@${port.name}\`. Ask the user things with ${words.ask}. Start agents with ${words.start}.`,
+    )
     if (modelHelp) console.log(`\nChoosing models: ${modelHelp}`)
     const { text, isOwn } = coordinatorFor(port)
     console.log(
