@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
-import { recordFrom } from '../../../../scripts/news.mjs'
-import type { Seen } from '../../../../scripts/news.mjs'
+import { recordFrom } from '../../scripts/news.mjs'
+import type { Seen } from '../../scripts/news.mjs'
 import { readThreads } from '../state'
 import { boardsFolder, currentBoard } from './files'
 

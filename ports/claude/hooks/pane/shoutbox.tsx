@@ -1,11 +1,17 @@
 import type { EngineInterface } from 'claude-code'
 
-import { resetShout, shoutKey } from '../board/compose'
-import { shoutAsPerson } from '../board/posts'
-import { suggest } from '../board/suggest'
-import { clock } from '../lib/text'
-import { live } from '../live'
-import { readIsShoutOpen, readShouting, readShouts, readTagging, updateIsShoutOpen } from '../state'
+import { resetShout, shoutKey } from '../../../../core/board/compose'
+import { shoutAsPerson } from '../../../../core/board/posts'
+import { suggest } from '../../../../core/board/suggest'
+import { clock } from '../../../../core/lib/text'
+import { live } from '../../../../core/live'
+import {
+  readIsShoutOpen,
+  readShouting,
+  readShouts,
+  readTagging,
+  updateIsShoutOpen,
+} from '../../../../core/state'
 import { Tags } from './parts'
 import type { PaneInput } from './view'
 

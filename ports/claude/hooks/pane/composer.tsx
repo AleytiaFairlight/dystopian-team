@@ -1,16 +1,28 @@
 import type { EngineInterface } from 'claude-code'
 
 import { pathOf, wayTo } from '../../../../scripts/nesting.mjs'
-import type { Meme, Writing } from '../../types'
-import { changeComposer, closeComposer, openComposer, removeMeme, writeKey } from '../board/compose'
-import { searchMemes } from '../board/memes'
-import { replyAsPerson, startAsPerson } from '../board/posts'
-import { suggest } from '../board/suggest'
-import { colorOf } from '../lib/looks'
-import { PLACE_FOR_USER } from '../lib/names'
-import { placesOf } from '../lib/threads'
-import { live } from '../live'
-import { readCategories, readSection, readTagging, readThreads, updateWriting } from '../state'
+import type { Meme, Writing } from '../../../../types'
+import {
+  changeComposer,
+  closeComposer,
+  openComposer,
+  removeMeme,
+  writeKey,
+} from '../../../../core/board/compose'
+import { searchMemes } from '../../../../core/board/memes'
+import { replyAsPerson, startAsPerson } from '../../../../core/board/posts'
+import { suggest } from '../../../../core/board/suggest'
+import { colorOf } from '../../../../core/lib/looks'
+import { PLACE_FOR_USER } from '../../../../core/lib/names'
+import { placesOf } from '../../../../core/lib/threads'
+import { live } from '../../../../core/live'
+import {
+  readCategories,
+  readSection,
+  readTagging,
+  readThreads,
+  updateWriting,
+} from '../../../../core/state'
 import { Tags } from './parts'
 import type { PaneInput } from './view'
 

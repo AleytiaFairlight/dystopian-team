@@ -8,11 +8,11 @@ import {
   openQuestions,
   pickedAnswer,
 } from '../../../../scripts/questions.mjs'
-import type { Message, Thread } from '../../types'
-import { openComposer } from '../board/compose'
-import { replyAsPerson } from '../board/posts'
-import { colorOf } from '../lib/looks'
-import { clock } from '../lib/text'
+import type { Message, Thread } from '../../../../types'
+import { openComposer } from '../../../../core/board/compose'
+import { replyAsPerson } from '../../../../core/board/posts'
+import { colorOf } from '../../../../core/lib/looks'
+import { clock } from '../../../../core/lib/text'
 import { showThread } from './show'
 import { fullName, voiced } from './view'
 import type { PaneInput, View } from './view'

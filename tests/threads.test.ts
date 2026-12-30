@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { nestedIn, pathOf } from '../../../scripts/nesting.mjs'
-import { build, categoriesOf, placesOf } from '../hooks/lib/threads'
+import { nestedIn, pathOf } from '../scripts/nesting.mjs'
+import { build, categoriesOf, placesOf } from '../core/lib/threads'
 
 const base = { at: '2026-12-22T14:00:00Z', from: 'Claude', text: '' }
 const category = (section: string, parent?: string) => ({

@@ -1,13 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
-import {
-  SHOWN,
-  SHOWN_IF_TAGGED,
-  newsFor,
-  notedAfter,
-  shortLine,
-} from '../../../../scripts/news.mjs'
-import type { Found } from '../../../../scripts/news.mjs'
+import { SHOWN, SHOWN_IF_TAGGED, newsFor, notedAfter, shortLine } from '../../scripts/news.mjs'
+import type { Found } from '../../scripts/news.mjs'
 import type { Message } from '../../types'
 import { live } from '../live'
 import { PERSON, isNamed } from '../lib/names'
