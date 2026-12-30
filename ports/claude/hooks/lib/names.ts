@@ -5,7 +5,6 @@ export { isNamed, withoutCode } from '../../../../scripts/news.mjs'
 
 export const PANE = 'bulletin'
 export const PERSON = 'User'
-export const MAIN = 'Claude'
 export const PLACE_FOR_USER = 'from the user'
 
 const EVERYONE = /(?<![\w@/.])@everyone(?![\w-])/i

@@ -1,3 +1,4 @@
+import { PORT } from '../port.mjs'
 import type { Member } from '../types'
 import type { Moment } from './lib/moments'
 import type { Event } from './lib/threads'
@@ -5,6 +6,7 @@ import type { Event } from './lib/threads'
 type Job = () => Promise<void>
 
 export const live = {
+  app: PORT.name,
   board: '',
   size: -1,
   lines: 0,

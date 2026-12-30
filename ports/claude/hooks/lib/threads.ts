@@ -2,7 +2,7 @@ import type { Category, Member, Message, Thread } from '../../types'
 import { nestedIn } from '../../../../scripts/nesting.mjs'
 import { placeIn } from '../../../../scripts/order.mjs'
 import { edited, pinsAfter } from '../../../../scripts/pins.mjs'
-import { MAIN, PERSON } from './names'
+import { PERSON } from './names'
 
 export type Event = Message & {
   type: string
@@ -28,7 +28,8 @@ export type Place = { thread: Thread; post: Message }
 
 export function parse(line: string, index: number): Event[] {
   try {
-    return [{ ...(JSON.parse(line) as Event), line: index + 1 }]
+    const event = JSON.parse(line) as Event
+    return event.type === 'port' ? [] : [{ ...event, line: index + 1 }]
   } catch {
     return []
   }
@@ -107,8 +108,8 @@ export function placesOf(categories: Category[], threads: Thread[]): Category[] 
   return tops.flatMap(top => [top, ...nestedIn(categories, top.name)])
 }
 
-export function membersOf(events: Event[]): Member[] {
-  const found = new Map<string, Member>([[MAIN.toLowerCase(), { name: MAIN }]])
+export function membersOf(events: Event[], coordinator: string): Member[] {
+  const found = new Map<string, Member>([[coordinator.toLowerCase(), { name: coordinator }]])
   for (const { from, role } of events) {
     if (from === PERSON) continue
     const id = from.toLowerCase()

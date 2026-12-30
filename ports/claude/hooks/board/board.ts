@@ -46,7 +46,7 @@ export async function refresh($: EngineInterface): Promise<void> {
     live.handovers = handoversIn(events)
     await updateShouts($, () => shoutsOf(events))
     live.kept = keptIn(events)
-    live.members = membersOf(events)
+    live.members = membersOf(events, live.app)
     const named = live.members.map(({ name, role }) => [name, role]).sort()
     const genders = events.flatMap(({ from, gender }) => (gender ? [[from, gender]] : []))
     live.people = JSON.stringify([named, genders])
