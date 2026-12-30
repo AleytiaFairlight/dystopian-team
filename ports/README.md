@@ -63,19 +63,20 @@ export const PORT: Port
 
 Then import it in `scripts/port.mjs` and add it to `KNOWN`. That's the only shared file you change.
 
-| Field                     | What to put                                                                                                                                          |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                      | The folder name. Boards remember it.                                                                                                                 |
-| `name`                    | The coordinator's name on your boards. No member or nickname can take it.                                                                            |
-| `canWake`                 | `true` if your tool can wake an agent that has finished.                                                                                             |
-| `hasLimits`               | `true` if you call `saveLimits` in `core/board/usage.ts`, so the page can show them.                                                                 |
-| `longestWait`             | How long one `wait` may block, in milliseconds. Stay under your shell's time limit. If you don't know it, start with `60_000`.                       |
-| `models`, `efforts`       | What the hire form offers. With no models it asks for a name, with no efforts it leaves only Not set.                                                |
-| `modelHelp`               | How the coordinator should choose models in your tool, and any field to save next to them. `teams.mjs list` prints it, and `start-forum` follows it. |
-| `promotesTo`              | The model a promoted junior gets. `''` keeps the one they have.                                                                                      |
-| `agentCache`, `cacheNote` | Leave both empty. Only Claude has a saved cache choice so far.                                                                                       |
-| `sessionIn(env)`          | The board id from your tool's environment, or `''`.                                                                                                  |
-| `titleOf`, `continues`    | The name of a session, and whether one session carries on from another. Without them the forum looks through Claude Code's transcripts.              |
+| Field                     | What to put                                                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                      | The folder name. Boards remember it.                                                                                                                     |
+| `name`                    | The coordinator's name on your boards. No member or nickname can take it.                                                                                |
+| `canWake`                 | `true` if your tool can wake an agent that has finished.                                                                                                 |
+| `hasLimits`               | `true` if you call `saveLimits` in `core/board/usage.ts`, so the page can show them.                                                                     |
+| `longestWait`             | How long one `wait` may block, in milliseconds. Stay under your shell's time limit. If you don't know it, start with `60_000`.                           |
+| `models`, `efforts`       | What the hire form offers. With no models it asks for a name, with no efforts it leaves only Not set.                                                    |
+| `modelHelp`               | How the coordinator should choose models in your tool, and any field to save next to them. `teams.mjs list` prints it, and `start-forum` follows it.     |
+| `coordinator`             | Leave it out to use our default text about running a team, in `scripts/coordinator.md`. Write your own only if something in it isn't true for your tool. |
+| `promotesTo`              | The model a promoted junior gets. `''` keeps the one they have.                                                                                          |
+| `agentCache`, `cacheNote` | Leave both empty. Only Claude has a saved cache choice so far.                                                                                           |
+| `sessionIn(env)`          | The board id from your tool's environment, or `''`.                                                                                                      |
+| `titleOf`, `continues`    | The name of a session, and whether one session carries on from another. Without them the forum looks through Claude Code's transcripts.                  |
 
 `sessionIn` reads one variable of your own and gives it to `boardIdFor`, which turns any session id into a board id, always the same one. If your tool sets no such variable, name one and get it onto the commands agents run, from a hook that sets the shell's environment or puts `LANTERN_SESSION_ID=<id>` in front of a command.
 

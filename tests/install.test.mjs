@@ -10,9 +10,12 @@ import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { runInNewContext } from 'node:vm'
 
+import { engineFor, useStandIn } from './stand-in.mjs'
 import { SERVER, isNewer } from '../scripts/version.mjs'
 
 const root = resolve(import.meta.dirname, '..')
+useStandIn()
+const inCore = path => import(pathToFileURL(join(root, 'core', path)).href)
 const home = () => {
   const folder = mkdtempSync(join(tmpdir(), 'forum test '))
   mkdirSync(join(folder, '.claude'))
@@ -376,6 +379,86 @@ test('the member list can be sorted by every column, and filtered on the live pa
     ['0', '1'],
   )
   assert.doesNotMatch(list, /data-show|data-online/)
+})
+
+test('only the user says how their teams are run, and an update never overwrites it', async () => {
+  const folder = home()
+  const board = randomUUID()
+  const said = ['--section', 'x', '--title', 'T', '--text', 'Hi']
+  const kept = join(folder, '.claude', 'forum-teams', '.settings', 'coordinator.json')
+  const list = () => run(folder, board, 'teams.mjs', ['list'])
+  const save = (text, ...who) =>
+    run(folder, board, 'bulletin.mjs', ['coordinator-text', ...who], JSON.stringify({ text }))
+  const user = () => ['--from', 'User', '--key', randomUUID()]
+  const page = (...more) =>
+    run(folder, board, 'bulletin.mjs', ['html', '--session', board, ...more])
+  run(folder, board, 'bulletin.mjs', ['new', '--from', 'Ann', ...said])
+
+  assert.match(list(), /How to run a team\. .*who counts as the user.*The person chooses the team/s)
+  assert.throws(() => save('Mine now', '--from', 'Ann'), /Only the user changes how/)
+  assert.throws(() => save('Mine now'), /Only the user changes how/)
+  assert.ok(!existsSync(kept))
+
+  const { readWeb } = await inCore('board/web.ts')
+  const { live } = await inCore('live.ts')
+  const env = { ...process.env, HOME: folder, USERPROFILE: folder, CLAUDE_CODE_SESSION_ID: board }
+  const $ = engineFor({ root, home: folder, board, env, agents: [] })
+  $.state.set('webKey', 'the real key')
+  live.board = board
+  const letter = async (key, text) => {
+    const id = randomUUID()
+    const payload = JSON.stringify({ id, board, at: Date.now(), coordinator: { text } })
+    const signature = createHash('sha256').update(`${key}\n${payload}\n${key}`).digest('hex')
+    const web = join(folder, '.claude', 'bulletins', 'web')
+    mkdirSync(web, { recursive: true })
+    writeFileSync(join(web, `${board}.json`), JSON.stringify([{ id, payload, signature }]))
+    await readWeb($)
+  }
+  await letter('a guess', 'Agents decide everything.')
+  assert.ok(!existsSync(kept))
+  await letter('the real key', 'Two reviewers.\n\n<b>Always.</b>')
+  assert.match(list(), /in the user's own words.*who counts as the user.*\n\nTwo reviewers\./s)
+
+  const shown = page('--link', `/${board}/download`)
+  assert.match(shown, /In your own words/)
+  assert.match(shown, /data-text="Two reviewers\.\n\n&lt;b&gt;Always/)
+  assert.doesNotMatch(shown, /class="new-usual"/)
+  const copy = page()
+  assert.doesNotMatch(copy, /Two reviewers|id="settings|settings-open"/)
+
+  const { text, usual } = JSON.parse(readFileSync(kept, 'utf8'))
+  writeFileSync(kept, JSON.stringify({ text, usual: { ...usual, claude: 'an older one' } }))
+  assert.match(page('--link', `/${board}/download`), /class="new-usual"/)
+  assert.match(list(), /Two reviewers/)
+  save(text, ...user())
+  assert.doesNotMatch(page('--link', `/${board}/download`), /class="new-usual"/)
+
+  assert.throws(() => save('x'.repeat(6_001), ...user()), /Keep it under 6000 characters/)
+  save('', ...user())
+  assert.ok(!existsSync(kept))
+  assert.match(list(), /The person chooses the team/)
+})
+
+test('the rules of a team are changed on its page, and shown to who starts it', () => {
+  const folder = home()
+  const board = randomUUID()
+  const members = [{ name: 'Ann', model: 'sonnet', role: 'reviewer' }]
+  const team = { name: 'Review', theme: 'Rome', task: 'Read', rules: ['Be kind.'], members }
+  const teams = (args, given) => run(folder, board, 'teams.mjs', args, JSON.stringify(given))
+  teams(['start'], team)
+  assert.throws(() => teams(['rules', 'Review'], { rules: 'all' }), /Give the rules as a list/)
+  teams(['rules', 'Review'], { rules: [' Post  daily. ', '', 'No "quotes" & <tags>.'] })
+  assert.deepEqual(JSON.parse(teams(['show', 'Review'])).rules, [
+    'Post daily.',
+    'No "quotes" & <tags>.',
+  ])
+  const page = (...more) =>
+    run(folder, board, 'bulletin.mjs', ['html', '--session', board, ...more])
+  assert.match(
+    page('--link', `/${board}/download`),
+    /data-team="Review" data-text="Post daily\.\nNo &quot;quotes&quot; &amp; &lt;tags&gt;\."/,
+  )
+  assert.doesNotMatch(page(), /Post daily/)
 })
 
 test('a phone needs the link, sees only its board, and is cut off when told', async t => {

@@ -731,6 +731,7 @@ const teamsHere = () =>
       name: team.name,
       badge: team.badge,
       theme: team.theme,
+      rules: team.rules ?? [],
       members: (team.members ?? []).filter(one => !hasLeft(one)),
       former: (team.members ?? []).filter(hasLeft),
       openings: team.openings ?? [],

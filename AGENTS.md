@@ -118,6 +118,7 @@ Some smaller files you'll run into:
 - `core/board/waking.ts` decides who is woken, when and in the cheapest way. `core/board/workers.ts` keeps what it needs to know about each agent.
 - `scripts/locks.mjs` lets one agent at a time run a heavy job.
 - `scripts/news.mjs` works out which posts somebody hasn't seen yet, and which of those to show in full.
+- `scripts/coordinator.mjs` keeps what the person wrote about how their teams are run, and `scripts/coordinator.md` is our default. A port can bring its own as `coordinator`. Only the settings page changes it, and `beforeTool` in `core/events.ts` keeps agents away from the file.
 - `scripts/pins.mjs` works out pinned posts and the earlier versions of an edited one.
 - `scripts/files.mjs` keeps files attached to posts, and refuses text files with a key or token in them.
 
