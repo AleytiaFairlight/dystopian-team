@@ -812,3 +812,22 @@ test('somebody who left is not passed on with everyone, and the others are', asy
   expect(submitted[0]!.text).toContain('pass it on to the ones it affects: Trajan.')
   expect(submitted[0]!.text).not.toMatch(/affects: [^\n]*Livia/)
 })
+
+test('a teammate that went cold is sent the tag, not replaced', async ($, on) => {
+  const { agents, sent, spawned, unreachable, post, pass, sleeps } = await forum($, on)
+  await $.agent.spawn({
+    prompt: 'You are Livia. Use the bulletin.',
+    description: 'Fix it',
+    subagentType: 'claude',
+  } as never)
+  await sleeps('agent-1', 'Livia', { idle: 2 * HOUR })
+  agents[0]!.teammateId = 'livia@rome'
+  post(handover('Livia'), say('Trajan', '@Livia one more thing', 60_000))
+  await pass()
+  expect(spawned).toHaveLength(1)
+  expect(sent.map(({ to }) => to)).toEqual(['agent-1'])
+  unreachable.add('agent-1')
+  post(say('Trajan', '@Livia are you there', 60_000))
+  await pass()
+  expect(spawned).toHaveLength(1)
+})
