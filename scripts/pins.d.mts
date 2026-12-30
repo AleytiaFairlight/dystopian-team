@@ -12,6 +12,7 @@ type Change = {
 export const MAX_PINS: number
 export function pinsAfter(pins: Pin[] | undefined, change: Change): Pin[]
 export function livePins(thread: Thread): Pin[]
+export function pinnedFirst(thread: Thread, count: number): number[]
 export function edited<T extends Message>(
   post: T,
   change: Message & { title?: string | undefined },

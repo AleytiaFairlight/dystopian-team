@@ -2742,104 +2742,24 @@ td .staff {
   vertical-align: -3px;
 }
 
-.pins {
-  display: grid;
-  gap: 10px;
-  margin: 0 0 14px;
-}
-
 .pinned {
-  overflow: hidden;
-  border: 1px solid var(--lead-line);
+  border-color: var(--lead-line);
   border-left: 5px solid var(--accent);
-  border-radius: 5px;
+  box-shadow: 0 1px 5px var(--shadow-soft);
+}
+
+.pinned .who {
   background: var(--lead);
-  box-shadow: 0 1px 4px var(--shadow-soft);
-}
-
-.pinned header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 13px;
-  border-bottom: 1px solid var(--lead-line);
-}
-
-.pinned header > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.pinned .face {
-  flex: none;
-  width: 38px;
-  height: 38px;
-}
-
-.pinned header b {
-  font-size: 14px;
-}
-
-.final {
-  margin-left: auto;
-  padding: 2px 9px;
-  border: 1px solid var(--done-line);
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: bold;
-  overflow-wrap: anywhere;
+  border-right-color: var(--lead-line);
 }
 
 .pin-mark {
-  margin-left: auto;
-  color: var(--accent);
+  margin-right: auto;
+  font-weight: bold;
 }
 
-.final + .pin-mark {
-  margin-left: 0;
-}
-
-.pin-mark .icon {
-  width: 22px;
-  height: 22px;
-}
-
-.pinned > .text {
-  max-height: 340px;
-  padding: 12px 14px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-
-.pinned > .text:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-
-.pinned footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 7px 13px;
-  border-top: 1px solid var(--lead-line);
-}
-
-.pin-tools {
-  margin-left: auto;
-}
-
-.pin-tools :is(.edit, .pin-it) {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--link);
-  font-size: inherit;
-}
-
-.pin-tools :is(.edit, .pin-it):hover {
-  color: var(--link-hover);
-  text-decoration: underline;
+.final {
+  margin-left: 6px;
 }
 
 .files {

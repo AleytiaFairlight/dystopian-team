@@ -1,7 +1,7 @@
 import { nestedIn, pathOf, wayTo } from '../nesting.mjs'
 import { openQuestions } from '../questions.mjs'
 import { sizeOf } from '../files.mjs'
-import { livePins } from '../pins.mjs'
+import { livePins, pinnedFirst } from '../pins.mjs'
 import { byActivity, isPerson, lastOf, postsOf } from './forum.mjs'
 import { counted, dateOf, escape, html } from './html.mjs'
 import {
@@ -450,7 +450,15 @@ export function topicViews(forum) {
     `
   }
 
+  const pinMark = ({ by, final }) => html`
+    <span class="pin-mark">
+      ${PIN} Pinned by ${user(by)}
+      ${final && html`<span class="final">Final: <code>${escape(final)}</code></span>`}
+    </span>
+  `
+
   const message = (thread, post, place) => {
+    const pin = livePins(thread).find(one => one.post === place)
     const id = `thread-${thread.id}-post-${place}`
     const images = post.images ?? []
     const files = post.files ?? []
@@ -465,9 +473,10 @@ export function topicViews(forum) {
     const details = [post.where, post.ms && `${post.ms} ms`].filter(Boolean)
     const canAnswer = download && !isPerson(post.from)
     return html`
-      <article class="post" id="${id}" data-at="${escape(post.at)}"${isPerson(post.from) && ' data-own'} data-find="${escape(words)}">
+      <article class="post${pin && ' pinned'}" id="${id}" data-at="${escape(post.at)}"${isPerson(post.from) && ' data-own'} data-find="${escape(words)}">
         <div class="bar">
           <span>${dateOf(post.at)}</span>
+          ${pin && pinMark(pin)}
           <span>${actions(thread, post, place, canAnswer)}<a href="#${id}">#${place}</a></span>
         </div>
         <div class="inner">
@@ -493,46 +502,6 @@ export function topicViews(forum) {
     `
   }
 
-  const pin = (thread, { post: place, by, final }) => {
-    const post = postsOf(thread)[place - 1]
-    const { edited } = post
-    const href = `#thread-${thread.id}-post-${place}`
-    const files = post.files ?? []
-    const changed = edited
-      ? html`Last changed by ${user(edited.by)}, ${dateOf(edited.at)}`
-      : html`Posted ${dateOf(post.at)}`
-    return html`
-      <article class="pinned">
-        <header>
-          ${face(post.from)}
-          <div>
-            <b>${user(post.from)}</b>
-            <div class="small">Pinned by ${user(by)}</div>
-          </div>
-          ${final && html`<span class="final">Final: <code>${escape(final)}</code></span>`}
-          <span class="pin-mark" title="Pinned">${PIN}</span>
-        </header>
-        <div class="text" tabindex="0" role="region" aria-label="Pinned post by ${escape(forum.shown(post.from))}">${format(post.text)}</div>
-        <footer class="small">
-          <span>${changed}</span>
-          ${files.length > 0 && html`<span class="clip">${counted(files.length, 'file', 'files')}</span>`}
-          <span class="pin-tools">
-            ${download && !post.question && html`<span class="does">${editButton(thread, post, place)} &middot; ${pinButton(thread, place, true)}</span>`}
-            <a href="${href}">Go to post #${place}</a>
-          </span>
-        </footer>
-      </article>
-    `
-  }
-
-  const pinsOf = thread => {
-    const pins = livePins(thread)
-    return (
-      pins.length > 0 &&
-      html`<section class="pins" aria-label="Pinned posts">${pins.map(one => pin(thread, one))}</section>`
-    )
-  }
-
   const step = (other, label) =>
     other ? `<a class="button" href="#thread-${other.id}">${label}</a>` : '<span></span>'
 
@@ -553,10 +522,9 @@ export function topicViews(forum) {
         ${crumbs(...crumbsTo(thread.section), escape(thread.title))}
         <h2>${solved(thread)}${escape(thread.title)}</h2>
         ${jump}
-        ${pinsOf(thread)}
         ${pagesOf(id, posts.length, POSTS_A_PAGE, 'top')}
         <div data-list="${id}" data-size="${POSTS_A_PAGE}">
-          ${posts.map((post, number) => message(thread, post, number + 1))}
+          ${pinnedFirst(thread, posts.length).map(place => message(thread, posts[place - 1], place))}
         </div>
         ${pagesOf(id, posts.length, POSTS_A_PAGE)}
         ${jump}

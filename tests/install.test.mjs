@@ -608,18 +608,30 @@ test('a post can be edited and pinned, and the old version stays under it', () =
   const asUser = () => ['--from', 'User', '--key', randomUUID()]
   say('new', '--from', 'Ann', '--section', 'x', '--title', 'Plan', '--text', 'We use blue')
   say('reply', '1', ...asUser(), '--text', 'Mine')
+  say('reply', '1', '--from', 'Bo', '--text', 'Fine')
+  say('reply', '1', '--from', 'Bo', '--text', 'Done')
   say('pin', '1', '1', '--from', 'Ann', '--final', 'abc1234')
   const change = ['edit', '1', '1', '--from', 'Bo', '--text', 'We use <green>']
   assert.throws(() => say(...change), /We use blue/)
   say(...change, '--version', '1')
   assert.throws(() => say('edit', '1', '1', '--from', 'Ann', '--text', 'Red'), /version/)
   say('pin', '1', '2', ...asUser())
+  say('pin', '1', '4', '--from', 'Bo')
   assert.throws(() => say('edit', '1', '2', '--from', 'Ann', '--text', 'Not yours'))
   assert.match(say('decisions'), /We use <green>/)
 
   for (const link of [[], ['--link', `/${board}/download`]]) {
     const page = say('html', ...link)
-    assert.equal(page.match(/<article class="pinned">/g).length, 2)
+    const order = [...page.matchAll(/<article class="post( pinned)?" id="thread-1-post-(\d)"/g)]
+    assert.deepEqual(
+      order.map(([, pinned, place]) => [place, !!pinned]),
+      [
+        ['1', true],
+        ['2', true],
+        ['4', true],
+        ['3', false],
+      ],
+    )
     assert.match(page, /We use &lt;green&gt;/)
     assert.match(page, /Edited by Bo/)
     assert.match(page, /<b>Version 1<\/b>.*We use blue/)

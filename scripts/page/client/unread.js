@@ -43,7 +43,14 @@ const noteRead = () => {
   const view = viewed()
 
   if (view?.matches('[data-section]') && document.visibilityState === 'visible') {
-    const { at } = [...view.querySelectorAll('.post')].findLast(one => !one.hidden).dataset
+    const all = [...view.querySelectorAll('.post')]
+    const shown = all.filter(one => !one.hidden)
+    const isEnd = !all.at(-1).hidden
+    const read = isEnd ? shown : shown.filter(one => !one.matches('.pinned'))
+    const at = read
+      .map(one => one.dataset.at)
+      .sort()
+      .at(-1)
 
     if (at > (readUpTo.threads[view.id] ?? '')) {
       readUpTo.threads[view.id] = at

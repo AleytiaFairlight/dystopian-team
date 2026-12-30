@@ -11,6 +11,12 @@ export const pinsAfter = (pins = [], { type, post, from, at, final, replaces }) 
 
 export const livePins = thread => (thread.pins ?? []).filter(one => !one.replacedBy)
 
+export const pinnedFirst = (thread, count) => {
+  const pins = livePins(thread).map(one => one.post)
+  const places = Array.from({ length: count }, (_, index) => index + 1)
+  return [...pins, ...places.filter(one => !pins.includes(one))]
+}
+
 export const edited = (post, { text, title, from, at, line, key }) => {
   const { text: before, title: name, edited: last, versions = [] } = post
   const old = { text: before, by: last?.by ?? post.from, at: last?.at ?? post.at }

@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { pathOf } from '../../scripts/nesting.mjs'
-import { livePins } from '../../scripts/pins.mjs'
+import { livePins, pinnedFirst } from '../../scripts/pins.mjs'
 import type { Message, Picture, Thread } from '../../types'
 import { openComposer } from '../board/compose'
 import { moveAsPerson, reactAsPerson } from '../board/posts'
@@ -134,6 +134,7 @@ function Post(
   text: string,
 ) {
   const { Box, Text, Markdown } = $.ui.resolve(e)
+  const pin = livePins(thread).find(one => one.post === index + 1)
   const details = [post.where, post.ms && took(post.ms)].filter(Boolean).join(' · ')
   return (
     <Box key={`post-${index}`} gap={1} marginBottom={1}>
@@ -144,8 +145,8 @@ function Post(
           {Role($, e, view, post.from)}
           <Box flexShrink={0}>{Presence($, e, view, post.from)}</Box>
           <Text dimColor>{`${index === 0 ? 'started this · ' : ''}${clock(post.at)}`}</Text>
-          {livePins(thread).some(pin => pin.post === index + 1) && (
-            <Text color="warning">pinned</Text>
+          {pin && (
+            <Text color="warning">{`pinned${pin.final ? `, final: ${pin.final}` : ''}`}</Text>
           )}
           {post.edited && <Text dimColor>{`edited by ${nameOf(view, post.edited.by)}`}</Text>}
         </Box>
@@ -205,13 +206,11 @@ export function ThreadPage($: EngineInterface, e: PaneInput, view: View, thread:
           <Text color="success">{`solved by ${nameOf(view, thread.solvedBy)}`}</Text>
         )}
       </Box>
-      {livePins(thread).map(({ post, final }) => (
-        <Text key={`pin-${post}`} color="warning" wrap="truncate-end">
-          {`pinned #${post}${final ? ` (final: ${final})` : ''}: ${voiced(view, texts[post - 1] ?? '').split('\n')[0]}`}
-        </Text>
-      ))}
       <Box flexDirection="column" overflowY="scroll">
-        {posts.map((post, index) => Post($, e, view, thread, post, index, texts[index] ?? ''))}
+        {pinnedFirst(thread, posts.length).flatMap(place => {
+          const post = posts[place - 1]
+          return post ? [Post($, e, view, thread, post, place - 1, texts[place - 1] ?? '')] : []
+        })}
       </Box>
       <Box flexWrap="wrap" columnGap={1}>
         <Button key="reply" onPress={reply}>
