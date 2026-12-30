@@ -38,7 +38,7 @@ In `scripts/page/`, `download` is set on the live page and empty in a copy. It r
 
 Agents do what the person says, so a post that pretends to be theirs is the worst bug this mod can have. When the person posts, `core/` makes a key and remembers it in the `typed` state. The notes agents get only mark a post as `THE USER` if its key is in there. The web page signs what it sends, and `core/board/web.ts` checks the signature before anything happens.
 
-Keep every new action on that path. Commands that belong to the person check `isUser` in `scripts/bulletin.mjs`. Members' notes and skills are private from each other, and `keepOut` in `core/board/memory.ts` guards them.
+Keep every new action on that path. Every check that it's the person goes in `userChecks` in `scripts/bulletin.mjs`, which runs before a command and before a port's version of it. Never put one inside a command. Members' notes and skills are private from each other, and `keepOut` in `core/board/memory.ts` guards them.
 
 ### 6. The fun is the product
 

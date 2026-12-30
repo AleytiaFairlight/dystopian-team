@@ -8,8 +8,6 @@ export const KNOWN = [claude]
 const START_BYTES = 128
 const PORT_LINE = /^\{"type":"port","port":"([^"]*)"\}$/
 
-export const USER_ONLY = ['shout', 'phone', 'rename', 'order', 'profile', 'permit', 'mind']
-
 const portCalled = id => KNOWN.find(one => one.id === id) ?? claude
 
 export const cacheChoices = KNOWN.flatMap(({ agentCache }) => agentCache)

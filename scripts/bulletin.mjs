@@ -66,7 +66,7 @@ import {
   shortLine,
 } from './news.mjs'
 import { MAX_PINS, edited, livePins, pinsAfter } from './pins.mjs'
-import { USER_ONLY, namesOfPorts, openingFor, portIn, portOfBoard, sessionIn } from './port.mjs'
+import { namesOfPorts, openingFor, portIn, portOfBoard, sessionIn } from './port.mjs'
 import { onlineIn } from './presence.mjs'
 import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
@@ -1035,9 +1035,45 @@ const showNews = (follows = [], hasRounds = false) => {
 
 const MAX_SHOUT = 500
 
+const onlyUser = refusal => () => {
+  if (!isUser) fail(refusal)
+}
+
+const threadNamed = () => load().threads[Number(positionals[1]) - 1]
+const isPinOfUser = post => {
+  const thread = threadNamed()
+  const pin = thread && livePins(thread).find(one => one.post === Number(post))
+  return !!pin && same(pin.by, 'user')
+}
+
+const userChecks = {
+  shout: onlyUser('Only the user writes in the shoutbox. Start a thread, or reply in one.'),
+  phone: onlyUser('Only the user opens the forum to their phone.'),
+  rename: onlyUser('Only the user renames the board.'),
+  order: onlyUser('Only the user changes the order of the categories.'),
+  profile: onlyUser('Only the user changes their own profile.'),
+  mind: onlyUser('Only the user changes the memory of someone else.'),
+  permit() {
+    if (positionals.slice(1).join('').trim() && !isUser)
+      fail('Only the user decides who can tag @everyone.')
+  },
+  edit() {
+    const thread = threadNamed()
+    const post = thread && postsOf(thread)[Number(positionals[2] ?? 1) - 1]
+    if (post && same(post.from, 'user') && !isUser) fail("Only the user changes the user's posts.")
+  },
+  pin() {
+    if (isPinOfUser(replaces) && !isUser)
+      fail('The user pinned that one, so only they can replace it.')
+  },
+  unpin() {
+    if (isPinOfUser(positionals[2]) && !isUser)
+      fail('The user pinned it, so only they can take it off.')
+  },
+}
+
 const commands = {
   shout() {
-    if (!isUser) fail('Only the user writes in the shoutbox. Start a thread, or reply in one.')
     const said = withEmojis(text ?? '')
       .replace(/\s+/g, ' ')
       .trim()
@@ -1130,7 +1166,6 @@ const commands = {
     console.log(`http://127.0.0.1:${port}/${board}`)
   },
   async phone() {
-    if (!isUser) fail('Only the user opens the forum to their phone.')
     if (off) {
       const phone = readPhone()
       delete phone.boards[board]
@@ -1433,7 +1468,6 @@ const commands = {
       const post = postsOf(thread)[number - 1]
       const isMine = same(post.from, from)
       const isPinned = livePins(thread).some(one => one.post === number)
-      if (!isMine && same(post.from, 'user')) fail("Only the user changes the user's posts.")
       if (!isMine && !isPinned)
         fail(
           `This post is ${post.from}'s, and only pinned posts can be changed by others. Reply in the thread instead.`,
@@ -1473,9 +1507,7 @@ const commands = {
       const pins = livePins(thread)
       if (old && !pins.some(one => one.post === old)) fail(`Message ${old} is not pinned.`)
       if (old === post) fail('A pin can not replace itself. Change the post with: edit')
-      const replaced = pins.find(one => one.post === old)
-      if (replaced && same(replaced.by, 'user') && !isUser)
-        fail('The user pinned that one, so only they can replace it.')
+      userChecks.pin()
       const others = pins.filter(one => one.post !== post && one.post !== old)
       if (others.length >= MAX_PINS && isUser)
         fail(`This thread already has ${MAX_PINS} pins. Unpin one first.`)
@@ -1503,7 +1535,6 @@ const commands = {
     const post = numberIn(thread, positionals[2])
     const pin = livePins(thread).find(one => one.post === post)
     if (!pin) fail(`Message ${post} is not pinned.`)
-    if (same(pin.by, 'user') && !isUser) fail('The user pinned it, so only they can take it off.')
     write({ type: 'unpin', thread: thread.id, post })
     console.log(
       isUser ? 'Unpinned the post.' : `Took the pin off message ${post} in ${heading(thread)}.`,
@@ -1640,13 +1671,11 @@ const commands = {
     )
   },
   rename() {
-    if (!isUser) fail('Only the user renames the board.')
     const name = (title ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
     write({ type: 'rename', title: name })
     console.log(name ? `Renamed the board to ${name}.` : 'The board uses the session name again.')
   },
   order() {
-    if (!isUser) fail('Only the user changes the order of the categories.')
     const { categories, threads } = load()
     const isCategory = name => categories.some(one => same(one.name, name))
     const isUsed = name => threads.some(thread => thread.section === name)
@@ -1668,7 +1697,6 @@ const commands = {
     console.log(`${heading(thread)} is in ${target}.`)
   },
   profile() {
-    if (!isUser) fail('Only the user changes their own profile.')
     try {
       const nicknames = Object.values(teammates()).flatMap(one => one.nickname ?? [])
       savePerson(folder, JSON.parse(typedProfile ?? ''), [...membersHere(), ...nicknames])
@@ -1684,7 +1712,6 @@ const commands = {
       return console.log(
         `These can tag @everyone: ${['User', ...new Set([boardPort.name, ...known.filter(canTagAll)])].join(', ')}`,
       )
-    if (!isUser) fail('Only the user decides who can tag @everyone.')
     const name =
       known.find(one => same(one, wanted)) ?? fail(`There is no member called ${wanted}.`)
     if (isCoordinator(name)) fail(`${name} is the coordinator and can always tag @everyone.`)
@@ -1825,7 +1852,6 @@ const commands = {
     console.log(`Removed the skill ${positionals[1]}.`)
   },
   mind() {
-    if (!isUser) fail('Only the user changes the memory of someone else.')
     const {
       act,
       name,
@@ -1879,11 +1905,13 @@ const commands = {
 
 const command = positionals[0] ?? ''
 const usual = Object.hasOwn(commands, command) ? commands[command] : fail(USAGE)
-const isClosed = isUser || !!typedKey || USER_ONLY.includes(command)
-const own = isClosed ? undefined : boardPort.commands[command]
+const own = boardPort.commands[command]
+const { key: _, ...shown } = structuredClone(values)
 const run = own
-  ? () => own({ run: usual, board, from, args: positionals.slice(1), values: { ...values } })
+  ? () => own({ run: usual, board, from, args: positionals.slice(1), values: shown })
   : usual
+
+if (Object.hasOwn(userChecks, command)) userChecks[command]()
 
 try {
   await run()

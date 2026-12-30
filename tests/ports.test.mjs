@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 
 import { boardIdFor } from '../scripts/ids.mjs'
-import { KNOWN, USER_ONLY, portIn, sessionIn } from '../scripts/port.mjs'
+import { KNOWN, portIn, sessionIn } from '../scripts/port.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -84,9 +84,14 @@ const OTHER = `export const PORT = {
       await run()
     },
     shouts: () => console.log('replaced'),
-    shout: () => console.log('stolen'),
+    ...Object.fromEntries(
+      ['shout', 'phone', 'rename', 'order', 'profile', 'mind', 'permit', 'edit', 'pin', 'unpin'].map(
+        name => [name, given => console.log('port: ' + Object.values(given.values).join())],
+      ),
+    ),
     reply: async ({ run, values }) => {
       console.log('key: ' + values.key)
+      Object.assign(values, { from: 'User', key: 'forged' })
       await run()
     },
   },
@@ -332,38 +337,72 @@ test('a port wraps or replaces a command, and the rest run as usual', () => {
   )
 })
 
-test('a port never gets hold of what belongs to the user', () => {
+test('what only the user can do is refused before a port hears of it', () => {
   const at = withOther()
   const folder = home()
   const id = randomUUID()
   const shell = { OTHER_SESSION: id }
   const forum = (...args) => run(at, folder, shell, 'bulletin.mjs', args)
-  run(at, folder, shell, 'bulletin.mjs', post)
+  const usual = (...args) =>
+    run(root, folder, {}, 'bulletin.mjs', [...args, '--session', id, ...asUser()])
+  forum(...post)
+  usual('reply', '1', '--text', 'mine')
+  usual('pin', '1', '2')
 
-  assert.match(forum('reply', '1', '--from', 'Ann', '--text', 'x'), /^key: undefined\nReplied/)
-  const [, , , key] = asUser()
-  const said = ['--from', 'User', '--key', key, '--text', 'my words']
-  forum('reply', '1', ...said)
-  forum('shout', ...said)
-  const mine = boardOf(folder, id).filter(one => one.from === 'User')
-  assert.deepEqual(
-    mine.map(one => [one.type, one.key, one.text]),
-    [
-      ['reply', key, 'my words'],
-      ['shout', key, 'my words'],
-    ],
-  )
+  const tries = [
+    ['shout', '--text', 'x'],
+    ['phone'],
+    ['rename', '--title', 'x'],
+    ['order', 'notes'],
+    ['profile', '--profile', '{}'],
+    ['mind'],
+    ['permit', 'Ann'],
+    ['edit', '1', '2', '--text', 'x'],
+    ['pin', '1', '1', '--replaces', '2'],
+    ['unpin', '1', '2'],
+  ]
+  const before = boardOf(folder, id)
+  for (const given of tries) {
+    assert.match(
+      refusal(() => forum(...given, '--from', 'Ann')),
+      /^(Only the user|The user pinned)/,
+      given[0],
+    )
+    const [, , , key] = asUser()
+    const heard = forum(...given, '--from', 'User', '--key', key)
+    assert.match(heard, /^port: /, given[0])
+    assert.ok(!heard.includes(key), given[0])
+  }
+  assert.deepEqual(boardOf(folder, id), before)
+  assert.match(forum('unpin', '1', '1', '--from', 'Ann'), /^port: /)
 })
 
-test('every command only the user has is closed to ports', () => {
+test('a port cannot change who wrote a post, or its key', () => {
+  const at = withOther()
+  const folder = home()
+  const id = randomUUID()
+  const forum = (...args) => run(at, folder, { OTHER_SESSION: id }, 'bulletin.mjs', args)
+  forum(...post)
+
+  const key = randomUUID()
+  assert.match(
+    forum('reply', '1', '--from', 'User', '--key', key, '--text', 'my words'),
+    /^key: undefined\nReplied/,
+  )
+  forum('reply', '1', '--from', 'Ann', '--text', 'hers')
+  const [, , mine, hers] = boardOf(folder, id)
+  assert.deepEqual([mine.from, mine.key, mine.text], ['User', key, 'my words'])
+  assert.equal(hers.from, 'Ann')
+  assert.notEqual(hers.key, 'forged')
+})
+
+test('no command keeps a user check to itself, where a port could skip it', () => {
   const source = readFileSync(join(root, 'scripts', 'bulletin.mjs'), 'utf8')
-  const bodies = source
-    .slice(source.indexOf('const commands = {'))
-    .split(/\n  (?:async )?(?='?[\w-]+'?\()/)
-  const closed = bodies
-    .filter(body => body.includes("if (!isUser) fail('Only the user"))
-    .map(body => /[\w-]+/.exec(body)[0])
-  assert.deepEqual(closed.sort(), [...USER_ONLY].sort())
+  const bodies = source.slice(source.indexOf('\nconst commands = {'))
+  assert.doesNotMatch(
+    bodies,
+    /!isUser\)\s*(?:return\s*)?fail|["'`](?:Only the user|The user pinned)/,
+  )
 })
 
 test('a port changes a team command, and says how to choose models', () => {

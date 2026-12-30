@@ -20,7 +20,7 @@ A port holds only what no other port could use. It never uses another port, and 
 The shared code does these itself, around anything a port adds:
 
 - Which posts are the user's, and the words `THE USER`. That includes the author and the key of a post.
-- Commands only the user has, such as `shout`, and every command the user gives. A port's version of a command runs for agents only.
+- Every check that it's really the user. They run before a port's version of a command, whatever that version does. If an agent tries `shout`, or edits a post of the user, your version is never called.
 - New posts in the notes. You decide where a note shows, never what it says.
 - The guard on private notes. You can refuse more, never less.
 
@@ -183,6 +183,8 @@ teamCommands: {
   },
 },
 ```
+
+Every command can be changed like this, also the ones only the user has. `values` has everything that was typed except the user's key, and changing it changes nothing in what `run` posts. Only `run` writes to the board, so don't write there yourself.
 
 You can only change commands that exist. If you need to change something that isn't here, add a place for it in `core/`, with today's behaviour as the default. Don't copy the file into your port.
 
