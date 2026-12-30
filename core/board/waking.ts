@@ -23,7 +23,7 @@ import { refresh } from './board'
 import { personCheck } from './notes'
 import { coordinators } from './people'
 import { quoted, runBulletin, scriptCommand } from './scripts'
-import { newSeen, readSeen } from './seen'
+import { newSeen, readSeen, takeMark } from './seen'
 import { isBusy, trackWorkers } from './workers'
 
 const COLLECT_MS = 45_000
@@ -83,6 +83,7 @@ async function wokenPrompt($: EngineInterface, { name, worker }: Sleeper, reason
 async function messagedPrompt($: EngineInterface, { name, worker }: Sleeper, message: string) {
   const args = ['handover', '--session', await $.session.id(), '--from', name]
   const { exitCode, stdout } = await runBulletin($, args)
+  await takeMark($, name)
   if (exitCode !== 0 || !stdout.trim()) return null
   const { brief = '', report } = worker
   const said = `<message>\n${message}\n</message>`

@@ -583,8 +583,11 @@ async function finished(
 }
 
 test('a message to a cold agent starts a fresh one that has all it needs', async ($, on) => {
-  const { sent, spawned, tells } = await finished($, on)
+  const { files, sent, spawned, tells } = await finished($, on)
+  const mark = `${FOLDER}/seen/one/livia.ran`
+  files[mark] = ''
   const heard = await tells('livia')
+  expect(files[mark]).toBe(undefined)
   expect(sent).toHaveLength(0)
   expect(spawned).toHaveLength(2)
   expect(spawned[1]?.name).toBe('livia')
