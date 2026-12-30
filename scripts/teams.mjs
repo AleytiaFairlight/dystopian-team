@@ -12,11 +12,14 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { GENDERS, clothesFor, lookFor, problemWith } from './faces.mjs'
 import { BADGES } from './page/badges.mjs'
 import { readPerson } from './person.mjs'
+import { namesOfPorts, portIn, sessionIn } from './port.mjs'
+
+const { modelHelp, promotesTo, teamCommands } = portIn(process.env)
 
 const USAGE = `Usage:
   list             list the saved teams and how they did
@@ -39,7 +42,7 @@ const USAGE = `Usage:
   rehire <team> <member>
                    bring back someone who was retired or fired
   promote <team> <member>
-                   raise a junior to mid, on sonnet, with JSON on stdin: {"reason"}
+                   raise a junior to mid${promotesTo && `, on ${promotesTo}`}, with JSON on stdin: {"reason"}
   rename <team>    change the name or badge of a team, or of the group one member leads, with JSON on stdin:
                    {"name", "badge", "lead": "<member>"}. Leave out what stays the same. An empty badge removes it.
                    The old name of a team keeps working in every command.
@@ -107,6 +110,7 @@ const lock = `${folder}.lock`
 const LOCK_MS = 10_000
 
 const alone = () => {
+  mkdirSync(dirname(lock), { recursive: true, mode: 0o700 })
   for (
     const end = Date.now() + LOCK_MS * 2;
     ;
@@ -132,9 +136,12 @@ const save = (path, team) => {
   renameSync(`${path}.tmp`, path)
 }
 
+let typed
+
 const input = () => {
   try {
-    return JSON.parse(readFileSync(0, 'utf8'))
+    typed ??= readFileSync(0, 'utf8')
+    return JSON.parse(typed)
   } catch {
     return fail(`Give valid JSON on stdin.\n${USAGE}`)
   }
@@ -182,6 +189,7 @@ const LEFT = ['retired', 'fired']
 const FIELDS = [
   'name',
   'role',
+  'agent',
   'model',
   'effort',
   'gender',
@@ -191,7 +199,7 @@ const FIELDS = [
   'character',
   'look',
 ]
-const RESERVED = ['user', 'claude', 'everyone']
+const RESERVED = ['user', ...namesOfPorts(), 'everyone']
 const isHere = one => !LEFT.includes(one.status)
 const same = (one, two) => String(one).toLowerCase() === String(two).toLowerCase()
 const onlyFields = one =>
@@ -266,7 +274,7 @@ const ask = (team, given, extra = {}) => {
 }
 
 const countOf = team => `The team has ${team.members.filter(isHere).length} members.`
-const inRun = ({ name, role, model, effort }) => ({ name, role, model, effort })
+const inRun = ({ name, role, agent, model, effort }) => ({ name, role, agent, model, effort })
 
 const average = numbers =>
   numbers.length
@@ -319,6 +327,7 @@ const commands = {
     })
 
     console.log(lines.join('\n') || 'No teams saved yet.')
+    if (modelHelp) console.log(`\nChoosing models: ${modelHelp}`)
   },
   show() {
     console.log(JSON.stringify(wanted().team, null, 2))
@@ -491,12 +500,12 @@ const commands = {
     Object.assign(one, {
       level: 'mid',
       role: one.role.replace(/junior/i, 'mid'),
-      model: 'sonnet',
+      ...(promotesTo && { model: promotesTo }),
       ...(one.look?.clothes === 'hoodie' && { look: { ...one.look, clothes: clothesFor('mid') } }),
       promotions: [...(one.promotions ?? []), { at: now, from: 'junior', to: 'mid', reason }],
     })
     save(path, { ...team, updatedAt: now })
-    console.log(`${one.name} is now ${one.role}, on sonnet.`)
+    console.log(`${one.name} is now ${one.role}, on ${one.model}.`)
   },
   rename() {
     const { path, team } = wanted()
@@ -591,7 +600,7 @@ const commands = {
   },
   start() {
     const { name, theme: newTheme, task, handling, members: given } = input()
-    const session = process.env.CLAUDE_CODE_SESSION_ID
+    const session = sessionIn(process.env)
     need(session, 'CLAUDE_CODE_SESSION_ID is not set.')
     need([name, task].every(isText), 'Give at least a name and a task.')
     const path = pathOf(name)
@@ -688,6 +697,13 @@ const commands = {
   },
 }
 
-const run = Object.hasOwn(commands, command ?? '') ? commands[command] : fail(USAGE)
+const usual = Object.hasOwn(commands, command ?? '') ? commands[command] : fail(USAGE)
+const own = teamCommands[command]
 if (!['list', 'show'].includes(command)) alone()
-run()
+if (own)
+  try {
+    await own({ run: usual, args: rest, input })
+  } catch (error) {
+    fail(error.message)
+  }
+else usual()

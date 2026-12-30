@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { nestedIn, pathOf } from '../scripts/nesting.mjs'
-import { build, categoriesOf, placesOf } from '../core/lib/threads'
+import { build, categoriesOf, membersOf, parse, placesOf } from '../core/lib/threads'
 
 const base = { at: '2026-12-22T14:00:00Z', from: 'Claude', text: '' }
 const category = (section: string, parent?: string) => ({
@@ -47,4 +47,15 @@ test('nests categories to any depth, in order', () => {
   ])
   expect(nestedIn(categories, 'Shelf').map(({ name }) => name)).toEqual(['Oldest', 'Dusty'])
   expect(pathOf(categories, 'Dusty')).toBe('Archive / Shelf / Oldest / Dusty')
+})
+
+test('the line that names the port is no post, and the lines after it keep their number', () => {
+  const lines = [
+    { type: 'port', port: 'lantern' },
+    { ...thread('Bugs'), from: 'Ann' },
+  ]
+  const events = lines.map(one => JSON.stringify(one)).flatMap(parse)
+  expect(events.map(({ type, line }) => [type, line])).toEqual([['thread', 2]])
+  expect(membersOf(events, 'Lantern').map(({ name }) => name)).toEqual(['Ann', 'Lantern'])
+  expect(build(events)).toHaveLength(1)
 })

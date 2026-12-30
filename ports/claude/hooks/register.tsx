@@ -1,40 +1,32 @@
 import type { Register } from 'claude-code'
 
 import { join, refresh } from '../../../core/board/board'
-import { holdBack, keepOut, nudgeFor, skillNudgeFor } from '../../../core/board/memory'
-import { noteFor } from '../../../core/board/notes'
-import { drawFaces, showPresence } from '../../../core/board/people'
-import { applyCache } from './cache'
+import { holdBack } from '../../../core/board/memory'
+import { updateServers } from '../../../core/board/scripts'
 import { pickTag } from '../../../core/board/suggest'
 import { saveLimits } from '../../../core/board/usage'
-import { effortFor, wakeSleepers, wasAsked } from '../../../core/board/waking'
-import { updateServers } from '../../../core/board/scripts'
-import { readWeb } from '../../../core/board/web'
+import { effortFor, wasAsked } from '../../../core/board/waking'
 import { saveBrief } from '../../../core/board/workers'
-import { DESCRIPTION, runCommand, sendOutbox } from '../../../core/command'
-import { RUNS_SCRIPT } from '../../../core/lib/names'
+import { DESCRIPTION, runCommand } from '../../../core/command'
+import { POLL_MS, afterTool, beforeTool, pollForAgents, pollForPerson } from '../../../core/events'
+import { start } from '../../../core/port'
+import { readTagging, updateTagging } from '../../../core/state'
+import { PORT } from '../port.mjs'
+import { applyCache } from './cache'
 import { Pane } from './pane/pane'
-import { readTagging, readUsers, updateTagging } from '../../../core/state'
 
-const POLL_MS = 1_500
-const LONGEST_MS = 600_000
-const LONG_RUNS =
-  /(?:bulletin\.mjs["']?|\$\{?\w+\}?["']?|(?<![\w-])([\w-]+)\s*\(\)\s*\{[\s\S]*\s\1)\s+(?:wait\b|lock\b[^\n]*--wait\b)/
 const ON_BOARD = /bulletin/i
 const RUNS_ON = /^Runs on: (\S+)$/m
+
+start(PORT)
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const measure = async () => saveLimits($, (await $.session.usage()).rateLimits)
     const poll = async () => {
-      await refresh($)
-      await sendOutbox($)
-      await readWeb($)
-      const agents = await $.agent.list()
-      await showPresence($, agents)
-      await drawFaces($)
-      await applyCache($)
-      await wakeSleepers($, agents)
+      await pollForPerson($)
+      await applyCache($).catch(() => undefined)
+      await pollForAgents($, await $.agent.list())
     }
     await $.command.register({ name: 'bulletin', description: DESCRIPTION })
     await applyCache($).catch(() => undefined)
@@ -57,20 +49,15 @@ export const register: Register = on => {
 
   on('tool.call', async ($, e, next) => {
     const { command, file_path: file, path } = e as Record<string, unknown>
-    const given = [command, file, path].filter(one => typeof one === 'string').join('\n')
-    const refused = e.agentId ? await keepOut($, e.agentId, given).catch(() => null) : null
+    const used = {
+      agentId: e.agentId,
+      command: e.tool === 'Bash' && typeof command === 'string' ? command : '',
+    }
+    const { refused, timeout } = await beforeTool($, { ...used, reads: [command, file, path] })
     if (refused) return { deny: refused }
-
-    const isLong = e.tool === 'Bash' && RUNS_SCRIPT.test(given) && LONG_RUNS.test(given)
-    const answer = await next(isLong ? { ...e, timeout: LONGEST_MS } : e)
+    const answer = await next(timeout && e.tool === 'Bash' ? { ...e, timeout } : e)
     if (answer.deny !== undefined) return answer
-    const run = e.tool === 'Bash' && typeof command === 'string' ? command : ''
-    const note = await noteFor($, e.agentId, run).catch(() => null)
-    const loop = e.agentId ?? 'main'
-    const name = (await readUsers($))[loop]
-    const nudge = name ? await nudgeFor($, loop, name).catch(() => null) : null
-    const skillNudge = await skillNudgeFor($, loop, run).catch(() => null)
-    const added = [note, nudge, skillNudge].filter(one => one !== null)
+    const added = await afterTool($, used)
     return added.length ? { ...answer, context: [...(answer.context ?? []), ...added] } : answer
   })
 

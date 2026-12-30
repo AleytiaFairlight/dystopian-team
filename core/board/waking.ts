@@ -4,6 +4,7 @@ import { newsFor } from '../../scripts/news.mjs'
 import type { News } from '../../scripts/news.mjs'
 import type { Effort, Wakes, Worker } from '../../types'
 import { live } from '../live'
+import { startWith, wakeWith } from '../port'
 import { PERSON, isNamed, same, withoutCode } from '../lib/names'
 import type { Event } from '../lib/threads'
 import {
@@ -65,17 +66,16 @@ async function startAgain($: EngineInterface, sleeper: Sleeper, reason: string):
     `<first-brief>\n${brief}\n</first-brief>`,
   ].join('\n\n')
   const description = `${name} is back`
-  const started = await $.agent
-    .spawn({
-      prompt,
-      description,
-      ...(type && { subagentType: type }),
-      ...(model && { model }),
-      ...(address && { name: address }),
-      ...(cwd && { cwd }),
-    })
-    .catch(() => null)
-  if (!started || started.deny !== undefined) return false
+  const agent = {
+    prompt,
+    description,
+    ...(type && { subagentType: type }),
+    ...(model && { model }),
+    ...(address && { name: address }),
+    ...(cwd && { cwd }),
+  }
+  const started = await startWith($, name, agent)
+  if (!started) return false
   const users = await readUsers($)
   const agentId =
     started.agentId ??
@@ -109,13 +109,16 @@ export async function wakeOne($: EngineInterface, name: string, reason: string):
   try {
     const worker = (await readWorkers($))[id] ?? {}
     const sleeper = { id, name, worker }
-    const isCheap = isWarm(worker, Date.now()) || (worker.tokens ?? 0) < SMALL_TOKENS
-    const isTried = !isCheap && !!worker.brief && hasHandover(sleeper)
-    if (isTried && (await startAgain($, sleeper, reason))) return true
     const inbox = `${scriptCommand($)} inbox --from ${quoted(name)}`
     const text = `${reason} Run this first: ${inbox}. It shows what is new for you, and a note then shows what THE USER wrote. Do what it asks, answer in that thread, save a new handover, then finish.`
-    if (await send($, id, text)) return true
-    return !isTried && !!worker.brief && (await startAgain($, sleeper, reason))
+    const run = async () => {
+      const isCheap = isWarm(worker, Date.now()) || (worker.tokens ?? 0) < SMALL_TOKENS
+      const isTried = !isCheap && !!worker.brief && hasHandover(sleeper)
+      if (isTried && (await startAgain($, sleeper, reason))) return true
+      if (await send($, id, text)) return true
+      return !isTried && !!worker.brief && (await startAgain($, sleeper, reason))
+    }
+    return await wakeWith({ agentId: id, name, text, run })
   } finally {
     waking.delete(id)
   }

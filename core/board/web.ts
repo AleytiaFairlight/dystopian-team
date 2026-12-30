@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { live } from '../live'
+import { port } from '../port'
 import { readWebKey, updateWebKey } from '../state'
 import { boardsFolder, currentBoard } from './files'
 import { saveMind } from './memory'
@@ -29,8 +30,8 @@ import type { Staff } from './staff'
 
 const WEB_AGE_MS = 20_000
 const REFUSE_MS = 4_000
-const REOPEN =
-  'This page lost its connection to your Claude session. Type /bulletin page in Claude to open it again.'
+const reopen = () =>
+  `This page lost its connection to your ${port.name} session. Type /bulletin page in ${port.name} to open it again.`
 
 type Envelope = { id: string; payload: string; signature: string }
 
@@ -91,7 +92,7 @@ async function refuse($: EngineInterface, folder: string, { id, payload }: Envel
   const { at } = JSON.parse(payload) as { at: number }
   if (!/^[0-9a-f-]{36}$/.test(id) || Date.now() - at < REFUSE_MS) return
   handled.add(id)
-  await answer($, folder, id, { error: REOPEN })
+  await answer($, folder, id, { error: reopen() })
 }
 
 async function changeStaff($: EngineInterface, folder: string, id: string, staff: Staff) {
@@ -99,7 +100,7 @@ async function changeStaff($: EngineInterface, folder: string, id: string, staff
   await answer($, folder, id, answerFrom(saved))
   if ('error' in saved) return
   await tellStaff($, staff, saved.text).catch(() =>
-    $.ui.toast("Couldn't tell Claude about the change to the team."),
+    $.ui.toast(`Couldn't tell ${port.name} about the change to the team.`),
   )
 }
 

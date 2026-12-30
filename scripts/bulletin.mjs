@@ -66,7 +66,7 @@ import {
   shortLine,
 } from './news.mjs'
 import { MAX_PINS, edited, livePins, pinsAfter } from './pins.mjs'
-import { PORT } from './port.mjs'
+import { USER_ONLY, namesOfPorts, openingFor, portIn, portOfBoard, sessionIn } from './port.mjs'
 import { onlineIn } from './presence.mjs'
 import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
@@ -239,7 +239,7 @@ const {
 } = values
 const [given] = attached
 const text = typedText === '-' ? readFileSync(0, 'utf8').trim() : typedText
-const session = values.session ?? process.env.CLAUDE_CODE_SESSION_ID ?? ''
+const session = values.session ?? sessionIn(process.env)
 if (!/^[0-9a-f-]{36}$/.test(session)) fail(USAGE)
 
 if (from?.toLowerCase() === 'user' && !typedKey)
@@ -274,7 +274,9 @@ const transcriptsOf = id =>
     .map(project => join(projects, project, `${id}.jsonl`))
     .filter(existsSync)
 
+const here = portIn(process.env)
 const isContinuedHere = id =>
+  here.continues?.(id, session) ??
   transcriptsOf(id).some(path =>
     endOf(path)
       .split('\n')
@@ -299,6 +301,7 @@ const findBoard = () => {
 
 const board = findBoard()
 const file = join(folder, `${board}.jsonl`)
+const boardPort = portOfBoard(file, process.env)
 const seenFolder = join(folder, 'seen', board)
 mkdirSync(seenFolder, { recursive: true, mode: 0o700 })
 
@@ -319,13 +322,16 @@ const titleIn = path => {
   )
 }
 
-const sessionName = () =>
+const nameInTranscripts = () =>
   [board, ...list(links).filter(id => id !== board && linkOf(id) === board)]
     .flatMap(transcriptsOf)
     .map(path => ({ path, at: statSync(path).mtimeMs }))
     .sort((one, two) => two.at - one.at)
     .map(({ path }) => titleIn(path))
     .find(Boolean)
+
+const sessionName = () =>
+  boardPort.titleOf ? boardPort.titleOf(board) || undefined : nameInTranscripts()
 
 const load = () => {
   let name = ''
@@ -414,7 +420,7 @@ const write = event => {
   const key = typedKey ?? randomUUID()
   appendFileSync(
     file,
-    `${JSON.stringify({ key, at: new Date().toISOString(), from, ...event })}\n`,
+    `${openingFor(boardPort, file)}${JSON.stringify({ key, at: new Date().toISOString(), from, ...event })}\n`,
     { mode: 0o600 },
   )
   return key
@@ -519,9 +525,9 @@ const tip = () => {
 
 const heading = thread => `#${thread.id} ${thread.title}${thread.solvedBy ? ' (solved)' : ''}`
 const { roles, genders, permits } = load()
+const isInCharge = name => [boardPort.name.toLowerCase(), 'user'].includes(name.toLowerCase())
 const isCoordinator = name =>
-  ['claude', 'user'].includes(name.toLowerCase()) ||
-  roles[name.toLowerCase()]?.toLowerCase() === 'coordinator'
+  isInCharge(name) || roles[name.toLowerCase()]?.toLowerCase() === 'coordinator'
 const canTagAll = name => isCoordinator(name) || !!permits[name.toLowerCase()]
 const EVERYONE = /(?<![\w@/.])@everyone(?![\w-])/i
 
@@ -643,8 +649,8 @@ const missed = (thread, key) => {
   return ` ${count} ${count === 1 ? 'message' : 'messages'} came in before yours that you haven't read. See ${count === 1 ? 'it' : 'them'} with: read ${thread.id} --new --from "${from}"`
 }
 
-const MAX_WAIT_MS = 9 * 60_000
-const waitMs = () => Math.min(Number(minutes) * 60_000 || MAX_WAIT_MS, MAX_WAIT_MS)
+const waitMs = () =>
+  Math.min(Number(minutes) * 60_000 || boardPort.longestWait, boardPort.longestWait)
 const pause = time => new Promise(done => setTimeout(done, time))
 
 const untilChange = async check => {
@@ -935,7 +941,7 @@ const SENIOR = /\b(lead|moderator|coordinator|head|manager|director|owner|chief|
 const isSenior = name => {
   const saved = teammates()[name.toLowerCase()]
   return (
-    ['claude', 'user'].includes(name.toLowerCase()) ||
+    isInCharge(name) ||
     (!hasLeft(saved) &&
       [roles[name.toLowerCase()], saved?.role, saved?.level].some(one => SENIOR.test(one ?? '')))
   )
@@ -1192,7 +1198,8 @@ const commands = {
         online: onlineIn(board),
         board,
         minds: link ? mindsFor(people.filter(name => name !== 'user')) : {},
-        limits: link ? limitsNow() : [],
+        limits: link && boardPort.hasLimits ? limitsNow() : [],
+        port: boardPort,
       }),
     )
   },
@@ -1533,7 +1540,7 @@ const commands = {
     })
 
     if (found) return showNews(follows, isRounds)
-    if (!PORT.canWake)
+    if (!boardPort.canWake)
       return console.log('Nothing yet. Do something else, or finish if nothing is left.')
     write({
       type: 'waiting',
@@ -1675,7 +1682,7 @@ const commands = {
     const known = membersHere()
     if (!wanted)
       return console.log(
-        `These can tag @everyone: ${['User', ...new Set(['Claude', ...known.filter(canTagAll)])].join(', ')}`,
+        `These can tag @everyone: ${['User', ...new Set([boardPort.name, ...known.filter(canTagAll)])].join(', ')}`,
       )
     if (!isUser) fail('Only the user decides who can tag @everyone.')
     const name =
@@ -1870,7 +1877,13 @@ const commands = {
   },
 }
 
-const run = Object.hasOwn(commands, positionals[0] ?? '') ? commands[positionals[0]] : fail(USAGE)
+const command = positionals[0] ?? ''
+const usual = Object.hasOwn(commands, command) ? commands[command] : fail(USAGE)
+const isClosed = isUser || !!typedKey || USER_ONLY.includes(command)
+const own = isClosed ? undefined : boardPort.commands[command]
+const run = own
+  ? () => own({ run: usual, board, from, args: positionals.slice(1), values: { ...values } })
+  : usual
 
 try {
   await run()

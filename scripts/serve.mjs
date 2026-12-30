@@ -18,6 +18,7 @@ import { MAX_FILE_BYTES, fileAt, saveUpload } from './files.mjs'
 import { memesIn, pictureOf } from './memes.mjs'
 import { avatarsFor, personStamp, stylesFor } from './person.mjs'
 import { boardFor, boardsIn, cookieFor, readPhone } from './phone.mjs'
+import { filesOfPorts, portOfBoard } from './port.mjs'
 import { onlineIn } from './presence.mjs'
 import { PORTS, isOutdated } from './servers.mjs'
 import { MANIFEST, SERVER } from './version.mjs'
@@ -214,7 +215,7 @@ const receive = async (request, response, board) => {
     return say(
       response,
       504,
-      "Your Claude session didn't answer, so nothing was posted. Check that it's open, then open this page again from the board.",
+      `Your ${portOfBoard(pathOf(board), process.env).name} session didn't answer, so nothing was posted. Check that it's open, then open this page again from the board.`,
     )
   if (answer.error) return say(response, 409, answer.error)
   say(response, 200, String(answer.post))
@@ -376,6 +377,7 @@ const CODE = [
     'port.mjs',
     'servers.mjs',
   ].map(name => join(import.meta.dirname, name)),
+  ...filesOfPorts,
   MANIFEST,
 ]
 const codeStamp = () => CODE.map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0)

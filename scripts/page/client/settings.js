@@ -8,8 +8,6 @@ const cacheRow = settingsBox.querySelector('.cache-choice')
 const cachePick = cacheRow.querySelector('select')
 const cacheNote = cacheRow.querySelector('.cache-note')
 
-const CACHE_NOTE =
-  'How long waking a finished agent stays cheap. 1 hour costs a bit more per step and saves most when agents wait for each other. Agents that start from now on use it.'
 const CACHE_FIXED =
   'You set this yourself, in your settings or your environment, so the forum leaves it alone.'
 
@@ -47,18 +45,10 @@ const styleButton = ({ id, name, pictures }) => {
   return button
 }
 
-const showCache = ({ caches = [], agentCache, isCacheFixed }) => {
-  cacheRow.hidden = caches.length < 2
-  cachePick.replaceChildren(
-    ...caches.map(({ id, label }) => {
-      const one = make('option', '', label)
-      one.value = id
-      return one
-    }),
-  )
+const showCache = ({ agentCache, isCacheFixed }) => {
   cachePick.value = agentCache ?? ''
   cachePick.disabled = !!isCacheFixed
-  cacheNote.textContent = isCacheFixed ? CACHE_FIXED : CACHE_NOTE
+  cacheNote.textContent = isCacheFixed ? CACHE_FIXED : cacheNote.dataset.note
 }
 
 const openSettings = async () => {
@@ -70,7 +60,9 @@ const openSettings = async () => {
   try {
     const response = await fetch('/styles.json')
     if (!response.ok)
-      throw new Error("Couldn't load the settings. Type /bulletin page in Claude to open it again.")
+      throw new Error(
+        `Couldn't load the settings. Type /bulletin page in ${document.body.dataset.app} to open it again.`,
+      )
     const { style, hidesTeams, styles, ...cache } = await response.json()
     showCache(cache)
     styleRow.replaceChildren(...styles.map(styleButton))

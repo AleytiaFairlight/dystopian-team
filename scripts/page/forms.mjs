@@ -1,11 +1,9 @@
 import { MAX_NAME, MAX_TITLE } from '../limits.mjs'
-import { PORT } from '../port.mjs'
 import { idOf } from './forum.mjs'
 import { capital, escape, html } from './html.mjs'
 import { LOCKED, crumbs, sendRow } from './parts.mjs'
 import { slug } from './people.mjs'
 
-const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max']
 const LEVELS = ['junior', 'mid', 'senior', 'lead']
 
 const writer = (label, button, hint) => html`
@@ -140,7 +138,7 @@ export const renameDialog = () => html`
   </dialog>
 `
 
-const jobFields = (id, levels) => html`
+const jobFields = (id, levels, efforts) => html`
   <label>
     Job title
     <input data-field="role" type="text" maxlength="60" placeholder="For example: senior QA engineer">
@@ -155,7 +153,7 @@ const jobFields = (id, levels) => html`
     <label>
       Effort
       <select data-field="effort">
-        ${EFFORTS.map(one => html`<option value="${one}">${one ? capital(one) : 'Not set'}</option>`)}
+        ${['', ...efforts].map(one => html`<option value="${one}">${one ? capital(one) : 'Not set'}</option>`)}
       </select>
     </label>
     <label>
@@ -214,13 +212,13 @@ export function staffForms(forum) {
   const teamsLink = '<a href="#teams">Teams</a>'
 
   const hire = html`
-    <section class="view" id="hire" data-teams="${escape(JSON.stringify(staffIn(forum)))}" data-models="${escape(PORT.models.join(' '))}">
+    <section class="view" id="hire" data-teams="${escape(JSON.stringify(staffIn(forum)))}" data-models="${escape(forum.port.models.join(' '))}">
       ${crumbs(teamsLink, 'Hire someone')}
       <div class="box answer own">
         <h3>Hire someone</h3>
         <div class="form">
           <label class="which">Team<select data-field="team"></select></label>
-          ${jobFields('hire', levels)}
+          ${jobFields('hire', levels, forum.port.efforts)}
           ${sendRow('Hire')}
         </div>
         ${LOCKED}
@@ -255,7 +253,7 @@ export function staffForms(forum) {
               <option value="yes">Hire someone new in their place</option>
             </select>
           </label>
-          <div class="new-job" hidden>${jobFields('leave', levels)}</div>
+          <div class="new-job" hidden>${jobFields('leave', levels, forum.port.efforts)}</div>
           <p class="small">
             They stay in the team file as retired or fired, and you can bring them back.
           </p>

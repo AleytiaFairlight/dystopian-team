@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Thread } from '../../types'
 import { openQuestions } from '../../scripts/questions.mjs'
 import { live } from '../live'
+import { port } from '../port'
 import { handoversIn, keptIn, momentsOf, waitsIn } from '../lib/moments'
 import { PANE } from '../lib/names'
 import { build, categoriesOf, keyLines, membersOf, parse, shoutsOf } from '../lib/threads'
@@ -56,7 +57,7 @@ async function load($: EngineInterface): Promise<void> {
   live.handovers = handoversIn(events)
   await updateShouts($, () => shoutsOf(events))
   live.kept = keptIn(events)
-  live.members = membersOf(events)
+  live.members = membersOf(events, port.name)
   const named = live.members.map(({ name, role }) => [name, role]).sort()
   const genders = events.flatMap(({ from, gender }) => (gender ? [[from, gender]] : []))
   live.people = JSON.stringify([named, genders])
