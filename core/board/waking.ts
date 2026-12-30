@@ -1,7 +1,7 @@
 import type { AgentInfo, EngineInterface } from 'claude-code'
 
-import { newsFor } from '../../../../scripts/news.mjs'
-import type { News } from '../../../../scripts/news.mjs'
+import { newsFor } from '../../scripts/news.mjs'
+import type { News } from '../../scripts/news.mjs'
 import type { Effort, Wakes, Worker } from '../../types'
 import { live } from '../live'
 import { PERSON, isNamed, same, withoutCode } from '../lib/names'

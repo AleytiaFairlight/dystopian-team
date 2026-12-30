@@ -240,7 +240,7 @@ test('a post that lands while the board is being read keeps its proof', async ($
   post(typed)
   files[seen] = JSON.stringify({ first: 'Slow search', shown: [last()], just: [last()] })
   const note = run(BY_HAND['typed directly'])
-  await new Promise(done => setTimeout(done, 100))
+  for (let tries = 0; tries < 200; tries++) await Promise.resolve()
   release()
   expect(await note).toContain(PROOF)
 })

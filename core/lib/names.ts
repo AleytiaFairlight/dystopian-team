@@ -1,7 +1,7 @@
 import type { Portrait } from '../../types'
-import { withoutCode } from '../../../../scripts/news.mjs'
+import { withoutCode } from '../../scripts/news.mjs'
 
-export { isNamed, withoutCode } from '../../../../scripts/news.mjs'
+export { isNamed, withoutCode } from '../../scripts/news.mjs'
 
 export const PANE = 'bulletin'
 export const RUNS_SCRIPT = /bulletin\.mjs/

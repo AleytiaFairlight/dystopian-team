@@ -1,8 +1,8 @@
 import type { EngineInterface, RenderInput } from 'claude-code'
 
-import type { Category, Limit, Portrait, Thread } from '../../types'
+import type { Category, Limit, Portrait, Thread } from '../../../../types'
 import { withNicknames } from '../../../../scripts/nicknames.mjs'
-import { PERSON, nicknamesIn } from '../lib/names'
+import { PERSON, nicknamesIn } from '../../../../core/lib/names'
 import {
   readCategories,
   readFaces,
@@ -11,7 +11,7 @@ import {
   readPicking,
   readRoles,
   readThreads,
-} from '../state'
+} from '../../../../core/state'
 
 export type PaneInput = RenderInput<'Pane'>
 

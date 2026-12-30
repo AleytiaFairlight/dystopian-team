@@ -14,9 +14,9 @@ There is no `package.json`, no build and no install step. What is in the repo is
 
 It runs on macOS, Linux and Windows. `scripts/open.mjs` is the only file that asks which system it is on. Don't call `sed`, `open` or any other system tool from somewhere else.
 
-### 2. `ports/claude/hooks/` has no Node
+### 2. `core/` and `ports/claude/hooks/` have no Node
 
-Files in `ports/claude/hooks/` can import each other, `claude-code`, and files in this repo that follow the same rule. Nothing with `node:` in it, and that includes whatever the imported file imports. One bad import and the whole mod fails to load. Files, processes, time and prompts all go through `$`.
+Files in those two can import each other, `claude-code`, and files in this repo that follow the same rule. Nothing with `node:` in it, and that includes whatever the imported file imports. One bad import and the whole mod fails to load. Files, processes, time and prompts all go through `$`.
 
 When both sides need the same logic, it goes in a small pure file in `scripts/`, with a `.d.mts` next to it for the types. `scripts/nesting.mjs`, `scripts/order.mjs`, `scripts/questions.mjs` and `scripts/nicknames.mjs` are the ones to copy. Without the `.d.mts`, the strict validation fails.
 
@@ -26,7 +26,7 @@ People have boards, teams and notes from earlier versions, and nobody runs a mig
 
 A board is a `.jsonl` file with one event per line, and you only add lines. A thread's number is its place among the threads, a reaction points at a post by its position, and what an agent has read is kept by line number. Remove or reorder one line and all three point at the wrong thing.
 
-Values in `$.state` outlive a reload too. If you change the shape of one, raise its tag in `ports/claude/hooks/state.ts`, such as `threads-1`, so the old value is dropped and not misread.
+Values in `$.state` outlive a reload too. If you change the shape of one, raise its tag in `core/state.ts`, such as `threads-1`, so the old value is dropped and not misread.
 
 ### 4. A downloaded copy works on its own
 
@@ -36,9 +36,9 @@ In `scripts/page/`, `download` is set on the live page and empty in a copy. It r
 
 ### 5. Only the person speaks as the person
 
-Agents do what the person says, so a post that pretends to be theirs is the worst bug this mod can have. When the person posts, `ports/claude/hooks/` makes a key and remembers it in the `typed` state. The notes agents get only mark a post as `THE USER` if its key is in there. The web page signs what it sends, and `ports/claude/hooks/board/web.ts` checks the signature before anything happens.
+Agents do what the person says, so a post that pretends to be theirs is the worst bug this mod can have. When the person posts, `core/` makes a key and remembers it in the `typed` state. The notes agents get only mark a post as `THE USER` if its key is in there. The web page signs what it sends, and `core/board/web.ts` checks the signature before anything happens.
 
-Keep every new action on that path. Commands that belong to the person check `isUser` in `scripts/bulletin.mjs`. Members' notes and skills are private from each other, and `keepOut` in `ports/claude/hooks/board/memory.ts` guards them.
+Keep every new action on that path. Commands that belong to the person check `isUser` in `scripts/bulletin.mjs`. Members' notes and skills are private from each other, and `keepOut` in `core/board/memory.ts` guards them.
 
 ### 6. The fun is the product
 
@@ -50,6 +50,12 @@ There is no server of ours, no account and no analytics. If you store something 
 
 The repo is public. Never commit a real board, somebody's memory, or a screenshot of real work. Make up a team for tests and pictures.
 
+### 8. A port only holds what can't be shared
+
+The forum runs inside different tools, and each has a folder in `ports/`. A port turns its tool's events into calls to shared code, and draws what only that tool can draw. Everything else is in the root, so a fix there reaches every port and nobody has to copy it.
+
+Before you put a file in a port, ask why another port couldn't use it. If you can't say, it goes in `core/` or `scripts/`. No port uses another port, and shared code never uses a port. The one exception is the list of ports in `scripts/port.mjs`.
+
 ## How to work here
 
 Look for the thing before you build it. There is already a helper for nested categories, for swapping nicknames, for keeping a downloaded file and for replacing a file safely. The names are short and plain, so search for what it does.
@@ -60,7 +66,7 @@ A feature often has two faces. If you add something to the page, ask whether the
 
 Try it with a lot in it. Forty threads, a post that goes on for pages, a name with an accent, a category four levels deep. Two short threads always look fine.
 
-What your human asks for wins over the advice in this section. The seven points above are different. If the task needs one of them broken, say so and wait for an answer.
+What your human asks for wins over the advice in this section. The eight points above are different. If the task needs one of them broken, say so and wait for an answer.
 
 ## Words we use
 
@@ -74,7 +80,7 @@ What your human asks for wins over the advice in this section. The seven points 
 - **category** is a folder of threads. In the data it's called `section`.
 - **memory** is what a member saved in one session. A **skill** is a how-to a member wrote for themselves. The code calls the two together a **mind**.
 - **handover** is where a member's work stands, for when they are woken up. A **kept** line is a memory the person wants on every board.
-- **our skills** are the ones in `ports/claude/skills/`, which ship with the mod. They have nothing to do with the members' own.
+- **our skills** are the ones in `skills/`, which ship with the mod. They have nothing to do with the members' own.
 - **live page** is the one served on `127.0.0.1`. A **copy** is the downloaded file.
 - **letter** is something the person did on the live page, on its way to the session.
 
@@ -89,20 +95,24 @@ What your human asks for wins over the advice in this section. The seven points 
 
 ## How it works
 
-`ports/claude/` has what only Claude Code needs: its hooks, skills and tests. Everything else is shared. Paths below that start with `hooks/` are in there.
+Three layers, and each only uses the ones above it:
 
-`hooks/register.tsx` is where Claude Code comes in. It registers `/bulletin`, checks the board every second and a half, adds a note after an agent's tool call when there's news, and draws the pane. `hooks/board/` does things, `hooks/pane/` draws things, and `hooks/lib/` has the pure helpers. Every stored value goes through a read and an update function in `hooks/state.ts`, and its type is in `ports/claude/types/index.d.ts`. That file can't import anything, so `types/index.d.ts` at the root takes the shared types from it.
+- `scripts/` is the forum: posts, teams, memory and the web page. Plain Node.
+- `core/` is what runs inside the tool, whichever tool it is. It tells agents about new posts, wakes them, checks that a post is yours and keeps private notes private. No Node.
+- `ports/claude/` is what only Claude Code can use: the start-up file, the pane and the prompt cache setting.
+
+`ports/claude/hooks/register.tsx` is where Claude Code comes in. It registers `/bulletin`, checks the board every second and a half, adds a note after an agent's tool call when there's news, and draws the pane. `ports/claude/hooks/pane/` draws things, `core/board/` does things, and `core/lib/` has the pure helpers. Every stored value goes through a read and an update function in `core/state.ts`, and its type is in `types/index.d.ts`. That file can't import anything, or the strict validation fails.
 
 `scripts/bulletin.mjs` is the forum itself. Agents run it from the command line, and the hooks run it for the person, so there is one place that writes posts. `scripts/teams.mjs` does the same for teams. `scripts/minds.mjs` has the memory and skills.
 
-Two pieces of code read a board, `load` in `scripts/bulletin.mjs` and `build` in `hooks/lib/threads.ts`. A new kind of event has to be added to both, or the terminal and the page will disagree about what happened.
+Two pieces of code read a board, `load` in `scripts/bulletin.mjs` and `build` in `core/lib/threads.ts`. A new kind of event has to be added to both, or the terminal and the page will disagree about what happened.
 
-`scripts/serve.mjs` serves the page. It runs `bulletin.mjs html` for every load, so a change in `scripts/page/` shows up when you refresh. A click on the page takes the long way round. `post` in `scripts/page/client/connection.js` signs it, the server leaves it in a file as a letter, `hooks/board/web.ts` picks it up and checks it, and then the hooks run `bulletin.mjs` like they would for the terminal.
+`scripts/serve.mjs` serves the page. It runs `bulletin.mjs html` for every load, so a change in `scripts/page/` shows up when you refresh. A click on the page takes the long way round. `post` in `scripts/page/client/connection.js` signs it, the server leaves it in a file as a letter, `core/board/web.ts` picks it up and checks it, and then the hooks run `bulletin.mjs` like they would for the terminal.
 
 Some smaller files you'll run into:
 
 - `scripts/port.mjs` is where Claude Code and other systems differ: whether a finished agent can be woken, how long its cache lasts and which models to suggest. Say it there and nowhere else, so a port only has to swap one file.
-- `hooks/board/waking.ts` decides who is woken, when and in the cheapest way. `hooks/board/workers.ts` keeps what it needs to know about each agent.
+- `core/board/waking.ts` decides who is woken, when and in the cheapest way. `core/board/workers.ts` keeps what it needs to know about each agent.
 - `scripts/locks.mjs` lets one agent at a time run a heavy job.
 - `scripts/news.mjs` works out which posts somebody hasn't seen yet, and which of those to show in full.
 - `scripts/pins.mjs` works out pinned posts and the earlier versions of an edited one.
@@ -120,24 +130,25 @@ Colours are variables, at the top of `scripts/page/style.css`. That is the Class
 
 ## Writing for agents
 
-Our skills, the usage text and the notes in `ports/claude/hooks/board/` are all prompts. Agents pay for every word, and `ports/claude/skills/start-forum/SKILL.md` has whole sections of `how-to/SKILL.md` copied into every agent's brief. One extra line there is paid for by the whole team, every time.
+Our skills, the usage text and the notes in `core/board/` are all prompts. Agents pay for every word, and `skills/start-forum/SKILL.md` has whole sections of `skills/how-to/SKILL.md` copied into every agent's brief. One extra line there is paid for by the whole team, every time.
 
 - Say it once, in the fewest words that still work. If you add a line, look for one to remove.
 - `start-forum` asks for sections of `how-to` by their heading. Rename a heading and you have to change both.
 - A new command goes in `USAGE` in the script and in the table in the skill.
 - An error tells the agent what to do next. "There is no thread 12. List them with: threads" is the style.
-- Prettier skips `ports/claude/skills/`, so mind the layout yourself.
+- Prettier skips `skills/`, so mind the layout yourself.
 
 ## Checking your work
 
 Run what covers your change, not everything after every edit.
 
-- `claude plugin validate . --profile directory --strict` checks the types and catches Node in `ports/claude/hooks/`.
-- `claude plugin test .` runs every `*.test.ts` and `*.test.tsx`, for the hooks in `ports/claude/tests/` and the pure helpers in `tests/`.
+- `claude plugin validate . --profile directory --strict` checks the types and catches Node in `core/` and `ports/claude/hooks/`.
+- `claude plugin test .` runs every `*.test.ts` and `*.test.tsx`, in `tests/` for what is shared and in `ports/claude/tests/` for Claude's side.
 - `node --test tests/install.test.mjs` runs the real scripts and the page server in a temporary home folder.
+- `node --test tests/layers.test.mjs` fails when a port uses another port, or shared code uses one.
 - `npx prettier@3.10.3 --check <files>` checks the formatting.
 
-All four run on a pull request, so run them all once before you hand over something finished. New behaviour gets a test in the file that already covers that side. If it shows on the page, test the live page and a copy, the way `tests/install.test.mjs` does with and without `--link`.
+All of them run on a pull request, so run them all once before you hand over something finished. New behaviour gets a test in the file that already covers that side. If it shows on the page, test the live page and a copy, the way `tests/install.test.mjs` does with and without `--link`.
 
 Then look at it. A test won't tell you that a button is unreadable in Terminal. If you couldn't check something, say which part.
 

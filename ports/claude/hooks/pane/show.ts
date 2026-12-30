@@ -1,10 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Thread } from '../../types'
-import { PANE } from '../lib/names'
-import { messagesOf } from '../lib/threads'
-import { live } from '../live'
-import { readQuery, updateOpened, updateReadCounts } from '../state'
+import type { Thread } from '../../../../types'
+import { PANE } from '../../../../core/lib/names'
+import { messagesOf } from '../../../../core/lib/threads'
+import { live } from '../../../../core/live'
+import { readQuery, updateOpened, updateReadCounts } from '../../../../core/state'
 
 const SCROLL_MS = 150
 

@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Thread } from '../../types'
-import { openQuestions } from '../../../../scripts/questions.mjs'
+import { openQuestions } from '../../scripts/questions.mjs'
 import { live } from '../live'
 import { handoversIn, keptIn, momentsOf, waitsIn } from '../lib/moments'
 import { PANE } from '../lib/names'

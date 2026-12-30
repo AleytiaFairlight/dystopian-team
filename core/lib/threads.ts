@@ -1,7 +1,7 @@
 import type { Category, Member, Message, Thread } from '../../types'
-import { nestedIn } from '../../../../scripts/nesting.mjs'
-import { placeIn } from '../../../../scripts/order.mjs'
-import { edited, pinsAfter } from '../../../../scripts/pins.mjs'
+import { nestedIn } from '../../scripts/nesting.mjs'
+import { placeIn } from '../../scripts/order.mjs'
+import { edited, pinsAfter } from '../../scripts/pins.mjs'
 import { MAIN, PERSON } from './names'
 
 export type Event = Message & {
