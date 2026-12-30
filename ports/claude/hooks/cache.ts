@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
-import { readCache, updateCache } from '../state'
-import { boardsFolder } from './files'
+import { readCache, updateCache } from '../../../core/state'
+import { boardsFolder } from '../../../core/board/files'
 
 const KEEP = { hour: '1h', short: '5m' }
 
