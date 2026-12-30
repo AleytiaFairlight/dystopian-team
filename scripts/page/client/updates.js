@@ -46,7 +46,9 @@ const morph = (old, now) => {
 }
 
 const isBusy = () =>
-  !!document.querySelector('dialog[open]') || document.activeElement.matches('input, textarea')
+  !!document.querySelector('dialog[open]') ||
+  document.activeElement.matches('input, textarea') ||
+  hasUnsaved()
 
 let running = null
 let again = false
@@ -71,6 +73,8 @@ const update = async () => {
   drawPanes()
   drawMembers()
   drawOrder()
+  drawSettings()
+  drawPhone()
   drawWeb()
   paginate()
   collect()

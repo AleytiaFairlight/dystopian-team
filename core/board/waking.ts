@@ -1,9 +1,10 @@
 import type { AgentInfo, EngineInterface } from 'claude-code'
 
-import { newsFor } from '../../../../scripts/news.mjs'
-import type { News } from '../../../../scripts/news.mjs'
+import { newsFor } from '../../scripts/news.mjs'
+import type { News } from '../../scripts/news.mjs'
 import type { Effort, Wakes, Worker } from '../../types'
 import { live } from '../live'
+import { startWith, wakeWith } from '../port'
 import { PERSON, isNamed, same, withoutCode } from '../lib/names'
 import type { Event } from '../lib/threads'
 import {
@@ -31,9 +32,11 @@ const MOST_AN_HOUR = 4
 const SMALL_TOKENS = 60_000
 const SAFE_SHARE = 0.92
 const ASK_SHARE = 0.8
+const LONGEST_START_MS = 2_000
 
 const asking = new Set<string>()
 const waking = new Set<string>()
+let starting: Promise<unknown> | null = null
 
 type Sleeper = { id: string; name: string; worker: Worker }
 
@@ -52,9 +55,11 @@ async function send($: EngineInterface, agentId: string, text: string): Promise<
   }
 }
 
-async function startAgain($: EngineInterface, sleeper: Sleeper, reason: string): Promise<boolean> {
+async function startOver($: EngineInterface, sleeper: Sleeper, reason: string): Promise<boolean> {
   const { id, name, worker } = sleeper
-  const { brief = '', type, model, address, cwd } = worker
+  const { askedAt, replacedBy, ...kept } = worker
+  const { brief = '', type, model, address, cwd } = kept
+  const runsOn = worker.runsOn ?? model
   const role = (await readRoles($))[name.toLowerCase()]
   const inbox = `${scriptCommand($)} inbox --from ${quoted(name)}${role ? ` --role ${quoted(role)}` : ''}`
   const prompt = [
@@ -65,17 +70,16 @@ async function startAgain($: EngineInterface, sleeper: Sleeper, reason: string):
     `<first-brief>\n${brief}\n</first-brief>`,
   ].join('\n\n')
   const description = `${name} is back`
-  const started = await $.agent
-    .spawn({
-      prompt,
-      description,
-      ...(type && { subagentType: type }),
-      ...(model && { model }),
-      ...(address && { name: address }),
-      ...(cwd && { cwd }),
-    })
-    .catch(() => null)
-  if (!started || started.deny !== undefined) return false
+  const agent = {
+    prompt,
+    description,
+    ...(type && { subagentType: type }),
+    ...(runsOn && { model: runsOn }),
+    ...(address && { name: address }),
+    ...(cwd && { cwd }),
+  }
+  const started = await startWith($, name, agent)
+  if (!started) return false
   const users = await readUsers($)
   const agentId =
     started.agentId ??
@@ -86,19 +90,35 @@ async function startAgain($: EngineInterface, sleeper: Sleeper, reason: string):
   await updateMinding($, all => ({ ...all, [agentId]: { ...minding, since: now } }))
   await updateWorkers($, all => ({
     ...all,
-    [agentId]: { ...worker, brief, isDone: false, isRevived: true, startedAt: Date.now() },
+    [id]: { ...worker, ...all[id], replacedBy: agentId },
+    [agentId]: { ...kept, brief, runsOn, isDone: false, isRevived: true, startedAt: Date.now() },
   }))
   await updateUsers($, all => ({ ...all, [agentId]: name }))
   return true
 }
 
-export async function effortFor(
+function startAgain($: EngineInterface, sleeper: Sleeper, reason: string): Promise<boolean> {
+  const started = startOver($, sleeper, reason).finally(() => {
+    if (starting === started) starting = null
+  })
+  starting = started
+  return started
+}
+
+export async function hasStarted($: EngineInterface): Promise<void> {
+  if (starting) await Promise.race([starting, $.clock.sleep(LONGEST_START_MS)])
+}
+
+export async function settingsFor(
   $: EngineInterface,
   agentId: string | undefined,
-): Promise<Effort | undefined> {
-  if (!agentId) return undefined
+): Promise<{ effort?: Effort; model?: string }> {
+  if (!agentId) return {}
+  await hasStarted($)
   const worker = (await readWorkers($))[agentId]
-  return worker?.isRevived ? worker.effort : undefined
+  if (!worker?.isRevived) return {}
+  const { effort, runsOn: model } = worker
+  return { ...(effort !== undefined && { effort }), ...(model && { model }) }
 }
 
 export async function wakeOne($: EngineInterface, name: string, reason: string): Promise<boolean> {
@@ -109,13 +129,16 @@ export async function wakeOne($: EngineInterface, name: string, reason: string):
   try {
     const worker = (await readWorkers($))[id] ?? {}
     const sleeper = { id, name, worker }
-    const isCheap = isWarm(worker, Date.now()) || (worker.tokens ?? 0) < SMALL_TOKENS
-    const isTried = !isCheap && !!worker.brief && hasHandover(sleeper)
-    if (isTried && (await startAgain($, sleeper, reason))) return true
     const inbox = `${scriptCommand($)} inbox --from ${quoted(name)}`
     const text = `${reason} Run this first: ${inbox}. It shows what is new for you, and a note then shows what THE USER wrote. Do what it asks, answer in that thread, save a new handover, then finish.`
-    if (await send($, id, text)) return true
-    return !isTried && !!worker.brief && (await startAgain($, sleeper, reason))
+    const run = async () => {
+      const isCheap = isWarm(worker, Date.now()) || (worker.tokens ?? 0) < SMALL_TOKENS
+      const isTried = !isCheap && !!worker.brief && hasHandover(sleeper)
+      if (isTried && (await startAgain($, sleeper, reason))) return true
+      if (await send($, id, text)) return true
+      return !isTried && !!worker.brief && (await startAgain($, sleeper, reason))
+    }
+    return await wakeWith({ agentId: id, name, text, run })
   } finally {
     waking.delete(id)
   }

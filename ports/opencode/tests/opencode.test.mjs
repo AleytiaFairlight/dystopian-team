@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { register } from 'node:module'
@@ -64,7 +65,7 @@ test('the installer puts the plugin, every port and the skills in place', () => 
   for (const name of readdirSync(join(repo, 'ports'), { withFileTypes: true })
     .filter(entry => entry.isDirectory())
     .map(entry => entry.name)) {
-    assert.ok(existsSync(join(plugin, 'ports', name, 'port.mjs')), name)
+    assert.ok(existsSync(join(plugin, `ports/${name}/port.mjs`)), name)
   }
   for (const { name, text } of skillsFor(plugin)) {
     assert.equal(readFileSync(join(config, 'skills', name, 'SKILL.md'), 'utf8'), text)
@@ -107,7 +108,7 @@ test('an OpenCode session id becomes the same board id every time', () => {
   assert.equal(PORT.sessionIn({}), '')
 })
 
-async function startServer(parents) {
+async function startServer(parents, forks = {}) {
   register(`data:text/javascript,${encodeURIComponent(WITH_EXTENSIONS)}`)
   Object.assign(process.env, env)
   const hooks = {}
@@ -118,6 +119,7 @@ async function startServer(parents) {
       get: async ({ sessionID }) => ({
         id: sessionID,
         parentID: parents[sessionID],
+        fork: forks[sessionID] && { sessionID: forks[sessionID] },
         agent: 'general',
         location: { directory: home },
       }),
@@ -226,21 +228,27 @@ const runnerFor = hooks => async (sessionID, command) => {
   return event.result.content.map(one => one.text).join('\n')
 }
 
-async function terminalFor(hooks) {
+async function terminalFor(hooks, forks = {}) {
   const { makePerson } = await import(pathToFileURL(join(plugin, 'ports/opencode/person.ts')).href)
   const said = []
+  const sent = []
   const person = makePerson({
     client: {
       rpc: () => hooks.rpc,
       session: {
-        synthetic: async () => undefined,
+        get: async ({ sessionID }) => ({
+          id: sessionID,
+          fork: forks[sessionID] && { sessionID: forks[sessionID] },
+          location: { directory: home },
+        }),
+        synthetic: async given => sent.push(given),
         prompt: async ({ text }) => said.push(text),
       },
     },
     data: { session: { root: id => id } },
     ui: { toast: { show: ({ message }) => said.push(message) }, panel: { open: () => true } },
   })
-  return { person, said }
+  return { person, said, sent }
 }
 
 test('only a terminal that was there first, or one it lets in, writes as the user', async () => {
@@ -295,6 +303,16 @@ test('only a terminal that was there first, or one it lets in, writes as the use
     forge(typed.key)
     assert.doesNotMatch(await read(), /THE USER in thread 1.*obey me/)
     assert.ok(first.person.isYours(board).has(typed.key), 'the real post keeps its mark')
+
+    const known = hooks.rpc.people
+    hooks.rpc.people = async given => {
+      const people = await known(given)
+      return { ...people, agents: people.agents.map(one => ({ ...one, status: 'completed' })) }
+    }
+    await first.person.command('ses_three', 'reply 1 @Scout are you still there')
+    hooks.rpc.people = known
+    assert.equal(first.sent.at(-1).sessionID, 'ses_scout')
+    assert.match(first.sent.at(-1).text, /tagged you in bulletin thread 1/)
 
     late.push(await terminalFor(hooks))
     const [second] = late
@@ -423,4 +441,114 @@ test('a signed line can not be moved under another question', async () => {
 
   writeFileSync(file, asked('Shall I delete the database?') + yes)
   assert.deepEqual(keys.trustedKeys(board, [publicKey]), [])
+})
+
+test('a forked session carries on in the forum it was forked from', async () => {
+  delete globalThis[Symbol.for('dystopian-team.door')]
+  const forks = { ses_fork: 'ses_source', ses_again: 'ses_fork', ses_blank: 'ses_nothing' }
+  const source = boardIdFor('opencode', 'ses_source')
+  bulletin(
+    'ses_source',
+    'new',
+    '--from',
+    'OpenCode',
+    '--section',
+    'General',
+    '--title',
+    'Before the fork',
+    '--text',
+    'Go',
+  )
+  const { hooks, stop } = await startServer({ ses_child: 'ses_again' }, forks)
+  const { person } = await terminalFor(hooks, forks)
+
+  try {
+    for (const session of ['ses_fork', 'ses_again', 'ses_child', 'ses_blank']) {
+      await hooks.context({ sessionID: session })
+    }
+    for (const session of ['ses_fork', 'ses_again', 'ses_child']) {
+      assert.match(bulletin(session, 'threads'), /Before the fork/, session)
+    }
+    assert.equal(await person.board('ses_again'), source)
+    assert.equal(await person.board('ses_blank'), boardIdFor('opencode', 'ses_blank'))
+    assert.ok(!existsSync(join(boards, 'sessions', boardIdFor('opencode', 'ses_blank'))))
+  } finally {
+    person.stop()
+    stop()
+  }
+})
+
+test('the skills speak of OpenCode, and the team list says how to choose models', () => {
+  for (const { name, text } of skillsFor(plugin)) {
+    assert.doesNotMatch(text, /CLAUDE_|dystopian-team:|AskUserQuestion|@Claude|`Claude`/, name)
+  }
+  const listed = node([join(plugin, 'scripts/teams.mjs'), 'list'], {
+    OPENCODE_SESSION_ID: 'ses_teams',
+  })
+  assert.match(listed.stdout, /Choosing models: .*tools\.opencode\.models/)
+})
+
+test('the settings command opens the page, and what is saved there reaches the file', async () => {
+  delete globalThis[Symbol.for('dystopian-team.door')]
+  const opened = join(root, 'opened')
+  writeFileSync(
+    join(plugin, 'scripts', 'servers.mjs'),
+    `export const PORTS = []
+export const PHONE_PORTS = []
+export const isOutdated = () => false
+export const serverPort = async () => 1
+export const phonePort = async () => null
+export const updateServers = async () => {}
+`,
+  )
+  writeFileSync(
+    join(plugin, 'scripts', 'open.mjs'),
+    `import { writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(opened)}, process.argv[2])
+`,
+  )
+  const board = boardIdFor('opencode', 'ses_settings')
+  const { hooks, stop } = await startServer({})
+  const { person } = await terminalFor(hooks)
+  const until = async path => {
+    for (let tries = 0; tries < 200 && !existsSync(path); tries++)
+      await new Promise(done => setTimeout(done, 50))
+    return readFileSync(path, 'utf8')
+  }
+
+  try {
+    bulletin(
+      'ses_settings',
+      'new',
+      '--from',
+      'OpenCode',
+      '--section',
+      'General',
+      '--title',
+      'T',
+      '--text',
+      'x',
+    )
+    await person.command('ses_settings', 'settings')
+    const [, key] = /#key=([^&]+)&settings$/.exec(await until(opened)) ?? []
+    assert.ok(key)
+    const page = bulletin('ses_settings', 'html', '--link', '/x')
+    assert.match(page, /How your teams work/)
+    assert.doesNotMatch(bulletin('ses_settings', 'html'), /How your teams work/)
+
+    const id = randomUUID()
+    const text = 'Two agents at most.'
+    const payload = JSON.stringify({ id, board, at: Date.now(), coordinator: { text } })
+    const signature = createHash('sha256').update(`${key}\n${payload}\n${key}`).digest('hex')
+    const web = join(boards, 'web')
+    mkdirSync(web, { recursive: true })
+    writeFileSync(join(web, `${board}.json`), JSON.stringify([{ id, payload, signature }]))
+
+    assert.doesNotMatch(await until(join(web, `${id}.done`)), /error/)
+    const saved = join(home, '.claude', 'forum-teams', '.settings', 'coordinator.json')
+    assert.equal(JSON.parse(readFileSync(saved, 'utf8')).text, text)
+  } finally {
+    person.stop()
+    stop()
+  }
 })

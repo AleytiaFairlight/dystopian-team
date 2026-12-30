@@ -1,6 +1,6 @@
 import { allEmojis } from '../../scripts/emojis.mjs'
 import { MAX_TITLE } from '../../scripts/limits.mjs'
-import { isForAll } from '../claude/hooks/lib/names'
+import { isForAll } from '../../core/lib/names'
 
 export type Line = Record<string, unknown>
 

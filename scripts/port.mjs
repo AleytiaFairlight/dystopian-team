@@ -1,4 +1,5 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { PORT as claude } from '../ports/claude/port.mjs'
 import { PORT as opencode } from '../ports/opencode/port.mjs'
@@ -9,6 +10,12 @@ const START_BYTES = 128
 const PORT_LINE = /^\{"type":"port","port":"([^"]*)"\}$/
 
 const portCalled = id => KNOWN.find(one => one.id === id) ?? claude
+
+export const cacheChoices = KNOWN.flatMap(({ agentCache }) => agentCache)
+
+export const filesOfPorts = KNOWN.map(({ id }) =>
+  join(import.meta.dirname, '..', 'ports', id, 'port.mjs'),
+)
 
 export const namesOfPorts = () => KNOWN.map(one => one.name.toLowerCase())
 

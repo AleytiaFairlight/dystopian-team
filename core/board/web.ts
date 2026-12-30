@@ -1,12 +1,14 @@
 import type { EngineInterface } from 'claude-code'
 
 import { live } from '../live'
+import { port } from '../port'
 import { readWebKey, updateWebKey } from '../state'
 import { boardsFolder, currentBoard } from './files'
 import { saveMind } from './memory'
 import type { Mind } from './memory'
 import {
   saveCategory,
+  saveCoordinator,
   saveEdit,
   saveMove,
   saveName,
@@ -30,7 +32,7 @@ import type { Staff } from './staff'
 const WEB_AGE_MS = 20_000
 const REFUSE_MS = 4_000
 const reopen = () =>
-  `This page lost its connection to your ${live.app} session. Type /bulletin page in ${live.app} to open it again.`
+  `This page lost its connection to your ${port.name} session. Type /bulletin page in ${port.name} to open it again.`
 
 type Envelope = { id: string; payload: string; signature: string }
 
@@ -59,6 +61,7 @@ type Letter = {
   mind?: Mind
   shout?: { text: string }
   profile?: Profile
+  coordinator?: { text: string }
   phone?: 'on' | 'off'
   start?: NewThread
   category?: NewCategory
@@ -99,7 +102,7 @@ async function changeStaff($: EngineInterface, folder: string, id: string, staff
   await answer($, folder, id, answerFrom(saved))
   if ('error' in saved) return
   await tellStaff($, staff, saved.text).catch(() =>
-    $.ui.toast(`Couldn't tell ${live.app} about the change to the team.`),
+    $.ui.toast(`Couldn't tell ${port.name} about the change to the team.`),
   )
 }
 
@@ -120,7 +123,7 @@ async function reply(
 }
 
 async function handle($: EngineInterface, folder: string, letter: Letter): Promise<void> {
-  const { id, shout, mind, staff, permit, reaction, start, profile } = letter
+  const { id, shout, mind, staff, permit, reaction, start, profile, coordinator } = letter
   const { category, order, move, phone, rename, edit, pin } = letter
   if (edit) return answer($, folder, id, answerFrom(await saveEdit($, edit)))
   if (pin) {
@@ -136,6 +139,9 @@ async function handle($: EngineInterface, folder: string, letter: Letter): Promi
     return answer($, folder, id, answerFrom(await saveMove($, move.thread, move.section)))
   }
   if (profile) return answer($, folder, id, answerFrom(await saveProfile($, profile), 1))
+  if (coordinator) {
+    return answer($, folder, id, answerFrom(await saveCoordinator($, String(coordinator.text))))
+  }
   if (shout) {
     const error = await saveShout($, String(shout.text))
     return answer($, folder, id, answerWith(error, 1))
@@ -174,7 +180,7 @@ export async function readWeb($: EngineInterface): Promise<void> {
   }
 }
 
-export async function openPage($: EngineInterface, isForPhone = false): Promise<void> {
+export async function openPage($: EngineInterface, part?: 'phone' | 'settings'): Promise<void> {
   if (isPaging) return
   isPaging = true
   try {
@@ -184,7 +190,7 @@ export async function openPage($: EngineInterface, isForPhone = false): Promise<
     const address = stdout.trim()
     const key = (await readWebKey($)) || `${crypto.randomUUID()}${crypto.randomUUID()}`
     await updateWebKey($, () => key)
-    const opening = await openOutside($, `${address}#key=${key}${isForPhone ? '&phone' : ''}`)
+    const opening = await openOutside($, `${address}#key=${key}${part ? `&${part}` : ''}`)
     const isOpen = opening.exitCode === 0
     $.ui.toast(
       isOpen ? 'The page is open in your browser.' : `Open this in your browser: ${address}`,

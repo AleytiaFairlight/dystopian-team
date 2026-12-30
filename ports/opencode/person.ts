@@ -1,13 +1,12 @@
-import { rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 
-import { refresh } from '../claude/hooks/board/board'
-import { drawFaces } from '../claude/hooks/board/people'
-import { readWeb } from '../claude/hooks/board/web'
-import { runCommand, sendOutbox } from '../claude/hooks/command'
-import { PERSON } from '../claude/hooks/lib/names'
-import { readFaces, readRoles, readWebKey, updateUsers } from '../claude/hooks/state'
-import { boardIdFor } from '../../scripts/ids.mjs'
-import { engineFor, forumFor, turn } from './engine'
+import { refresh } from '../../core/board/board'
+import { drawFaces } from '../../core/board/people'
+import { runCommand, sendOutbox } from '../../core/command'
+import { pollForPerson } from '../../core/events'
+import { PERSON } from '../../core/lib/names'
+import { readFaces, readRoles, readWebKey, updateUsers } from '../../core/state'
+import { boardOf, boardPath, engineFor, forumFor, startWith, turn } from './engine'
 import type { Forum, Host } from './engine'
 import { codeOf, makeKey, signLine, signedPath, trustedKeys } from './keys'
 import { FORUM } from './rpc'
@@ -27,6 +26,8 @@ const valueAfter = (command: string[], flag: string) => command[command.indexOf(
 export function makePerson(context: Terminal) {
   const { publicKey, sign } = makeKey()
   const forums = new Map<string, { forum: Forum; root: string }>()
+  const boards = new Map<string, string>()
+  startWith((sessionID, text) => context.client.session.synthetic({ sessionID, text }))
   let isTaken = false
   let trusted: string[] = []
   let isChecking = false
@@ -34,9 +35,13 @@ export function makePerson(context: Terminal) {
   const server = () => context.client.rpc(FORUM)
   const say = (message: string) => context.ui.toast.show({ message })
 
-  const forumOf = (root: string) => {
-    const board = boardIdFor('opencode', root)
+  const get = (sessionID: string) => context.client.session.get({ sessionID })
+
+  const forumOf = async (root: string) => {
+    const board = boards.get(root) ?? (await boardOf(get, await get(root)))
+    if (existsSync(boardPath(board))) boards.set(root, board)
     const known = forums.get(board) ?? { forum: forumFor(board), root }
+    known.root = root
     forums.set(board, known)
     return known
   }
@@ -54,8 +59,8 @@ export function makePerson(context: Terminal) {
     },
   })
 
-  const asForum = <Value>(root: string, work: ($: ReturnType<typeof engineFor>) => Value) => {
-    const known = forumOf(root)
+  const asForum = async <Value>(root: string, work: ($: ReturnType<typeof engineFor>) => Value) => {
+    const known = await forumOf(root)
     const { forum } = known
     return turn(forum, async () => {
       const $ = engineFor(hostFor(known), forum)
@@ -71,11 +76,10 @@ export function makePerson(context: Terminal) {
     isTaken = (await server().register({ publicKey })).isTaken
     if (!isTaken) await server().ask({ publicKey })
     trusted = (await server().people({ board: '' })).keys
-    for (const { forum, root } of forums.values()) {
+    for (const { root } of forums.values()) {
       await asForum(root, async $ => {
-        if (await readWebKey($)) await readWeb($)
+        if (await readWebKey($)) await pollForPerson($)
       })
-      forum.drawn = forum.live.size
     }
   }
 
@@ -105,6 +109,7 @@ export function makePerson(context: Terminal) {
     isTaken: () => isTaken,
     isYours: (board: string) => new Set(trustedKeys(board, [publicKey, ...trusted])),
     stop: () => clearInterval(timer),
+    board: async (root: string) => (await forumOf(root)).forum.board,
     look: (root: string) =>
       asForum(root, async $ => {
         await drawFaces($)
@@ -117,7 +122,7 @@ export function makePerson(context: Terminal) {
       await asForum(root, async $ => {
         const answer = await runCommand($, words)
         await sendOutbox($)
-        if (words === 'clear') rmSync(signedPath(forumOf(root).forum.board), { force: true })
+        if (words === 'clear') rmSync(signedPath(await $.session.id()), { force: true })
         if (words && !isTaken) return say(NOT_YOURS)
         if (words) say(answer)
       })

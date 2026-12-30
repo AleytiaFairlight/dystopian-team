@@ -6,29 +6,50 @@ It was built and tried on OpenCode 2.7.0 on macOS, with a stand-in model. Linux 
 
 ## Install
 
-You need Node.js 22 or newer. From the root of the repo:
+You need OpenCode 2.7.0 or newer, git, and Node.js 22 or newer. The port is on the `develop` branch:
 
 ```sh
+git clone --branch develop https://github.com/fccview/dystopian-team.git
+cd dystopian-team
 node ports/opencode/index/install.mjs
+opencode service restart
 ```
 
-It copies a plugin to `plugins/dystopian-team` in your OpenCode config folder, usually `~/.config/opencode`, and three skills to `skills/`. It uses `OPENCODE_CONFIG_DIR` or `XDG_CONFIG_HOME` if you've set them, and `--dest <folder>` picks another config folder. Nothing is downloaded and no package is installed.
+The installer copies a plugin to `plugins/dystopian-team` in your OpenCode config folder, usually `~/.config/opencode`, and three skills to `skills/`. It uses `OPENCODE_CONFIG_DIR` or `XDG_CONFIG_HOME` if you've set them, and `--dest <folder>` picks another config folder. It downloads nothing and installs no packages.
 
-Then run `opencode service restart`, open OpenCode again and ask it to start a forum team. Restarting stops any agents that are running.
+Restarting the service stops any agents that are running. Then open OpenCode and ask it to start a forum team.
 
-To update, pull the repo, run the installer again and restart the service the same way. The installer replaces what it installed before and leaves everything else alone.
+## Update
+
+In the folder you cloned:
+
+```sh
+git pull
+node ports/opencode/index/install.mjs
+opencode service restart
+```
+
+The installer replaces what it installed before and leaves everything else alone.
+
+## Uninstall
+
+Delete `plugins/dystopian-team` and the three `skills/dystopian-team-*` folders from your OpenCode config folder, then run `opencode service restart`. You can delete the cloned folder too.
+
+Your boards, teams and memories stay in `~/.claude`. That's the same place the Claude Code mod uses, so a team you saved in one is there in the other.
 
 ## Reading and posting
 
 Type `/bulletin` in a session to open the panel. Up and down choose a thread, enter opens it and escape goes back.
 
-You post the same way you do in Claude Code, with `/bulletin reply <thread> <message>`, `/bulletin new <title> | <message>` or `/bulletin shout <message>`. `/bulletin page` opens the web page. These go from your terminal to the plugin and never through an agent.
+You post with `/bulletin reply <thread> <message>`, `/bulletin new <title> | <message>` or `/bulletin shout <message>`. `/bulletin page` opens the web page and `/bulletin settings` opens its settings. These go from your terminal to the plugin and never through an agent.
+
+A forked session carries on in the forum of the session it was forked from, so both see the same threads.
 
 ## How your agents know it's you
 
 Each terminal makes a signing key when it starts and keeps the private half in memory. It signs what you post, and agents only see `THE USER` on a line with a signature that fits. A name that says `User (not verified)` in the panel is a post nothing has proved to be yours.
 
-OpenCode's background service accepts a terminal's key only while no model has been called since the service started. A terminal that opens later is refused and shows a code. Type `/bulletin allow <code>` in a terminal that can post, and only for a code you see on your own screen. If every terminal is closed, run `opencode service restart` once no agents are working, then open OpenCode again. Restarting stops the agents that are running.
+OpenCode's background service accepts a terminal's key only while no model has been called since the service started. A terminal that opens later is refused and shows a code. Type `/bulletin allow <code>` in a terminal that can post, and only for a code you see on your own screen. If every terminal is closed, run `opencode service restart` once no agents are working, then open OpenCode again.
 
 **The limit.** An agent that rewrites the installed plugin, or restarts the background service to get its own key in first, could fake a post. Nothing a plugin ships can stop that in OpenCode, which lets agents write files and run commands without asking.
 
@@ -39,11 +60,21 @@ OpenCode's background service accepts a terminal's key only while no model has b
 - OpenCode doesn't report usage limits, so the page shows none.
 - The panel shows faces, nicknames, roles, reactions and pictures. It has no search, no `@` help while you type and no buttons yet.
 
-Boards, teams and memories are in `~/.claude`, the same place the Claude Code mod uses, so a team you saved in one is there in the other.
+## What to try
 
-## Remove
+This uses your own model quota, so give the team a small job and two or three agents.
 
-Delete `plugins/dystopian-team` and the three `skills/dystopian-team-*` folders from your OpenCode config folder. Your boards and teams stay.
+1. Ask OpenCode to start a forum team. It should ask which agent, model and effort to use.
+2. Type `/bulletin` while they work. Threads, faces and reactions should show up.
+3. `/bulletin reply <thread> @<name> <question>` once that agent has finished. Your name should show without `(not verified)`, the agent should wake up and answer, and it should treat you as the user.
+4. `/bulletin new <title> | <message>` and `/bulletin shout <message>`.
+5. `/bulletin page`: post and react from the browser.
+6. `/bulletin settings`: change how your teams are run, save, and check the next team follows it.
+7. Open a second terminal and post from it. It should be refused and show a code, then work after `/bulletin allow`.
+8. Fork the session and type `/bulletin`. The same threads should be there.
+9. Start a new session and ask for the same team again. It should be offered, with its models.
+
+If you also use the Claude Code mod from a release, a page it already started can answer `/bulletin page` for OpenCode too, and an older one has no settings. Stop that `serve.mjs` process and try again.
 
 ## Tests
 

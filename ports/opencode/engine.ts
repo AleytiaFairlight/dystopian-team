@@ -12,9 +12,13 @@ import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import type { EngineInterface } from 'claude-code'
 
-import { live } from '../claude/hooks/live'
-import { PORT } from './port.mjs'
+import { sendToLatest } from '../../core/board/messages'
+import { live } from '../../core/live'
+import { start } from '../../core/port'
+import { boardIdFor } from '../../scripts/ids.mjs'
 import { boardsFolder } from './keys'
+import { PORT } from './port.mjs'
+import type { Session } from './types'
 
 export type Agent = { id: string; type: string; cwd: string; status: 'running' | 'completed' }
 
@@ -31,8 +35,6 @@ export type Forum = {
   live: typeof live
   state: Map<string, unknown>
   agents: Map<string, Agent>
-  drawn: number
-  beat: { at: number; names: string }
 }
 
 type Ran = { exitCode: number; stdout: string; stderr: string }
@@ -42,12 +44,33 @@ const BLANK = structuredClone(live)
 
 export const forumFor = (board: string): Forum => ({
   board,
-  live: { ...structuredClone(BLANK), board, app: PORT.name },
+  live: { ...structuredClone(BLANK), board },
   state: new Map(),
   agents: new Map(),
-  drawn: -1,
-  beat: { at: 0, names: '' },
 })
+
+export const boardPath = (board: string) => join(boardsFolder(), `${board}.jsonl`)
+
+type Get = (sessionID: string) => Promise<Session>
+
+async function boardBefore(get: Get, { fork }: Session): Promise<string | undefined> {
+  if (!fork) return undefined
+  const board = boardIdFor('opencode', fork.sessionID)
+  if (existsSync(boardPath(board))) return board
+  const source = await get(fork.sessionID).catch(() => undefined)
+  return source && boardBefore(get, source)
+}
+
+export async function boardOf(get: Get, session: Session): Promise<string> {
+  const own = boardIdFor('opencode', session.id)
+  return existsSync(boardPath(own)) ? own : ((await boardBefore(get, session)) ?? own)
+}
+
+export const startWith = (send: Host['send']) =>
+  start(PORT, {
+    wake: ({ agentId, text }) => send(agentId, text).then(() => true),
+    start: async () => null,
+  })
 
 let queue: Promise<unknown> = Promise.resolve()
 
@@ -148,14 +171,14 @@ export function engineFor(host: Host, forum: Forum): EngineInterface {
     },
     session: {
       id: async () => forum.board,
-      send: async ({ to, text }: { to: { agentId: string }; text: string }) => {
-        await host.send(to.agentId, text)
-        return { isDelivered: true }
-      },
+      send: ({ to, text }: { to: { agentId: string }; text: string }) =>
+        sendToLatest(engineFor(host, forum), { to: to.agentId }, async latest => {
+          await host.send(latest, text)
+          return { isDelivered: true }
+        }),
     },
     agent: {
       list: async () => [...forum.agents.values()].map(agent => ({ ...agent, tokenCount: 0 })),
-      spawn: async () => ({ deny: 'OpenCode wakes the session it has.' }),
     },
     ui: {
       toast: (message: string) => host.toast(message),

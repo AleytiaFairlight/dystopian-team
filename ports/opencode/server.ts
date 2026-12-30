@@ -1,37 +1,28 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { refresh } from '../claude/hooks/board/board'
-import { keepOut, nudgeFor, skillNudgeFor } from '../claude/hooks/board/memory'
-import { noteFor } from '../claude/hooks/board/notes'
-import { drawFaces } from '../claude/hooks/board/people'
-import { wakeSleepers } from '../claude/hooks/board/waking'
-import { live } from '../claude/hooks/live'
-import { readUsers, updateTyped } from '../claude/hooks/state'
+import { POLL_MS, afterTool, beforeTool, pollForAgents } from '../../core/events'
+import { readUsers, updateTyped } from '../../core/state'
 import { boardIdFor } from '../../scripts/ids.mjs'
-import { engineFor, forumFor, runScript, turn, writeFile } from './engine'
+import {
+  boardOf,
+  boardPath,
+  engineFor,
+  forumFor,
+  runScript,
+  startWith,
+  turn,
+  writeFile,
+} from './engine'
 import type { Forum, Host } from './engine'
 import { ask, boardsFolder, doorOf, register, trustedKeys, vouch } from './keys'
 import { PORT } from './port.mjs'
 import { FORUM } from './rpc'
-import type { Server, ToolDone } from './types'
+import type { Server, Session, ToolDone } from './types'
 
-const POLL_MS = 1_500
-const BEAT_MS = 15_000
-const LONGEST_MS = 600_000
-const RUNS_SCRIPT = /bulletin\.mjs/
-const LONG_RUNS =
-  /(?:bulletin\.mjs["']?|\$\{?\w+\}?["']?|(?<![\w-])([\w-]+)\s*\(\)\s*\{[\s\S]*\s\1)\s+(?:wait\b|lock\b[^\n]*--wait\b)/
 const PATHS = ['command', 'path', 'filePath', 'file_path']
 
-type Place = { forum: Forum; agentId?: string }
-
-const textIn = (input: Record<string, unknown>) =>
-  PATHS.map(key => input[key])
-    .filter(one => typeof one === 'string')
-    .join('\n')
-
-const hasBoard = ({ board }: Forum) => existsSync(join(boardsFolder(), `${board}.jsonl`))
+type Place = { forum: Forum; sessionID: string; agentId?: string }
 
 export default {
   id: 'dystopian-team',
@@ -50,13 +41,17 @@ export default {
       open: () => undefined,
       ran: () => undefined,
     }
+    startWith(host.send)
 
     const trust = (forum: Forum) =>
       updateTyped(engineFor(host, forum), () => trustedKeys(forum.board, door.keys))
 
-    const forumOf = (root: string) => {
-      const forum = forums.get(root) ?? forumFor(boardIdFor('opencode', root))
-      forums.set(root, forum)
+    const get = (sessionID: string) => server.session.get({ sessionID })
+
+    const forumOf = async (root: Session) => {
+      const board = await boardOf(get, root)
+      const forum = forums.get(board) ?? forumFor(board)
+      forums.set(board, forum)
       door.forums.set(forum.board, async () => ({
         users: await readUsers(engineFor(host, forum)),
         agents: [...forum.agents.values()],
@@ -65,24 +60,25 @@ export default {
     }
 
     const find = async (sessionID: string): Promise<Place> => {
-      const session = await server.session.get({ sessionID })
+      const session = await get(sessionID)
       let root = session
-      while (root.parentID) root = await server.session.get({ sessionID: root.parentID })
-      const forum = forumOf(root.id)
-      if (root.id === sessionID) return { forum }
+      while (root.parentID) root = await get(root.parentID)
+      const forum = await forumOf(root)
+      if (root.id === sessionID) return { forum, sessionID }
       forum.agents.set(sessionID, {
         id: sessionID,
         type: session.agent ?? 'general',
         cwd: session.location.directory,
         status: 'running',
       })
-      return { forum, agentId: sessionID }
+      return { forum, sessionID, agentId: sessionID }
     }
 
-    const link = ({ forum, agentId }: Place) => {
-      if (!agentId || !hasBoard(forum)) return
-      const path = join(boardsFolder(), 'sessions', boardIdFor('opencode', agentId))
-      if (!existsSync(path)) writeFile(path, forum.board)
+    const link = ({ forum: { board }, sessionID }: Place) => {
+      const own = boardIdFor('opencode', sessionID)
+      if (own === board || !existsSync(boardPath(board))) return
+      const path = join(boardsFolder(), 'sessions', own)
+      if (!existsSync(path)) writeFile(path, board)
     }
 
     const placeOf = async (sessionID: string) => {
@@ -92,17 +88,6 @@ export default {
       const place = await known
       link(place)
       return place
-    }
-
-    const notesFor = async (forum: Forum, agentId: string | undefined, command: string) => {
-      const $ = engineFor(host, forum)
-      await trust(forum)
-      const loop = agentId ?? 'main'
-      const note = await noteFor($, agentId, command)
-      const name = (await readUsers($))[loop]
-      const nudge = name ? await nudgeFor($, loop, name) : null
-      const skillNudge = await skillNudgeFor($, loop, command)
-      return [note, nudge, skillNudge].flatMap(one => one ?? [])
     }
 
     const addNotes = async (event: ToolDone) => {
@@ -116,42 +101,26 @@ export default {
       const content = event.result?.content
       if (event.status !== 'completed' || !content) return
       const { forum, agentId } = await placeOf(event.sessionID)
-      const added = await turn(forum, () => notesFor(forum, agentId, commands))
+      const added = await turn(forum, async () => {
+        await trust(forum)
+        return afterTool(engineFor(host, forum), { agentId, command: commands })
+      })
       if (!added.length) return
       const notes = added.map(text => ({ type: 'text' as const, text }))
       event.result = { ...event.result, content: [...content, ...notes] }
     }
 
-    const beat = async (forum: Forum) => {
-      const users = await readUsers(engineFor(host, forum))
-      if (!Object.keys(users).length) return
-      const running = [...forum.agents.values()].filter(({ status }) => status === 'running')
-      const here = [PORT.name, users.main, ...running.map(({ id }) => users[id])]
-      const names = [...new Set(here.filter(one => one !== undefined))].sort()
-      const joined = names.join('\n')
-      if (joined === forum.beat.names && Date.now() - forum.beat.at < BEAT_MS) return
-      forum.beat = { at: Date.now(), names: joined }
-      const path = join(boardsFolder(), 'presence', forum.board, `${forum.board}.json`)
-      writeFile(path, JSON.stringify({ at: forum.beat.at, names }))
-    }
-
     const look = async (forum: Forum) => {
       const $ = engineFor(host, forum)
-      await refresh($)
       await trust(forum)
-      if (live.size !== forum.drawn) {
-        forum.drawn = live.size
-        await drawFaces($)
-      }
-      await beat(forum)
-      await wakeSleepers($, await $.agent.list())
+      await pollForAgents($, await $.agent.list())
     }
 
     let isLooking = false
     const timer = setInterval(() => {
       if (isLooking) return
       isLooking = true
-      const open = [...forums.values()].filter(hasBoard)
+      const open = [...forums.values()].filter(({ board }) => existsSync(boardPath(board)))
       void Promise.allSettled(open.map(forum => turn(forum, () => look(forum)))).finally(() => {
         isLooking = false
       })
@@ -183,16 +152,16 @@ export default {
 
     await server.tool.hook('execute.before', async event => {
       door.isShut = true
-      const command = typeof event.input.command === 'string' ? event.input.command : ''
-      if (RUNS_SCRIPT.test(command) && LONG_RUNS.test(command))
-        event.input = { ...event.input, timeout: LONGEST_MS }
       const place = await placeOf(event.sessionID).catch(() => null)
-      if (!place?.agentId) return
+      if (!place) return
       const { forum, agentId } = place
-      const refused = await turn(forum, () =>
-        keepOut(engineFor(host, forum), agentId, textIn(event.input)),
-      ).catch(() => null)
+      const command = typeof event.input.command === 'string' ? event.input.command : ''
+      const reads = PATHS.map(key => event.input[key])
+      const { refused, timeout } = await turn(forum, () =>
+        beforeTool(engineFor(host, forum), { agentId, command, reads }),
+      )
       if (refused) throw new Error(refused)
+      if (timeout) event.input = { ...event.input, timeout }
     })
 
     await server.tool.hook('execute.after', event => addNotes(event).catch(() => undefined))

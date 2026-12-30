@@ -240,7 +240,25 @@ test('a post that lands while the board is being read keeps its proof', async ($
   post(typed)
   files[seen] = JSON.stringify({ first: 'Slow search', shown: [last()], just: [last()] })
   const note = run(BY_HAND['typed directly'])
-  await new Promise(done => setTimeout(done, 100))
+  for (let tries = 0; tries < 200; tries++) await Promise.resolve()
   release()
   expect(await note).toContain(PROOF)
+})
+
+test('no agent changes how the teams of the user are run', async ($, on) => {
+  await forum($, on)
+  const tries = [
+    { command: 'node bulletin.mjs coordinator-text --from User --key 1 <<< "{}"' },
+    { command: 'B="/x/bulletin.mjs"; node "$B" coordinator-text --key=1 --from=User' },
+    { command: 'echo "{}" > ~/.claude/forum-teams/.settings/coordinator.json' },
+    { command: 'cd ~/.claude/forum-teams && cp /tmp/x .settings/coordinator.json' },
+    { tool: 'Write', file_path: '/home/me/.claude/forum-teams/.settings/coordinator.json' },
+  ]
+  for (const given of tries)
+    for (const agentId of [undefined, 'a']) {
+      const call = { tool: 'Bash', ...given, ...(agentId && { agentId }) }
+      expect((await $.tool.call(call as never)).deny).toContain('Only the user changes')
+    }
+  const reads = { tool: 'Bash', command: 'git log -- scripts/coordinator.mjs' }
+  expect((await $.tool.call(reads as never)).deny).toBeUndefined()
 })

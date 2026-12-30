@@ -1,27 +1,38 @@
-const settingsBox = document.querySelector('.settings-box')
-const styleRow = settingsBox.querySelector('.styles')
-const hideTeams = settingsBox.querySelector('.hide-teams')
-const settingsSave = settingsBox.querySelector('.send button')
-const settingsState = settingsBox.querySelector('.state')
-
-const cacheRow = settingsBox.querySelector('.cache-choice')
-const cachePick = cacheRow.querySelector('select')
-const cacheNote = cacheRow.querySelector('.cache-note')
+const settingsPart = name => document.querySelector(`.${name}-choice`)
 
 const CACHE_FIXED =
   'You set this yourself, in your settings or your environment, so the forum leaves it alone.'
 
-let styleWorn = 'classic'
+let settingsNow = null
 
-const tellSettings = (text, isError) => {
-  settingsState.textContent = text
-  settingsState.classList.toggle('failed', !!isError)
+const tellIn = (root, text, isError) => {
+  const state = root.querySelector('.state')
+  state.textContent = text
+  state.classList.toggle('failed', !!isError)
 }
 
-const wearStyle = id => {
-  styleWorn = id
-  for (const button of styleRow.children)
-    button.setAttribute('aria-pressed', String(button.dataset.style === id))
+const pressIn = (root, isPicked) => {
+  for (const one of root.querySelectorAll('button'))
+    one.setAttribute('aria-pressed', String(isPicked(one)))
+}
+
+const drawSample = () => {
+  if (!settingsNow) return
+  const { style, hidesTeams, styles } = settingsNow
+  const { pictures } = styles.find(({ id }) => id === style)
+  for (const image of document.querySelectorAll('.settings-sample img'))
+    image.src = pictures[Number(image.dataset.who)]
+  for (const chip of document.querySelectorAll('.settings-sample .team-chip'))
+    chip.hidden = hidesTeams
+}
+
+const drawTheme = () => {
+  const now = document.documentElement.dataset.theme ?? ''
+  pressIn(settingsPart('theme'), one => one.dataset.theme === now)
+  const theme = [...themes.options].find(one => one.value === now)?.text
+  const style = settingsNow?.styles.find(({ id }) => id === settingsNow.style)?.name
+  for (const one of document.querySelectorAll('.looks-now'))
+    one.textContent = `${theme} theme${style ? `, ${style.toLowerCase()} avatars` : ''}`
 }
 
 const styleButton = ({ id, name, pictures }) => {
@@ -38,68 +49,149 @@ const styleButton = ({ id, name, pictures }) => {
     }),
   )
   button.append(faces, name)
-  button.addEventListener('click', () => {
-    tellSettings('')
-    wearStyle(id)
-  })
   return button
 }
 
-const showCache = ({ agentCache, isCacheFixed }) => {
-  cachePick.value = agentCache ?? ''
-  cachePick.disabled = !!isCacheFixed
-  cacheNote.textContent = isCacheFixed ? CACHE_FIXED : cacheNote.dataset.note
+const drawChoices = () => {
+  if (!settingsNow) return
+  const { style, styles, hidesTeams, agentCache, isCacheFixed } = settingsNow
+  const row = settingsPart('style').querySelector('.styles')
+  if (!row.childElementCount) row.append(...styles.map(styleButton))
+  pressIn(row, one => one.dataset.style === style)
+  settingsPart('chip').querySelector('input').checked = !hidesTeams
+  const cache = settingsPart('cache')
+  if (cache) {
+    cache.querySelector('select').value = agentCache
+    cache.querySelector('select').disabled = !!isCacheFixed
+    if (isCacheFixed) tellIn(cache, CACHE_FIXED)
+  }
+  drawSample()
+  drawTheme()
 }
 
-const openSettings = async () => {
-  if (settingsBox.open) return
-  tellSettings('')
-  settingsSave.disabled = true
-  settingsBox.showModal()
+const loadSettings = async () => {
+  if (settingsNow || !document.querySelector('.view:target .settings-page')) return
 
   try {
     const response = await fetch('/styles.json')
-    if (!response.ok)
-      throw new Error(
-        `Couldn't load the settings. Type /bulletin page in ${document.body.dataset.app} to open it again.`,
-      )
-    const { style, hidesTeams, styles, ...cache } = await response.json()
-    showCache(cache)
-    styleRow.replaceChildren(...styles.map(styleButton))
-    wearStyle(style)
-    hideTeams.checked = hidesTeams
-    settingsSave.disabled = false
-  } catch (error) {
-    tellSettings(error.message, true)
+    if (!response.ok) throw new Error()
+    settingsNow = await response.json()
+    drawChoices()
+  } catch {
+    tellIn(
+      settingsPart('style'),
+      `Couldn't load the avatars. Type /bulletin page in ${document.body.dataset.app} to open it again.`,
+      true,
+    )
   }
 }
 
-settingsSave.addEventListener('click', async () => {
-  settingsSave.disabled = true
-  tellSettings('Saving...')
+const applyNow = async (root, change) => {
+  const before = settingsNow
+  settingsNow = { ...settingsNow, ...change }
+  drawChoices()
+  tellIn(root, 'Saving...')
 
   try {
-    await post({
-      profile: {
-        style: styleWorn,
-        hidesTeams: hideTeams.checked,
-        ...(cachePick.value && !cachePick.disabled && { agentCache: cachePick.value }),
-      },
-    })
+    await post({ profile: change })
+    tellIn(root, 'Saved')
     await refresh().catch(() => {})
-    settingsBox.close()
-    popup('Saved your settings.')
   } catch (error) {
-    tellSettings(error.message, true)
-  } finally {
-    settingsSave.disabled = false
+    settingsNow = before
+    drawChoices()
+    tellIn(root, error.message, true)
   }
+}
+
+const wordsIn = root => root.dataset.text
+const isUnsaved = root => {
+  const { value, dataset } = root.querySelector('textarea')
+  return dataset.was !== undefined && value !== dataset.was
+}
+const wordForms = () => [...document.querySelectorAll('.words')]
+const hasUnsaved = () => wordForms().some(isUnsaved)
+
+const drawUnsaved = () => {
+  const isLoose = wordForms().some(one => one.dataset.kind === 'coordinator' && isUnsaved(one))
+  for (const one of document.querySelectorAll('.settings-menu .unsaved')) {
+    one.hidden = !isLoose
+    one.previousElementSibling.hidden = isLoose
+  }
+}
+
+const drawSettings = () => {
+  for (const root of wordForms()) {
+    const field = root.querySelector('textarea')
+    if (isUnsaved(root) || field.dataset.was === wordsIn(root)) continue
+    field.value = field.dataset.was = wordsIn(root)
+  }
+  drawUnsaved()
+  drawChoices()
+  drawTheme()
+}
+
+const saveWords = async (root, text) => {
+  const { kind, team } = root.dataset
+  const field = root.querySelector('textarea')
+  tellIn(root, 'Saving...')
+
+  try {
+    await post(
+      kind === 'coordinator'
+        ? { coordinator: { text } }
+        : { staff: { act: 'rules', team, rules: text.split('\n') } },
+    )
+    field.dataset.was = field.value
+    await refresh().catch(() => {})
+    field.value = field.dataset.was = wordsIn(root)
+    tellIn(root, 'Saved')
+    drawUnsaved()
+  } catch (error) {
+    tellIn(root, error.message, true)
+  }
+}
+
+settingsPart('theme').addEventListener('click', event => {
+  const button = event.target.closest('button')
+  if (!button) return
+  themes.value = button.dataset.theme
+  themes.dispatchEvent(new Event('change'))
 })
-hideTeams.addEventListener('change', () => tellSettings(''))
-cachePick.addEventListener('change', () => tellSettings(''))
-settingsBox.addEventListener('click', event => {
-  if (event.target === settingsBox || event.target.closest('.me-close')) settingsBox.close()
+themes.addEventListener('change', drawTheme)
+settingsPart('style').addEventListener('click', event => {
+  const { style } = event.target.closest('button')?.dataset ?? {}
+  if (style) applyNow(settingsPart('style'), { style })
+})
+settingsPart('chip').addEventListener('change', event =>
+  applyNow(settingsPart('chip'), { hidesTeams: !event.target.checked }),
+)
+settingsPart('cache')?.addEventListener('change', event =>
+  applyNow(settingsPart('cache'), { agentCache: event.target.value }),
+)
+document.addEventListener('input', event => {
+  const root = event.target.closest('.words')
+  if (!root) return
+  tellIn(root, isUnsaved(root) ? 'Not saved yet' : '')
+  drawUnsaved()
 })
 document.addEventListener('click', event => {
-  if (event.target.closest('.settings-open')) openSettings()
+  const { target } = event
+  if (target.closest('.save-words')) {
+    const root = target.closest('.words')
+    return saveWords(root, root.querySelector('textarea').value)
+  }
+
+  const root = document.querySelector('.words[data-kind=coordinator]')
+  if (target.closest('.keep-words')) return saveWords(root, wordsIn(root))
+  if (target.closest('.usual-words')) {
+    root.querySelector('textarea').value = document.querySelector('.usual').content.textContent
+    tellIn(root, 'This is the default. Save it to use it.')
+    drawUnsaved()
+  }
 })
+addEventListener('beforeunload', event => {
+  if (hasUnsaved()) event.preventDefault()
+})
+addEventListener('hashchange', loadSettings)
+drawSettings()
+loadSettings()

@@ -1,12 +1,19 @@
 import type { EngineInterface } from 'claude-code'
 
 import { nestedIn, pathOf } from '../../../../scripts/nesting.mjs'
-import type { Category, Thread } from '../../types'
-import { openPage } from '../board/web'
-import { colorOf } from '../lib/looks'
-import { wordsOf } from '../lib/search'
-import { clock, counted, oneLine } from '../lib/text'
-import { ORDERS, imagesOf, messagesOf, newestFirst, placesOf, summaryOf } from '../lib/threads'
+import type { Category, Thread } from '../../../../types'
+import { openPage } from '../../../../core/board/web'
+import { colorOf } from '../../../../core/lib/looks'
+import { wordsOf } from '../../../../core/lib/search'
+import { clock, counted, oneLine } from '../../../../core/lib/text'
+import {
+  ORDERS,
+  imagesOf,
+  messagesOf,
+  newestFirst,
+  placesOf,
+  summaryOf,
+} from '../../../../core/lib/threads'
 import {
   readIsWhole,
   readOrder,
@@ -16,7 +23,7 @@ import {
   updateIsWhole,
   updateOrder,
   updateSection,
-} from '../state'
+} from '../../../../core/state'
 import { NewThread, Usage } from './parts'
 import { Avatar, Role } from './people'
 import { Questions } from './questions'

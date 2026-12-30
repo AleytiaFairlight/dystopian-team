@@ -1,20 +1,13 @@
-const phoneBox = document.querySelector('.phone-box')
-const phoneCode = phoneBox.querySelector('.qr')
-const phoneLink = phoneBox.querySelector('.phone-link')
-const phoneTunnel = phoneBox.querySelector('input')
-const phoneOff = phoneBox.querySelector('.phone-off')
-const phoneState = phoneBox.querySelector('.state')
+const phonePart = name => document.querySelector(`.phone ${name}`)
 const TUNNEL = 'bulletin-tunnel'
 
 let phoneAt = null
+let isPhoneAsked = false
 
-const tellPhone = (text, isError) => {
-  phoneState.textContent = text
-  phoneState.classList.toggle('failed', !!isError)
-}
+const tellPhone = (text, isError) => tellIn(document.querySelector('.phone'), text, isError)
 
 const tunnelled = () => {
-  const given = phoneTunnel.value.trim()
+  const given = phonePart('input').value.trim()
   if (!given) return null
 
   try {
@@ -26,61 +19,68 @@ const tunnelled = () => {
 }
 
 const drawPhone = () => {
-  phoneCode.replaceChildren()
-  phoneLink.hidden = true
+  phonePart('.phone-open').hidden = !phoneAt
+  phonePart('.phone-on').hidden = !!phoneAt
   if (!phoneAt) return
   const { origin, path, port } = phoneAt
-  phoneBox.querySelector('.phone-port').textContent = `http://localhost:${port}`
   const start = tunnelled() ?? origin
+  const link = phonePart('.phone-link')
+  phonePart('.phone-port').textContent = `http://localhost:${port}`
+  phonePart('.qr').replaceChildren()
+  link.hidden = !start
   if (!start) return tellPhone("This computer isn't on a network. Use a tunnel.", true)
-  tellPhone('')
-  const address = `${start}${path}#key=${secret}`
-  phoneLink.href = address
-  phoneLink.textContent = start
-  phoneLink.hidden = false
-  const code = qrOf(address)
-  if (code) phoneCode.append(code)
+  link.href = `${start}${path}#key=${secret}`
+  link.textContent = start
+  const code = qrOf(link.href)
+  if (code) phonePart('.qr').append(code)
 }
 
 const openPhone = async () => {
-  if (phoneBox.open) return
-  phoneAt = null
-  phoneTunnel.value = localStorage.getItem(TUNNEL) ?? ''
-  phoneOff.disabled = true
-  drawPhone()
+  isPhoneAsked = true
+  phonePart('.phone-on').disabled = true
   tellPhone('Starting...')
-  phoneBox.showModal()
 
   try {
     phoneAt = JSON.parse(await post({ phone: 'on' }))
-    phoneOff.disabled = false
+    tellPhone('')
     drawPhone()
+    await refresh().catch(() => {})
   } catch (error) {
     tellPhone(error.message, true)
+  } finally {
+    phonePart('.phone-on').disabled = false
   }
 }
 
-phoneTunnel.addEventListener('input', () => {
-  localStorage.setItem(TUNNEL, phoneTunnel.value.trim())
-  drawPhone()
-})
-phoneOff.addEventListener('click', async () => {
-  phoneOff.disabled = true
+const closePhone = async () => {
+  phonePart('.phone-off').disabled = true
 
   try {
-    popup(await post({ phone: 'off' }))
-    phoneBox.close()
+    const said = await post({ phone: 'off' })
+    phoneAt = null
+    drawPhone()
+    tellPhone(said)
+    await refresh().catch(() => {})
   } catch (error) {
-    phoneOff.disabled = false
     tellPhone(error.message, true)
+  } finally {
+    phonePart('.phone-off').disabled = false
   }
+}
+
+const showPhone = () => {
+  const isHere = location.hash === '#settings-phone'
+  const isOn = document.querySelector('.phone').dataset.on === 'true'
+  if (isHere && secret && !isPhoneAsked && (isOn || opened.has('phone'))) openPhone()
+}
+
+phonePart('input').value = localStorage.getItem(TUNNEL) ?? ''
+phonePart('input').addEventListener('input', event => {
+  localStorage.setItem(TUNNEL, event.target.value.trim())
+  drawPhone()
 })
-phoneBox.addEventListener('click', event => {
-  if (event.target === phoneBox || event.target.closest('.me-close')) phoneBox.close()
-})
-document.addEventListener('click', event => {
-  if (!event.target.closest('.me-phone')) return
-  settingsBox.close()
-  openPhone()
-})
-if (wantsPhone && secret) openPhone()
+phonePart('.phone-on').addEventListener('click', openPhone)
+phonePart('.phone-off').addEventListener('click', closePhone)
+addEventListener('hashchange', showPhone)
+drawPhone()
+showPhone()

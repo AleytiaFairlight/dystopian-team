@@ -25,12 +25,11 @@ const COPIED = [
   'LICENSE',
   '.claude-plugin/plugin.json',
   'scripts',
+  'core',
   'types',
   ...readdirSync(join(repo, 'ports'), { withFileTypes: true })
     .filter(entry => entry.isDirectory())
     .flatMap(({ name }) => ['port.mjs', 'port.d.mts'].map(file => `ports/${name}/${file}`)),
-  'ports/claude/hooks',
-  'ports/claude/types',
   ...readdirSync(join(repo, 'ports/opencode'))
     .filter(name => !['index', 'tests'].includes(name))
     .map(name => `ports/opencode/${name}`),
@@ -112,4 +111,5 @@ if (textOf(oldCommand).includes(OLD_COMMAND)) rmSync(oldCommand)
 
 console.log(`Installed Dystopian Team for OpenCode in ${target}`)
 console.log(`Skills: ${skills.map(({ name }) => name).join(', ')}`)
-console.log('Restart OpenCode, then ask it to start a forum. Type /bulletin to read along.')
+console.log('Now run "opencode service restart", open OpenCode and ask it to start a forum team.')
+console.log('Type /bulletin to read along.')

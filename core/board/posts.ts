@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Thread, Writing } from '../../types'
-import { withRealNames } from '../../../../scripts/nicknames.mjs'
+import { withRealNames } from '../../scripts/nicknames.mjs'
 import { live } from '../live'
 import { PLACE_FOR_USER, isForAll, isNamed, nicknamesIn, same, withoutCode } from '../lib/names'
 import { messagesOf } from '../lib/threads'
@@ -244,6 +244,11 @@ export async function saveProfile($: EngineInterface, profile: Profile): Promise
   const result = await runBulletin($, args)
   await drawFaces($)
   return outcomeOf(result, 200)
+}
+
+export async function saveCoordinator($: EngineInterface, text: string): Promise<Outcome> {
+  const args = ['coordinator-text', ...(await asPerson($))]
+  return outcomeOf(await runBulletin($, args, JSON.stringify({ text })), 200)
 }
 
 export async function savePhone($: EngineInterface, isOn: boolean): Promise<Outcome> {

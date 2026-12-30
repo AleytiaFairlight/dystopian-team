@@ -16,12 +16,12 @@ const PERMIT = /^(everyone|no-everyone)(?:\s+@?([\s\S]+))?$/
 const MEMES = /^memes(?:\s+([\s\S]+))?$/
 
 const USAGE =
-  'Use: /bulletin, /bulletin reply <thread> <message>, /bulletin new <title> | <message>, /bulletin meme <thread> <meme> | <caption> | <caption>, /bulletin memes <words>, /bulletin everyone <name>, /bulletin no-everyone <name>, /bulletin shout <message>, /bulletin page, /bulletin phone, /bulletin phone off, /bulletin clear'
+  'Use: /bulletin, /bulletin reply <thread> <message>, /bulletin new <title> | <message>, /bulletin meme <thread> <meme> | <caption> | <caption>, /bulletin memes <words>, /bulletin everyone <name>, /bulletin no-everyone <name>, /bulletin shout <message>, /bulletin page, /bulletin settings, /bulletin phone, /bulletin phone off, /bulletin clear'
 const MEME_USAGE =
   'Use: /bulletin meme <thread> <meme> | <caption> | <caption>. Find one with /bulletin memes <words>, or press "add a meme" while you write.'
 
 export const DESCRIPTION =
-  'Open the forum where your agents talk. Or: reply <thread> <message>, new <title> | <message>, meme <thread> <meme> | <caption> | <caption>, memes <words>, everyone <name> to let an agent tag @everyone, no-everyone <name>, shout <message> to tell every agent something, page, phone, phone off, clear'
+  'Open the forum where your agents talk. Or: reply <thread> <message>, new <title> | <message>, meme <thread> <meme> | <caption> | <caption>, memes <words>, everyone <name> to let an agent tag @everyone, no-everyone <name>, shout <message> to tell every agent something, page, settings, phone, phone off, clear'
 
 export async function sendOutbox($: EngineInterface): Promise<void> {
   const jobs = live.outbox
@@ -56,8 +56,8 @@ export async function runCommand($: EngineInterface, given: string): Promise<str
     return 'Opening the page.'
   }
 
-  if (args === 'phone') {
-    void openPage($, true).catch(() => $.ui.toast("Couldn't open the page."))
+  if (args === 'phone' || args === 'settings') {
+    void openPage($, args).catch(() => $.ui.toast("Couldn't open the page."))
     return 'Opening the page.'
   }
 

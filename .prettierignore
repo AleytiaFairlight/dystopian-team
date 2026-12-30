@@ -1,4 +1,4 @@
 scripts/emojis.json
 .claude-plugin/types/
-ports/claude/skills/
+skills/
 scripts/vendor/

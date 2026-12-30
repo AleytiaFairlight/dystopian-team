@@ -1,6 +1,7 @@
 export type Session = {
   id: string
   parentID?: string
+  fork?: { sessionID: string }
   agent?: string
   location: { directory: string }
 }
@@ -46,6 +47,7 @@ export type Terminal = {
     rpc: (definition: object) => Forums
     session: {
       synthetic: (given: { sessionID: string; text: string }) => Promise<unknown>
+      get: (given: { sessionID: string }) => Promise<Session>
       prompt: (given: { sessionID: string; text: string }) => Promise<unknown>
     }
   }

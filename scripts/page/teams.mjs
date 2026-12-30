@@ -13,6 +13,7 @@ import {
   paneBoxes,
   paneRow,
   sendRow,
+  wordsForm,
 } from './parts.mjs'
 import { slug } from './people.mjs'
 import { relationsPane } from './relations.mjs'
@@ -40,7 +41,7 @@ function crewsIn(team) {
   return others.length ? [...crews, { crew: others }] : crews
 }
 
-const teamId = team => `team-${slug(team.slug)}`
+export const teamId = team => `team-${slug(team.slug)}`
 
 const crewId = (team, boss) => `group-${slug(team.slug)}-${slug(boss.name)}`
 
@@ -312,10 +313,24 @@ export function teamsView(forum) {
     `
   }
 
+  const rulesBox = ({ name, rules = [] }) => html`
+    <div class="box rules answer">
+      <h3>Rules of this team</h3>
+      <div class="setting wide">
+        <div class="setting-about">
+          <p>One rule per line. The coordinator puts them in every member's brief, and they win over <a href="#settings-teams">how your teams are run</a>.</p>
+          <p class="small">For this team only, on every board.</p>
+        </div>
+        ${wordsForm({ kind: 'rules', team: name, text: rules.join('\n'), rows: 6, label: 'Rules of this team' })}
+      </div>
+    </div>
+  `
+
   const teamPage = team => html`
     <section class="view" id="${teamId(team)}">
       ${crumbs('<a href="#teams">Teams</a>', escape(team.name))}
       ${teamBox(team)}
+      ${download && rulesBox(team)}
     </section>
   `
 

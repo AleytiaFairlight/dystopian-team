@@ -1,5 +1,5 @@
 import { filesIn, imagesIn } from './forum.mjs'
-import { counted, html } from './html.mjs'
+import { counted, escape, html } from './html.mjs'
 
 export const crumbs = (...parts) =>
   `<p class="crumbs">${['<a href="#top">Forum</a>', ...parts].join(' &raquo; ')}</p>`
@@ -112,3 +112,14 @@ export const LOCKED =
 
 export const NOT_EDITABLE =
   '<p class="small locked">To edit or delete anything here, open this page from the board with "open as web page", or type /bulletin page.</p>'
+
+export const wordsForm = ({ kind, team = '', text, rows, label }) => html`
+  <div class="words" data-kind="${kind}" data-team="${escape(team)}" data-text="${escape(text)}">
+    <textarea class="own" rows="${String(rows)}" aria-label="${escape(label)}"></textarea>
+    <div class="send">
+      <button type="button" class="button save-words">Save</button>
+      ${kind === 'coordinator' && '<button type="button" class="button usual-words">Back to the default</button>'}
+      <span class="small state own" role="status"></span>
+    </div>
+  </div>
+`

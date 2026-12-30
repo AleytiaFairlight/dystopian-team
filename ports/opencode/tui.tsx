@@ -2,8 +2,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { For, Show, createSignal, onCleanup } from 'solid-js'
 
-import { colorOf, fit } from '../claude/hooks/lib/looks'
-import { nicknamesIn } from '../claude/hooks/lib/names'
+import { colorOf, fit } from '../../core/lib/looks'
+import { nicknamesIn } from '../../core/lib/names'
 import {
   build,
   keyLines,
@@ -12,9 +12,8 @@ import {
   parse,
   shoutsOf,
   summaryOf,
-} from '../claude/hooks/lib/threads'
-import { counted } from '../claude/hooks/lib/text'
-import { boardIdFor } from '../../scripts/ids.mjs'
+} from '../../core/lib/threads'
+import { counted } from '../../core/lib/text'
 import { withNicknames } from '../../scripts/nicknames.mjs'
 import { boardsFolder, signedPath } from './keys'
 import { PANEL, makePerson } from './person'
@@ -92,10 +91,6 @@ function Post(props: { post: Message; yours: Signed; cast: Cast; room: number })
 }
 
 function Forum(props: { panel: Panel; context: Terminal; person: Person }) {
-  const board = () => {
-    const session = props.panel.sessionID
-    return boardIdFor('opencode', props.context.data.session.root(session) ?? session)
-  }
   const [threads, setThreads] = createSignal<Thread[]>([])
   const [shouts, setShouts] = createSignal<Message[]>([])
   const [yours, setYours] = createSignal<Signed>(new Map())
@@ -106,11 +101,13 @@ function Forum(props: { panel: Panel; context: Terminal; person: Person }) {
   const opened = () => threads().find(one => one.id === openId())
   let seen = ''
 
-  const refresh = () => {
+  const refresh = async () => {
     setTaken(props.person.isTaken())
-    const id = board()
+    const session = props.panel.sessionID
+    const root = props.context.data.session.root(session) ?? session
+    const id = await props.person.board(root)
     const path = join(boardsFolder(), `${id}.jsonl`)
-    const next = `${sizeOf(path)} ${sizeOf(signedPath(id))} ${props.person.isTaken()}`
+    const next = `${id} ${sizeOf(path)} ${sizeOf(signedPath(id))} ${props.person.isTaken()}`
     if (next === seen) return
     seen = next
     const events = sizeOf(path)
@@ -120,14 +117,11 @@ function Forum(props: { panel: Panel; context: Terminal; person: Person }) {
     setYours(new Map([...props.person.isYours(id)].map(key => [key, first.get(key)])))
     setThreads(build(events).sort(newestFirst))
     setShouts(shoutsOf(events).slice(-SHOUTS))
-    const session = props.panel.sessionID
-    void props.person
-      .look(props.context.data.session.root(session) ?? session)
-      .then(setCast)
-      .catch(() => undefined)
+    setCast(await props.person.look(root))
   }
-  refresh()
-  const timer = setInterval(refresh, REFRESH_MS)
+  const tick = () => void refresh().catch(() => undefined)
+  tick()
+  const timer = setInterval(tick, REFRESH_MS)
   onCleanup(() => clearInterval(timer))
 
   const move = (step: number) => {

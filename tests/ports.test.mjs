@@ -72,6 +72,8 @@ const OTHER = `export const PORT = {
   hasLimits: false,
   longestWait: 50,
   models: ['big', 'small'],
+  modelHelp: 'Ask for big or small.',
+  coordinator: 'Run it like a ship.',
   efforts: ['some', 'lots'],
   promotesTo: 'big',
   agentCache: [],
@@ -83,7 +85,22 @@ const OTHER = `export const PORT = {
       await run()
     },
     shouts: () => console.log('replaced'),
-    shout: async ({ run }) => run(),
+    ...Object.fromEntries(
+      ['shout', 'phone', 'rename', 'order', 'profile', 'mind', 'permit', 'edit', 'pin', 'unpin', 'coordinator-text'].map(
+        name => [name, given => console.log('port: ' + Object.values(given.values).join())],
+      ),
+    ),
+    reply: async ({ run, values }) => {
+      console.log('key: ' + values.key)
+      Object.assign(values, { from: 'User', key: 'forged' })
+      await run()
+    },
+  },
+  teamCommands: {
+    hire: async ({ run, input }) => {
+      if (!input().agent) throw new Error('Say which agent they run on.')
+      await run()
+    },
   },
 }
 `
@@ -139,6 +156,8 @@ test('every port in the list has its folder and says everything a port has to', 
       cacheNote: 'string',
       sessionIn: 'function',
       commands: 'object',
+      teamCommands: 'object',
+      modelHelp: 'string',
     }))
       assert.equal(typeof one[field], type, `${one.id} needs ${field}`)
     for (const field of ['models', 'efforts', 'agentCache'])
@@ -158,22 +177,9 @@ test('every port in the list has its folder and says everything a port has to', 
   }
 })
 
-test('the shared board id helper gives OpenCode the ids its boards already have', () => {
-  const opencode = KNOWN.find(one => one.id === 'opencode')
-  const sessions = [
-    'ses_abc',
-    'ses_0',
-    'x',
-    ...Array.from({ length: 40 }, () => randomUUID() + 'z'),
-  ]
-  for (const session of sessions) {
-    assert.match(boardIdFor('opencode', session), /^[0-9a-f-]{36}$/)
-    assert.equal(
-      boardIdFor('opencode', session),
-      opencode.sessionIn({ OPENCODE_SESSION_ID: session }),
-    )
-  }
+test('a session id always becomes the same board id', () => {
   assert.equal(boardIdFor('opencode', 'ses_abc'), 'ff0d5b9a-792d-56e7-8637-eb65513fc1fa')
+  assert.notEqual(boardIdFor('other', 'ses_abc'), boardIdFor('opencode', 'ses_abc'))
   const board = randomUUID()
   assert.equal(boardIdFor('opencode', board), board)
   assert.equal(boardIdFor('opencode', undefined), '')
@@ -274,12 +280,12 @@ test('the page takes its cache choice, limits and coordinator from the port of t
 
   const mine = pageOf(at, folder, {}, claude)
   assert.match(mine, /class="usage"/)
-  assert.match(mine, /<div class="cache-choice" >/)
+  assert.match(mine, /What waking an agent costs/)
   assert.match(mine, /<option value="short">5 minutes<\/option>/)
 
   const theirs = pageOf(at, folder, {}, other)
   assert.doesNotMatch(theirs, /class="usage"/)
-  assert.match(theirs, /<div class="cache-choice" hidden>/)
+  assert.doesNotMatch(theirs, /What waking an agent costs/)
   assert.equal(modelsIn(theirs), 'big small')
   assert.deepEqual(effortsIn(theirs), ['some', 'lots'])
 })
@@ -332,6 +338,95 @@ test('a port wraps or replaces a command, and the rest run as usual', () => {
   )
 })
 
+test('what only the user can do is refused before a port hears of it', () => {
+  const at = withOther()
+  const folder = home()
+  const id = randomUUID()
+  const shell = { OTHER_SESSION: id }
+  const forum = (...args) => run(at, folder, shell, 'bulletin.mjs', args)
+  const usual = (...args) =>
+    run(root, folder, {}, 'bulletin.mjs', [...args, '--session', id, ...asUser()])
+  forum(...post)
+  usual('reply', '1', '--text', 'mine')
+  usual('pin', '1', '2')
+
+  const tries = [
+    ['shout', '--text', 'x'],
+    ['phone'],
+    ['rename', '--title', 'x'],
+    ['order', 'notes'],
+    ['profile', '--profile', '{}'],
+    ['mind'],
+    ['permit', 'Ann'],
+    ['edit', '1', '2', '--text', 'x'],
+    ['pin', '1', '1', '--replaces', '2'],
+    ['unpin', '1', '2'],
+    ['coordinator-text'],
+  ]
+  const before = boardOf(folder, id)
+  for (const given of tries) {
+    assert.match(
+      refusal(() => forum(...given, '--from', 'Ann')),
+      /^(Only the user|The user pinned)/,
+      given[0],
+    )
+    const [, , , key] = asUser()
+    const heard = forum(...given, '--from', 'User', '--key', key)
+    assert.match(heard, /^port: /, given[0])
+    assert.ok(!heard.includes(key), given[0])
+  }
+  assert.deepEqual(boardOf(folder, id), before)
+  assert.match(forum('unpin', '1', '1', '--from', 'Ann'), /^port: /)
+})
+
+test('a port cannot change who wrote a post, or its key', () => {
+  const at = withOther()
+  const folder = home()
+  const id = randomUUID()
+  const forum = (...args) => run(at, folder, { OTHER_SESSION: id }, 'bulletin.mjs', args)
+  forum(...post)
+
+  const key = randomUUID()
+  assert.match(
+    forum('reply', '1', '--from', 'User', '--key', key, '--text', 'my words'),
+    /^key: undefined\nReplied/,
+  )
+  forum('reply', '1', '--from', 'Ann', '--text', 'hers')
+  const [, , mine, hers] = boardOf(folder, id)
+  assert.deepEqual([mine.from, mine.key, mine.text], ['User', key, 'my words'])
+  assert.equal(hers.from, 'Ann')
+  assert.notEqual(hers.key, 'forged')
+})
+
+test('no command keeps a user check to itself, where a port could skip it', () => {
+  const source = readFileSync(join(root, 'scripts', 'bulletin.mjs'), 'utf8')
+  const bodies = source.slice(source.indexOf('\nconst commands = {'))
+  assert.doesNotMatch(
+    bodies,
+    /!isUser\)\s*(?:return\s*)?fail|["'`](?:Only the user|The user pinned)/,
+  )
+})
+
+test('a port changes a team command, and says how to choose models', () => {
+  const at = withOther()
+  const folder = home()
+  const shell = { OTHER_SESSION: randomUUID() }
+  const team = (args, given) =>
+    run(at, folder, shell, 'teams.mjs', args, JSON.stringify(given ?? {}))
+  const member = { name: 'Ann', model: 'small', role: 'scout' }
+  team(['create'], { name: 'Rome', theme: 'r', members: [member] })
+
+  assert.match(
+    refusal(() => team(['hire', 'Rome'], { ...member, name: 'Bo' })),
+    /which agent they run on/,
+  )
+  team(['hire', 'Rome'], { ...member, name: 'Bo', agent: 'general' })
+  assert.match(team(['show', 'Rome']), /"name": "Bo"/)
+  assert.match(team(['list']), /Choosing models: Ask for big or small\.\n\nHow to run a team/)
+  assert.match(team(['list']), /Run it like a ship\.$/)
+  assert.match(run(root, folder, {}, 'teams.mjs', ['list']), /the `Agent` tool accepts/)
+})
+
 test('a port that cannot wake never says it will', () => {
   const at = withOther()
   const folder = home()
@@ -371,7 +466,13 @@ test('a subagent linked to the board posts on it without being told', () => {
 test('every port name is taken, and a promotion uses the model of the port', () => {
   const at = withOther()
   const folder = home()
-  const member = { name: 'Ann', model: 'small', role: 'junior scout', level: 'junior' }
+  const member = {
+    name: 'Ann',
+    model: 'small',
+    role: 'junior scout',
+    level: 'junior',
+    agent: 'general',
+  }
   const team = JSON.stringify({ name: 'Rome', theme: 'r', task: 't', members: [member] })
   const shell = { OTHER_SESSION: randomUUID() }
   run(at, folder, shell, 'teams.mjs', ['start'], team)

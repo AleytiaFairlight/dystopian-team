@@ -12,8 +12,7 @@ import {
   problemWith,
   styleOf,
 } from './faces.mjs'
-import { PORT as claude } from '../ports/claude/port.mjs'
-import { namesOfPorts } from './port.mjs'
+import { cacheChoices, namesOfPorts } from './port.mjs'
 
 const LONGEST_NAME = 24
 const NAME = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N} ._'-]*[\p{L}\p{M}\p{N}.])?$/u
@@ -49,7 +48,7 @@ const firstAvatar = () => {
   return looksFor(seed, 0)[[...seed].reduce((sum, one) => sum + one.codePointAt(0), 0) % 16]
 }
 
-const CACHES = claude.agentCache.map(({ id }) => id)
+const CACHES = cacheChoices.map(({ id }) => id)
 
 export const isCacheFixed = folder => {
   try {
@@ -194,7 +193,7 @@ export function stylesFor(folder) {
     style: person.style,
     hidesTeams: person.hidesTeams,
     agentCache: person.agentCache,
-    caches: claude.agentCache,
+    caches: cacheChoices,
     isCacheFixed: isCacheFixed(folder),
     styles: FACE_STYLES.map(id => ({
       id,

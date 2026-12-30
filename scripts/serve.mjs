@@ -18,7 +18,7 @@ import { MAX_FILE_BYTES, fileAt, saveUpload } from './files.mjs'
 import { memesIn, pictureOf } from './memes.mjs'
 import { avatarsFor, personStamp, stylesFor } from './person.mjs'
 import { boardFor, boardsIn, cookieFor, readPhone } from './phone.mjs'
-import { KNOWN, portOfBoard } from './port.mjs'
+import { filesOfPorts, portOfBoard } from './port.mjs'
 import { onlineIn } from './presence.mjs'
 import { PORTS, isOutdated } from './servers.mjs'
 import { MANIFEST, SERVER } from './version.mjs'
@@ -377,7 +377,7 @@ const CODE = [
     'port.mjs',
     'servers.mjs',
   ].map(name => join(import.meta.dirname, name)),
-  ...KNOWN.map(({ id }) => join(import.meta.dirname, '..', 'ports', id, 'port.mjs')),
+  ...filesOfPorts,
   MANIFEST,
 ]
 const codeStamp = () => CODE.map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0)

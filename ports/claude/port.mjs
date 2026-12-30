@@ -5,6 +5,8 @@ export const PORT = {
   hasLimits: true,
   longestWait: 9 * 60_000,
   models: ['opus', 'sonnet', 'haiku', 'fable'],
+  modelHelp:
+    'Offer the models the `Agent` tool accepts, with the one you recommend first. If the person wants an exact version, save that, and add `Runs on: <model>` to the brief, on a line of its own.',
   efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   promotesTo: 'sonnet',
   agentCache: [
@@ -15,4 +17,5 @@ export const PORT = {
     'How long waking a finished agent stays cheap. 1 hour costs a bit more per step and saves most when agents wait for each other. Agents that start from now on use it.',
   sessionIn: env => env.CLAUDE_CODE_SESSION_ID ?? '',
   commands: {},
+  teamCommands: {},
 }
