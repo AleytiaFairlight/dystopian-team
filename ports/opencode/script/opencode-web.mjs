@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const BULLETIN = join(HERE, 'bulletin.mjs')
+const TEAMS = join(HERE, 'teams.mjs')
 const FOLDER = join(homedir(), '.claude', 'bulletins')
 const WEB = join(FOLDER, 'web')
 const same = (one, two) => String(one).toLowerCase() === String(two).toLowerCase()
@@ -44,9 +45,9 @@ export function verifyWebSignature(key, payload, signature) {
   return timingSafeEqual(Buffer.from(expected), Buffer.from(signature))
 }
 
-function run(args, input) {
+function invoke(file, args, input) {
   try {
-    const stdout = execFileSync(process.execPath, [BULLETIN, ...args], {
+    const stdout = execFileSync(process.execPath, [file, ...args], {
       encoding: 'utf8',
       input,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -60,6 +61,9 @@ function run(args, input) {
     }
   }
 }
+
+const run = (args, input) => invoke(BULLETIN, args, input)
+const runTeams = (args, input) => invoke(TEAMS, args, input)
 
 const messageOf = result => result.stderr || result.stdout || 'The forum command failed.'
 const userArgs = (board, key) => ['--session', board, '--from', 'User', '--key', key]
@@ -162,6 +166,29 @@ function startThread(board, start) {
   return { post: found ? Number(found[1]) : result.stdout }
 }
 
+const STAFF_ACTS = ['hire', 'open', 'leave', 'rehire', 'close', 'rename', 'nickname']
+const UNCHANGED_TEAM = 'The team was not changed.'
+
+function staffDetails(staff) {
+  const { act, how, reason, person, replacement, lead, title, badge } = staff
+  if (act === 'nickname') return { nickname: title }
+  if (act === 'rename') return { name: title, badge, lead }
+  if (act === 'hire') return person
+  return act === 'leave' ? { how, reason, replacement } : {}
+}
+
+function changeStaff(staff) {
+  const { act, team, name = '', opening = '', person } = staff ?? {}
+  if (!team) return { error: UNCHANGED_TEAM }
+  const wanted = act === 'hire' ? (person?.name ? 'hire' : 'open') : act
+  if (!STAFF_ACTS.includes(wanted)) return { error: UNCHANGED_TEAM }
+  const whole = act === 'hire' || act === 'rename'
+  const who = act === 'close' ? [opening] : whole ? [] : [name]
+  const result = runTeams([wanted, team, ...who], JSON.stringify(staffDetails(staff)))
+  if (!result.ok) return { error: (messageOf(result) || UNCHANGED_TEAM).slice(0, 300) }
+  return { post: result.stdout }
+}
+
 /** Apply a letter from the web page as User. Returns { post } on success or { error } to show in the page. */
 export function performUserAction(board, letter) {
   if (letter.phone) return { error: 'Phone access is not available in the OpenCode port yet.' }
@@ -238,9 +265,9 @@ export function performUserAction(board, letter) {
     ])
     return result.ok ? { post: Number(post) } : failed("Your reaction wasn't saved", result)
   }
+  if (letter.staff) return changeStaff(letter.staff)
   if (letter.start) return startThread(board, letter.start)
-  if (letter.mind || letter.staff)
-    return { error: 'This action is not available in the OpenCode port yet.' }
+  if (letter.mind) return { error: 'This action is not available in the OpenCode port yet.' }
   if (letter.thread !== undefined) return reply(board, letter)
   return { error: 'The forum did not understand that action.' }
 }

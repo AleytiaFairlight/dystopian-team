@@ -307,6 +307,87 @@ test('/bulletin helper and the browser reply box post as User', async () => {
     const read = run(scripts, home, rootId, 'bulletin.mjs', ['read', '1', '--session', board])
     assert.ok(read.includes('Hello from the reply box'))
     assert.ok(read.includes('User'))
+
+    const teamInput = JSON.stringify({
+      name: 'Test Team',
+      theme: 'No theme',
+      task: 'Test the team page',
+      handling: 'look only',
+      members: [
+        {
+          name: 'Alice',
+          role: 'scout',
+          agent: 'general',
+          model: 'opencode-go/test-chat',
+          effort: 'high',
+          gender: 'female',
+          character: 'curious',
+        },
+      ],
+    })
+    run(scripts, home, rootId, 'teams.mjs', ['start'], teamInput)
+    const teamFile = join(home, '.claude', 'forum-teams', 'test-team.json')
+    const readTeam = () => JSON.parse(readFileSync(teamFile, 'utf8'))
+    const staff = async body => {
+      const response = await send({ staff: body })
+      const text = await response.text()
+      assert.equal(response.status, 200, text)
+      return text
+    }
+
+    assert.match(
+      await staff({ act: 'hire', team: 'Test Team', person: { role: 'Scout', model: 'general' } }),
+      /Opening \w+ for a Scout on general/,
+    )
+    const opening = readTeam().openings[0].id
+    assert.match(
+      await staff({ act: 'close', team: 'Test Team', opening }),
+      /The opening for a Scout is gone\./,
+    )
+    assert.deepEqual(readTeam().openings, [])
+    assert.match(
+      await staff({
+        act: 'hire',
+        team: 'Test Team',
+        person: {
+          name: 'Bob',
+          role: 'Scout',
+          model: 'general',
+          gender: 'male',
+          character: 'eager',
+          reportsTo: 'Alice',
+        },
+      }),
+      /Bob joined Test Team as Scout/,
+    )
+    assert.equal(readTeam().members.find(one => one.name === 'Bob').reportsTo, 'Alice')
+    assert.match(
+      await staff({ act: 'rename', team: 'Test Team', title: 'Renamed Team', badge: 'rocket' }),
+      /Test Team is now called Renamed Team\./,
+    )
+    assert.equal(readTeam().name, 'Renamed Team')
+    assert.equal(readTeam().badge, 'rocket')
+    assert.equal(
+      await staff({ act: 'nickname', team: 'Renamed Team', name: 'Alice', title: 'Ali' }),
+      'Alice is shown as Ali.',
+    )
+    assert.equal(readTeam().members.find(one => one.name === 'Alice').nickname, 'Ali')
+    assert.match(
+      await staff({
+        act: 'leave',
+        team: 'Renamed Team',
+        name: 'Bob',
+        how: 'retired',
+        reason: 'done',
+      }),
+      /Bob is retired\./,
+    )
+    assert.equal(readTeam().members.find(one => one.name === 'Bob').status, 'retired')
+    assert.match(
+      await staff({ act: 'rehire', team: 'Renamed Team', name: 'Bob' }),
+      /Bob is back in Renamed Team as Scout\./,
+    )
+    assert.equal(readTeam().members.find(one => one.name === 'Bob').status, undefined)
   } finally {
     child.kill()
     await new Promise(done => setTimeout(done, 500))
