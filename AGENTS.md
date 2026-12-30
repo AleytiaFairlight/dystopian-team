@@ -115,7 +115,7 @@ Some smaller files you'll run into:
 
 - `ports/<name>/port.mjs` is where tools differ: whether a finished agent can be woken, how long its cache lasts and which models to suggest. Say it there and nowhere else. `scripts/port.mjs` has the list of ports and works out whose board it is.
 - `core/events.ts` has what every port calls before a tool, after a tool and every second and a half.
-- `core/board/waking.ts` decides who is woken, when and in the cheapest way. `core/board/workers.ts` keeps what it needs to know about each agent.
+- `core/board/waking.ts` decides who is woken, when and in the cheapest way. `core/board/workers.ts` keeps what it needs to know about each agent. `core/board/messages.ts` passes a message for a replaced agent on to the one that took over.
 - `scripts/locks.mjs` lets one agent at a time run a heavy job.
 - `scripts/news.mjs` works out which posts somebody hasn't seen yet, and which of those to show in full.
 - `scripts/pins.mjs` works out pinned posts and the earlier versions of an edited one.

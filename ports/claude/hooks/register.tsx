@@ -2,6 +2,7 @@ import type { Register } from 'claude-code'
 
 import { join, refresh } from '../../../core/board/board'
 import { holdBack } from '../../../core/board/memory'
+import { sendToLatest } from '../../../core/board/messages'
 import { updateServers } from '../../../core/board/scripts'
 import { pickTag } from '../../../core/board/suggest'
 import { saveLimits } from '../../../core/board/usage'
@@ -49,10 +50,11 @@ export const register: Register = on => {
   }))
 
   on('tool.call', async ($, e, next) => {
-    const { command, file_path: file, path } = e as Record<string, unknown>
+    const { command, file_path: file, path, to } = e as Record<string, unknown>
     const used = {
       agentId: e.agentId,
       command: e.tool === 'Bash' && typeof command === 'string' ? command : '',
+      ...(e.tool === 'SendMessage' && typeof to === 'string' && { to }),
     }
     const { refused, timeout } = await beforeTool($, { ...used, reads: [command, file, path] })
     if (refused) return { deny: refused }
@@ -70,6 +72,8 @@ export const register: Register = on => {
       await saveBrief($, answer.agentId, e.prompt).catch(() => undefined)
     return answer
   })
+
+  on('session.send', ($, e, next) => sendToLatest($, e, to => next({ ...e, to })))
 
   on('agent.report', async ($, e, next) =>
     wasAsked(e.agentId) ? { consumed: 'It only saved its handover.' } : next(e),

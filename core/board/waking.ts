@@ -57,7 +57,8 @@ async function send($: EngineInterface, agentId: string, text: string): Promise<
 
 async function startOver($: EngineInterface, sleeper: Sleeper, reason: string): Promise<boolean> {
   const { id, name, worker } = sleeper
-  const { brief = '', type, model, address, cwd } = worker
+  const { askedAt, replacedBy, ...kept } = worker
+  const { brief = '', type, model, address, cwd } = kept
   const runsOn = worker.runsOn ?? model
   const role = (await readRoles($))[name.toLowerCase()]
   const inbox = `${scriptCommand($)} inbox --from ${quoted(name)}${role ? ` --role ${quoted(role)}` : ''}`
@@ -89,7 +90,8 @@ async function startOver($: EngineInterface, sleeper: Sleeper, reason: string): 
   await updateMinding($, all => ({ ...all, [agentId]: { ...minding, since: now } }))
   await updateWorkers($, all => ({
     ...all,
-    [agentId]: { ...worker, brief, runsOn, isDone: false, isRevived: true, startedAt: Date.now() },
+    [id]: { ...worker, ...all[id], replacedBy: agentId },
+    [agentId]: { ...kept, brief, runsOn, isDone: false, isRevived: true, startedAt: Date.now() },
   }))
   await updateUsers($, all => ({ ...all, [agentId]: name }))
   return true
@@ -103,12 +105,16 @@ function startAgain($: EngineInterface, sleeper: Sleeper, reason: string): Promi
   return started
 }
 
+export async function hasStarted($: EngineInterface): Promise<void> {
+  if (starting) await Promise.race([starting, $.clock.sleep(LONGEST_START_MS)])
+}
+
 export async function settingsFor(
   $: EngineInterface,
   agentId: string | undefined,
 ): Promise<{ effort?: Effort; model?: string }> {
   if (!agentId) return {}
-  if (starting) await Promise.race([starting, $.clock.sleep(LONGEST_START_MS)])
+  await hasStarted($)
   const worker = (await readWorkers($))[agentId]
   if (!worker?.isRevived) return {}
   const { effort, runsOn: model } = worker
