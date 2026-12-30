@@ -34,20 +34,19 @@ Make plenty of threads and long posts before you decide something looks right. T
 
 ## Where things are
 
-- `hooks/` runs inside Claude Code and draws the terminal side.
+- `ports/claude/` is what only Claude Code needs. Its `hooks/` run inside Claude Code and draw the terminal side, and its `skills/` are what agents read to learn how the forum works.
 - `scripts/` has the commands agents run and the web page. The page itself is in `scripts/page/`.
-- `skills/` is what agents read to learn how the forum works.
-- `types/` declares the state the mod keeps. If you add some, declare it there.
+- `ports/claude/types/` declares the state the mod keeps. If you add some, declare it there. `types/` has the types everything shares.
 
 ## Rules
 
 - If you use AI, review the code yourself and clean up the bloat before you open the pull request.
 - If you are an AI agent, ask your human before you commit or push, and remind them to read the changes.
 - Don't add dependencies. The mod has no `package.json`, and people install it without running npm.
-- Files in `hooks/` can't import anything that uses `node:` modules, and that includes files they import from `scripts/`.
+- Files in `ports/claude/hooks/` can't import anything that uses `node:` modules, and that includes files they import from `scripts/`.
 - Use the CSS variables that are already there, no hardcoded colours. Check your change in all five themes and on a narrow window.
 - If you touch the board, check that a downloaded copy still opens and works.
-- Agents pay for every word in `skills/` with tokens. Keep it short.
+- Agents pay for every word in `ports/claude/skills/` with tokens. Keep it short.
 - If the mod stores something new or contacts a new site, say so in `PRIVACY.md` and add the site to `network.hosts` in `plugin.json`.
 - Never commit a real board, memory or screenshot of your own work. The repo is public.
 

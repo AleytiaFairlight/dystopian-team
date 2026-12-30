@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import { pathOf, wayTo } from '../../scripts/nesting.mjs'
+import { pathOf, wayTo } from '../../../../scripts/nesting.mjs'
 import type { Meme, Writing } from '../../types'
 import { changeComposer, closeComposer, openComposer, removeMeme, writeKey } from '../board/compose'
 import { searchMemes } from '../board/memes'

@@ -1,7 +1,7 @@
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import type { Category, Limit, Portrait, Thread } from '../../types'
-import { withNicknames } from '../../scripts/nicknames.mjs'
+import { withNicknames } from '../../../../scripts/nicknames.mjs'
 import { PERSON, nicknamesIn } from '../lib/names'
 import {
   readCategories,

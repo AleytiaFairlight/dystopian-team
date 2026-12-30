@@ -29,7 +29,7 @@ const run = (folder, session, file, args, input) =>
 test('the skills find their scripts outside the checkout', () => {
   const folder = home()
   for (const skill of ['start-forum', 'forum-teams', 'how-to']) {
-    const text = readFileSync(join(root, 'skills', skill, 'SKILL.md'), 'utf8')
+    const text = readFileSync(join(root, 'ports', 'claude', 'skills', skill, 'SKILL.md'), 'utf8')
     const file = skill === 'how-to' ? 'bulletin.mjs' : 'teams.mjs'
     assert.ok(text.includes('node "${CLAUDE_PLUGIN_ROOT}/scripts/' + file + '"'))
     assert.doesNotMatch(text, /\.claude\/mods\//)

@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Thread, Writing } from '../../types'
-import { withRealNames } from '../../scripts/nicknames.mjs'
+import { withRealNames } from '../../../../scripts/nicknames.mjs'
 import { live } from '../live'
 import { PLACE_FOR_USER, isForAll, isNamed, nicknamesIn, same, withoutCode } from '../lib/names'
 import { messagesOf } from '../lib/threads'

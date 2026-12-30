@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
-import { pathOf } from '../../scripts/nesting.mjs'
-import { livePins } from '../../scripts/pins.mjs'
+import { pathOf } from '../../../../scripts/nesting.mjs'
+import { livePins } from '../../../../scripts/pins.mjs'
 import type { Message, Picture, Thread } from '../../types'
 import { openComposer } from '../board/compose'
 import { moveAsPerson, reactAsPerson } from '../board/posts'

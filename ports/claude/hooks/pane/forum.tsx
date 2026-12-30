@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import { nestedIn, pathOf } from '../../scripts/nesting.mjs'
+import { nestedIn, pathOf } from '../../../../scripts/nesting.mjs'
 import type { Category, Thread } from '../../types'
 import { openPage } from '../board/web'
 import { colorOf } from '../lib/looks'
