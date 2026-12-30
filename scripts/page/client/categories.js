@@ -123,7 +123,7 @@ document.addEventListener('click', event => {
   if (mode) {
     const isOn = document.body.classList.toggle('ordering')
     mode.setAttribute('aria-pressed', String(isOn))
-    mode.textContent = isOn ? 'Done' : 'Change order'
+    mode.querySelector('span').textContent = isOn ? 'Done' : 'Reorder'
     return
   }
   const button = event.target.closest('.shifts button')

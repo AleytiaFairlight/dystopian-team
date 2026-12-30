@@ -1,7 +1,21 @@
 import { openQuestions } from '../questions.mjs'
 import { byActivity, imagesIn, isPerson, lastOf, postsOf } from './forum.mjs'
 import { counted, dateOf, escape, html } from './html.mjs'
-import { CHECK, FLAME, QUESTION, SMILEY, box, clip, crumbs, pagesOf, solved } from './parts.mjs'
+import {
+  CHECK,
+  DOWN,
+  FLAME,
+  PLUS,
+  QUESTION,
+  REORDER,
+  SMILEY,
+  UP,
+  box,
+  clip,
+  crumbs,
+  pagesOf,
+  solved,
+} from './parts.mjs'
 import { slug } from './people.mjs'
 
 const HOT = 25
@@ -28,7 +42,7 @@ const folderIcon = (look = '') => {
 const shift = (name, step, isEnd) => {
   const way = step < 0 ? 'up' : 'down'
   const label = `Move ${escape(name)} ${way}`
-  return html`<button type="button" class="button" data-name="${escape(name)}" data-step="${step}" title="${label}" aria-label="${label}"${isEnd && ' disabled'}>${step < 0 ? '&#9650;' : '&#9660;'}</button>`
+  return html`<button type="button" data-name="${escape(name)}" data-step="${step}" title="${label}" aria-label="${label}"${isEnd && ' disabled'}>${step < 0 ? UP : DOWN}</button>`
 }
 
 const shifts = (name, siblings, parent = '') =>
@@ -145,17 +159,20 @@ export function forumViews(forum) {
   const { parentOf, inSections, aboutOf, subsOf, within, isFolder, tops } = forum.places
   const used = download ? tops : tops.filter(name => within(name).length)
   const canOrder = used.length > 1 || used.some(name => subsOf(name).length > 1)
-  const orderButton =
-    '<button type="button" class="button order-mode own" aria-pressed="false">Change order</button>'
+  const reorder = html`
+    <button type="button" class="button order-mode own" aria-pressed="false">${REORDER}<span>Reorder</span></button>
+  `
+  const newMenu = parent => html`
+    <details class="list-menu new-menu">
+      <summary class="button">${PLUS}New${DOWN}</summary>
+      <div>
+        <a href="#new">Thread</a>
+        <a href="#category" data-parent="${escape(parent)}">Category</a>
+      </div>
+    </details>
+  `
   const startsIn = (parent = '') =>
-    download &&
-    html`
-      <p class="starts">
-        ${!parent && canOrder && orderButton}
-        <a class="button" href="#category" data-parent="${escape(parent)}">New category</a>
-        <a class="button" href="#new">New thread</a>
-      </p>
-    `
+    download && html`<div class="starts">${!parent && canOrder && reorder}${newMenu(parent)}</div>`
 
   const folderRow = (id, label, inside, about, tools) => html`
     <tr ${holds(inside)}>

@@ -79,7 +79,7 @@ const orderBy = label => {
 document.addEventListener('click', event => {
   const menu = event.target.closest('.list-menu')
   for (const one of document.querySelectorAll('.list-menu[open]'))
-    if (one !== menu) one.open = false
+    if (one !== menu || event.target.closest('a')) one.open = false
 
   const button = menu && event.target.closest('button')
   if (!button || !menu.closest('#members')) return

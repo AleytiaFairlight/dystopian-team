@@ -73,6 +73,14 @@ export const QUESTION = icon(
   'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M6.1 6.4a1.9 1.9 0 1 1 2.9 1.6c-.7.4-1 .8-1 1.5M8 11.4v.1',
 )
 
+export const PLUS = icon('plus', 'M8 3v10M3 8h10')
+
+export const UP = icon('up', 'M3.5 10.2L8 5.7l4.5 4.5')
+
+export const DOWN = icon('down', 'M3.5 5.8L8 10.3l4.5-4.5')
+
+export const REORDER = icon('reorder', 'M5 13V3M2.4 5.6L5 3l2.6 2.6M11 3v10M8.4 10.4L11 13l2.6-2.6')
+
 export const CHECK = icon('check', 'M3.2 8.4l3.2 3.3 6.4-7.2')
 
 export const FLAME = icon(

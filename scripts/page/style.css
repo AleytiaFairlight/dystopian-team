@@ -1345,47 +1345,101 @@ body:not(.writable) .answer .form {
   display: none;
 }
 
-.shifts .button {
+.shifts button {
   width: 26px;
-  height: 20px;
+  height: 18px;
   padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--link);
+  line-height: 0;
+  cursor: pointer;
+}
+
+.shifts .icon {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  stroke-width: 2.2;
+}
+
+caption .shifts button {
+  color: var(--on-bar);
+}
+
+.shifts button:hover,
+.shifts button:focus-visible {
+  background: var(--active-bottom);
+  color: var(--on-bar);
+}
+
+.shifts button:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.starts .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.starts .button .icon {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  stroke-width: 2;
+}
+
+.starts .button .down {
+  width: 11px;
+  height: 11px;
+}
+
+.order-mode[aria-pressed='false']:not(:hover) {
   border-color: var(--field-line);
-  border-radius: 4px 0 0 4px;
   background: linear-gradient(var(--button-light-top), var(--button-light-bottom));
   color: var(--link);
-  font-size: 8px;
-  line-height: 1;
   text-shadow: none;
 }
 
-.shifts .button + .button {
-  margin-left: -1px;
-  border-radius: 0 4px 4px 0;
-}
-
-td .shifts .button {
-  border-radius: 4px 4px 0 0;
-}
-
-td .shifts .button + .button {
-  margin: -1px 0 0;
-  border-radius: 0 0 4px 4px;
-}
-
-.shifts .button:hover {
+.order-mode[aria-pressed='true'],
+.new-menu[open] summary.button {
+  border-color: var(--active-line);
   background: linear-gradient(var(--active-top), var(--active-bottom));
   color: var(--on-bar);
 }
 
-.shifts .button:disabled {
-  color: var(--ink-soft);
-  opacity: 0.45;
-  pointer-events: none;
+.list-menu.new-menu {
+  margin: 0;
 }
 
-.order-mode[aria-pressed='true'] {
-  border-color: var(--active-line);
+.new-menu summary.button {
+  border-radius: 4px;
+}
+
+.new-menu summary.button:is(:hover, :focus-visible) {
   background: linear-gradient(var(--active-top), var(--active-bottom));
+}
+
+.new-menu a {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 3px;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+}
+
+.new-menu a:is(:hover, :focus-visible) {
+  background: var(--hover);
+  text-decoration: none;
 }
 
 .pager {
@@ -3170,7 +3224,7 @@ td .staff {
     padding: 8px 12px;
   }
 
-  .shifts .button {
+  .shifts button {
     width: 32px;
     height: 28px;
   }
