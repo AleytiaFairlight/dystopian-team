@@ -1,10 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Member, Tagging } from '../../../../types'
-import { openComposer } from '../../../../core/board/compose'
-import { pickTag } from '../../../../core/board/suggest'
-import { LIMITS, leftOf, levelOf } from '../../../../core/lib/limits'
-import { colorOf } from '../../../../core/lib/looks'
+import type { Member, Tagging } from '../../types'
+import { openComposer } from '../board/compose'
+import { pickTag } from '../board/suggest'
+import { LIMITS, leftOf, levelOf } from '../lib/limits'
+import { colorOf } from '../lib/looks'
 import type { PaneInput, View } from './view'
 
 function labelOf({ name, role, insert }: Member): string {

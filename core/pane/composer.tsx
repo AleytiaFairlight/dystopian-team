@@ -1,28 +1,16 @@
 import type { EngineInterface } from 'claude-code'
 
-import { pathOf, wayTo } from '../../../../scripts/nesting.mjs'
-import type { Meme, Writing } from '../../../../types'
-import {
-  changeComposer,
-  closeComposer,
-  openComposer,
-  removeMeme,
-  writeKey,
-} from '../../../../core/board/compose'
-import { searchMemes } from '../../../../core/board/memes'
-import { replyAsPerson, startAsPerson } from '../../../../core/board/posts'
-import { suggest } from '../../../../core/board/suggest'
-import { colorOf } from '../../../../core/lib/looks'
-import { PLACE_FOR_USER } from '../../../../core/lib/names'
-import { placesOf } from '../../../../core/lib/threads'
-import { live } from '../../../../core/live'
-import {
-  readCategories,
-  readSection,
-  readTagging,
-  readThreads,
-  updateWriting,
-} from '../../../../core/state'
+import { pathOf, wayTo } from '../../scripts/nesting.mjs'
+import type { Meme, Writing } from '../../types'
+import { changeComposer, closeComposer, openComposer, removeMeme, writeKey } from '../board/compose'
+import { searchMemes } from '../board/memes'
+import { replyAsPerson, startAsPerson } from '../board/posts'
+import { suggest } from '../board/suggest'
+import { colorOf } from '../lib/looks'
+import { PLACE_FOR_USER } from '../lib/names'
+import { placesOf } from '../lib/threads'
+import { live } from '../live'
+import { readCategories, readSection, readTagging, readThreads, updateWriting } from '../state'
 import { Tags } from './parts'
 import type { PaneInput } from './view'
 
@@ -272,6 +260,7 @@ async function WriteMessage($: EngineInterface, e: PaneInput, writing: Writing, 
   const send = (text: string) => post(text).catch(() => void $.ui.toast(NOT_PASSED_ON))
   const tags = isTitle ? null : await readTagging($)
   const Field = () => (isTitle ? TitleInput($, e, writing) : MessageInput($, e, writing, send))
+  const placeLine = isNewThread && (await Place($, e, writing, place))
   return (
     <Box flexDirection="column" paddingX={1}>
       <Button key="cancel" onPress={() => closeComposer($)}>
@@ -287,7 +276,7 @@ async function WriteMessage($: EngineInterface, e: PaneInput, writing: Writing, 
           {last}
         </Text>
       )}
-      {isNewThread && (await Place($, e, writing, place))}
+      {placeLine}
       {isFilling ? <Text>{draft}</Text> : Field()}
       {!isTitle && !meme && AddMeme($, e)}
       {!isTitle && meme && ChosenMeme($, e, meme, () => send(live.draft.trim()))}

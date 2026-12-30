@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import { readOpened, readWriting } from '../../../../core/state'
+import { readOpened, readWriting } from '../state'
 import { Composer } from './composer'
 import { EmptyForum, Forum } from './forum'
 import { ThreadPage } from './thread'

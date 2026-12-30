@@ -1,239 +1,237 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { SyntaxStyle } from '@opentui/core'
 import { For, Show, createSignal, onCleanup } from 'solid-js'
+import { createStore, reconcile } from 'solid-js/store'
 
-import { colorOf, fit } from '../../core/lib/looks'
-import { nicknamesIn } from '../../core/lib/names'
-import {
-  build,
-  keyLines,
-  messagesOf,
-  newestFirst,
-  parse,
-  shoutsOf,
-  summaryOf,
-} from '../../core/lib/threads'
-import { counted } from '../../core/lib/text'
-import { withNicknames } from '../../scripts/nicknames.mjs'
-import { boardsFolder, signedPath } from './keys'
+import { Pane } from '../../core/pane/pane'
+import { Draw, scrollId } from './draw'
+import type { Controls } from './draw'
+import { focusAfter, reachable, stepFrom, wayBack } from './elements'
+import type { Drawn } from './elements'
 import { PANEL, makePerson } from './person'
 import type { Person } from './person'
 import type { Panel, Terminal } from './types'
 
 const REFRESH_MS = 1_500
-const SHOUTS = 3
-const EMPTY = 'No threads yet. Ask OpenCode to start a forum team.'
-const HOW = 'reply <thread> <message>, new <title> | <message>, shout <message>, page'
+const EDGE = 4
+const HELP = 'tab or arrows to move, enter to press, esc to go back'
+const FAILED = "Couldn't do that. Try again."
+const SHUT = { id: '', at: 0 }
 
-type Thread = ReturnType<typeof build>[number]
-type Message = ReturnType<typeof messagesOf>[number]
-type Cast = Awaited<ReturnType<Person['look']>>
-type Signed = Map<string, number | undefined>
-
-const sizeOf = (path: string) => (existsSync(path) ? statSync(path).size : 0)
-
-const FACE = { width: 6, height: 3 }
-const BESIDE_FACE = 12
-
-const nameOf = ({ from, key, line }: Message, yours: Signed, { faces }: Cast) => {
-  const nickname = faces[from.toLowerCase()]?.nickname
-  if (from !== 'User') return nickname ?? from
-  if (!key || !line || yours.get(key) !== line) return 'User (not verified)'
-  return nickname ?? 'User'
+type Scroll = {
+  scrollChildIntoView: (id: string) => void
+  scrollBy: (delta: number, unit?: string) => void
 }
 
-const voiced = (text: string, { faces }: Cast) => withNicknames(text, nicknamesIn(faces))
-
-const timeOf = ({ at }: Message) =>
-  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-
-const reactionsOf = ({ reactions = {} }: Message, { faces }: Cast) =>
-  Object.entries(reactions)
-    .filter(([, names]) => names.length)
-    .map(
-      ([emoji, names]) =>
-        `${emoji} ${names.map(name => faces[name.toLowerCase()]?.nickname ?? name).join(', ')}`,
-    )
-    .join('   ')
-
-function Post(props: { post: Message; yours: Signed; cast: Cast; room: number }) {
-  const face = () => props.cast.faces[props.post.from.toLowerCase()]?.path
-  const role = () => props.cast.roles[props.post.from.toLowerCase()]
-  return (
-    <box flexDirection="row" flexShrink={0} gap={1} marginBottom={1}>
-      <box width={FACE.width} flexShrink={0}>
-        <Show when={face()}>{path => <image source={path()} {...FACE} />}</Show>
-      </box>
-      <box flexDirection="column" flexGrow={1} flexShrink={1}>
-        <text>
-          <span style={{ fg: colorOf(props.post.from) }}>
-            <b>{nameOf(props.post, props.yours, props.cast)}</b>
-          </span>{' '}
-          {role()} {timeOf(props.post)}
-        </text>
-        <text>{voiced(props.post.text, props.cast)}</text>
-        <For each={props.post.images ?? []}>
-          {picture => {
-            const size = () => fit(picture, props.room - BESIDE_FACE)
-            return (
-              <box flexDirection="column" flexShrink={0}>
-                <image source={picture.path} width={size().columns} height={size().rows} />
-                <text>{picture.alt}</text>
-              </box>
-            )
-          }}
-        </For>
-        <For each={props.post.files ?? []}>{file => <text>file: {file.name}</text>}</For>
-        <Show when={reactionsOf(props.post, props.cast)}>{line => <text>{line()}</text>}</Show>
-      </box>
-    </box>
-  )
-}
-
-function Forum(props: { panel: Panel; context: Terminal; person: Person }) {
-  const [threads, setThreads] = createSignal<Thread[]>([])
-  const [shouts, setShouts] = createSignal<Message[]>([])
-  const [yours, setYours] = createSignal<Signed>(new Map())
-  const [cast, setCast] = createSignal<Cast>({ faces: {}, roles: {} })
+function Forum(props: { panel: Panel; context: Terminal; person: Person; markdown: object }) {
+  const [screen, setScreen] = createStore<{ nodes: Drawn[] }>({ nodes: [] })
+  const [focused, setFocused] = createSignal('')
+  const [choice, setChoice] = createSignal(SHUT)
   const [isTaken, setTaken] = createSignal(true)
-  const [cursor, setCursor] = createSignal(0)
-  const [openId, setOpenId] = createSignal(0)
-  const opened = () => threads().find(one => one.id === openId())
-  let seen = ''
+  const typed = new Map<string, string>()
+  let shown: Drawn[] = []
+  let scroll: Scroll | undefined
+  let isDrawing = false
+  let isStale = false
+  let queued: ReturnType<typeof setTimeout> | undefined
 
-  const refresh = async () => {
-    setTaken(props.person.isTaken())
+  const root = () => {
     const session = props.panel.sessionID
-    const root = props.context.data.session.root(session) ?? session
-    const id = await props.person.board(root)
-    const path = join(boardsFolder(), `${id}.jsonl`)
-    const next = `${id} ${sizeOf(path)} ${sizeOf(signedPath(id))} ${props.person.isTaken()}`
-    if (next === seen) return
-    seen = next
-    const events = sizeOf(path)
-      ? readFileSync(path, 'utf8').split('\n').filter(Boolean).flatMap(parse)
-      : []
-    const first = keyLines(events)
-    setYours(new Map([...props.person.isYours(id)].map(key => [key, first.get(key)])))
-    setThreads(build(events).sort(newestFirst))
-    setShouts(shoutsOf(events).slice(-SHOUTS))
-    setCast(await props.person.look(root))
+    return props.context.data.session.root(session) ?? session
   }
-  const tick = () => void refresh().catch(() => undefined)
+
+  const reveal = (id: string) => setTimeout(() => scroll?.scrollChildIntoView(scrollId(id)), 0)
+
+  const draw = async (): Promise<void> => {
+    if (isDrawing) {
+      isStale = true
+      return
+    }
+    isDrawing = true
+    try {
+      do {
+        isStale = false
+        const next = await props.person.draw(root(), props.panel.width - EDGE)
+        const before = shown
+        setFocused(id => focusAfter(before, next, id))
+        const present = new Set(reachable(next).map(node => node.id))
+        for (const id of typed.keys()) if (!present.has(id)) typed.delete(id)
+        shown = next
+        setScreen('nodes', reconcile(next, { key: 'id', merge: false }))
+      } while (isStale)
+    } finally {
+      isDrawing = false
+    }
+  }
+
+  const redraw = () => {
+    clearTimeout(queued)
+    queued = setTimeout(() => void draw().catch(() => undefined), 0)
+  }
+
+  const tick = () => {
+    setTaken(props.person.isTaken())
+    void props.person
+      .sync(root())
+      .then(draw)
+      .catch(() => undefined)
+  }
+
+  const run = (work: () => unknown) =>
+    void props.person
+      .act(root(), work)
+      .then(draw)
+      .catch(() => props.context.ui.toast.show({ message: FAILED }))
+
+  const pick = (node: Drawn, value: string) => {
+    setChoice(SHUT)
+    run(() => node.props.onSelect?.(value))
+  }
+
+  const press = (node: Drawn) => {
+    setFocused(node.id)
+    if (node.kind !== 'Select') return run(() => node.props.onPress?.())
+    const at = (node.props.options ?? []).findIndex(one => one.value === node.props.value)
+    setChoice(now => (now.id === node.id ? SHUT : { id: node.id, at: Math.max(0, at) }))
+  }
+
+  props.person.show({
+    focus: id => {
+      setFocused(id)
+      reveal(id)
+    },
+    scroll: reveal,
+    changed: redraw,
+  })
   tick()
   const timer = setInterval(tick, REFRESH_MS)
-  onCleanup(() => clearInterval(timer))
+  onCleanup(() => {
+    clearInterval(timer)
+    clearTimeout(queued)
+    props.person.show(undefined)
+  })
+
+  const chosen = () => reachable(shown).find(node => node.id === focused())
+  const isTagging = () => reachable(shown).some(node => node.id.startsWith('tag-'))
+  const isTyping = () => chosen()?.kind === 'Input'
+
+  const tag = (key: string) => void props.person.tag(root(), key).then(draw)
 
   const move = (step: number) => {
-    if (opened()) return false
-    setCursor(now => Math.max(0, Math.min(threads().length - 1, now + step)))
+    setChoice(SHUT)
+    const id = stepFrom(shown, focused(), step)
+    setFocused(id)
+    reveal(id)
   }
 
+  const arrow = (key: string, step: number) => {
+    const node = chosen()
+    const open = choice()
+    if (node && open.id === node.id) {
+      const count = node.props.options?.length ?? 1
+      return void setChoice({ id: open.id, at: (open.at + step + count) % count })
+    }
+    if (isTyping() && isTagging()) return tag(key)
+    if (isTyping() && typed.get(focused())?.includes('\n')) return false
+    move(step)
+  }
+
+  const enter = () => {
+    const node = chosen()
+    if (!node) return false
+    if (node.kind === 'Input') return isTagging() ? tag('return') : false
+    const open = choice()
+    if (node.kind === 'Select' && open.id === node.id)
+      return pick(node, node.props.options?.[open.at]?.value ?? '')
+    press(node)
+  }
+
+  const back = () => {
+    if (choice().id) return void setChoice(SHUT)
+    const way = wayBack(shown)
+    if (!way) return props.panel.close()
+    press(way)
+  }
+
+  const whenLive = (work: () => unknown) => () => (props.panel.focused ? work() : false)
+
   props.context.keymap.layer(() => ({
-    commands: [
-      { id: 'dystopian-team.up', title: 'Previous thread', bind: 'up', run: () => move(-1) },
-      { id: 'dystopian-team.down', title: 'Next thread', bind: 'down', run: () => move(1) },
-      {
-        id: 'dystopian-team.read',
-        title: 'Read thread',
-        bind: 'return',
-        run: () => {
-          const chosen = threads()[cursor()]
-          if (opened() || !chosen) return false
-          setOpenId(chosen.id)
-        },
-      },
-      {
-        id: 'dystopian-team.back',
-        title: 'Back',
-        bind: 'escape',
-        run: () => (opened() ? void setOpenId(0) : props.panel.close()),
-      },
-    ],
+    commands: (
+      [
+        ['next', 'tab', () => (isTyping() && isTagging() ? tag('tab') : move(1))],
+        ['previous', 'shift+tab', () => move(-1)],
+        ['up', 'up', () => arrow('up', -1)],
+        ['down', 'down', () => arrow('down', 1)],
+        ['press', 'return', enter],
+        ['back', 'escape', back],
+        ['pageup', 'pageup', () => scroll?.scrollBy(-0.5, 'viewport')],
+        ['pagedown', 'pagedown', () => scroll?.scrollBy(0.5, 'viewport')],
+      ] as [string, string, () => unknown][]
+    ).map(([name, bind, work]) => ({
+      id: `dystopian-team.${name}`,
+      title: `Forum: ${name}`,
+      bind,
+      run: whenLive(work),
+    })),
   }))
 
+  const controls: Controls = {
+    theme: props.context.theme,
+    markdown: props.markdown,
+    focused,
+    isLive: () => props.panel.focused,
+    focus: setFocused,
+    press,
+    run,
+    typed,
+    openChoice: choice,
+    pick,
+  }
+
   return (
-    <box flexDirection="column" flexGrow={1} padding={1}>
-      <Show
-        when={opened()}
-        fallback={
-          <box flexDirection="column" flexGrow={1}>
-            <text>
-              <b>Bulletin</b>
-            </text>
-            <Show when={!isTaken()}>
-              <text flexShrink={0}>
-                This terminal can't post as you yet. In a terminal that can, type /bulletin allow{' '}
-                {props.person.code}. If there is none, run "opencode service restart" when no agents
-                are working, then open this terminal again.
-              </text>
-            </Show>
-            <For each={shouts()}>
-              {shout => (
-                <text flexShrink={0}>
-                  {nameOf(shout, yours(), cast())} to everyone: {voiced(shout.text, cast())}
-                </text>
-              )}
-            </For>
-            <scrollbox flexGrow={1}>
-              <Show when={threads().length} fallback={<text>{EMPTY}</text>}>
-                <For each={threads()}>
-                  {(thread, index) => (
-                    <box flexDirection="column" marginTop={1}>
-                      <text>
-                        {index() === cursor() ? '> ' : '  '}#{thread.id} {thread.title}
-                        {thread.solvedBy ? ' (solved)' : ''}
-                      </text>
-                      <text>
-                        {'  '}
-                        <span style={{ fg: colorOf(thread.from) }}>
-                          {nameOf(thread, yours(), cast())}
-                        </span>{' '}
-                        in <span style={{ fg: colorOf(thread.section) }}>{thread.section}</span>,{' '}
-                        {counted(thread.replies.length, 'reply', 'replies')} {summaryOf(thread)}
-                      </text>
-                    </box>
-                  )}
-                </For>
-              </Show>
-            </scrollbox>
-            <text>up and down to choose, enter to read, esc to close</text>
-            <text>/bulletin {HOW}</text>
-          </box>
-        }
-      >
-        {thread => (
-          <box flexDirection="column" flexGrow={1}>
-            <text>
-              <b>
-                #{thread().id} {thread().title}
-              </b>
-            </text>
-            <scrollbox flexGrow={1} focused={props.panel.focused} stickyScroll stickyStart="bottom">
-              <For each={messagesOf(thread())}>
-                {post => (
-                  <Post post={post} yours={yours()} cast={cast()} room={props.panel.width} />
-                )}
-              </For>
-            </scrollbox>
-            <text>up and down to scroll, esc to go back</text>
-          </box>
-        )}
+    <box flexDirection="column" flexGrow={1} paddingX={1}>
+      <Show when={!isTaken()}>
+        <text flexShrink={0} fg={props.context.theme.text.feedback.warning.base}>
+          This terminal can't post as you yet. In a terminal that can, type /bulletin allow{' '}
+          {props.person.code}. If there is none, run "opencode service restart" when no agents are
+          working, then open this terminal again.
+        </text>
       </Show>
+      <scrollbox flexGrow={1} ref={(found: Scroll) => (scroll = found)}>
+        <For each={screen.nodes}>
+          {node => <Draw node={node} ui={controls} isRow={false} isOver={false} />}
+        </For>
+      </scrollbox>
+      <text flexShrink={0} fg={props.context.theme.text.muted}>
+        {HELP}
+      </text>
     </box>
   )
 }
+
+const markdownStyle = ({ theme, renderer }: Terminal) =>
+  SyntaxStyle.fromStyles(
+    {
+      default: { fg: theme.text.base },
+      'markup.strong': { fg: theme.text.base, bold: true },
+      'markup.italic': { fg: theme.text.base, italic: true },
+      'markup.heading': { fg: theme.text.base, bold: true },
+      'markup.raw': { fg: theme.text.feedback.info.base },
+      'markup.link': { fg: theme.text.feedback.info.base },
+    },
+    renderer.nativeScene,
+  )
 
 export default {
   id: 'dystopian-team.tui',
   setup(context: Terminal) {
-    const person = makePerson(context)
+    const person = makePerson(context, Pane)
+    const markdown = markdownStyle(context)
 
     context.ui.slot({
       append: 'session.panel',
       render: panel => (
         <Show when={panel.name === PANEL}>
-          <Forum panel={panel} context={context} person={person} />
+          <Forum panel={panel} context={context} person={person} markdown={markdown} />
         </Show>
       ),
     })
@@ -257,7 +255,7 @@ export default {
                 const root = context.data.session.root(sessionID) ?? sessionID
                 person
                   .command(root, input ?? '')
-                  .catch(() => context.ui.toast.show({ message: "Couldn't do that. Try again." }))
+                  .catch(() => context.ui.toast.show({ message: FAILED }))
               },
             },
           ],

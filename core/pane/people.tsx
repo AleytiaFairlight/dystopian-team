@@ -1,10 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Message } from '../../../../types'
-import { FACE, avatar, colorOf } from '../../../../core/lib/looks'
-import { PERSON, same } from '../../../../core/lib/names'
-import { counted } from '../../../../core/lib/text'
-import { messagesOf } from '../../../../core/lib/threads'
+import type { Message } from '../../types'
+import { FACE, avatar, colorOf } from '../lib/looks'
+import { PERSON, same } from '../lib/names'
+import { counted } from '../lib/text'
+import { messagesOf } from '../lib/threads'
 import { cardWidth, nameOf, roleOf } from './view'
 import type { PaneInput, View } from './view'
 

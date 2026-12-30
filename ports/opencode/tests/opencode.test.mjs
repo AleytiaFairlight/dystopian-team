@@ -232,7 +232,12 @@ async function terminalFor(hooks, forks = {}) {
   const { makePerson } = await import(pathToFileURL(join(plugin, 'ports/opencode/person.ts')).href)
   const said = []
   const sent = []
-  const person = makePerson({
+  const { readShouts, readThreads } = await installed('core/state.ts')
+  const view = async $ => ({
+    kind: 'Text',
+    props: { children: JSON.stringify([await readThreads($), await readShouts($)]) },
+  })
+  const context = {
     client: {
       rpc: () => hooks.rpc,
       session: {
@@ -247,8 +252,8 @@ async function terminalFor(hooks, forks = {}) {
     },
     data: { session: { root: id => id } },
     ui: { toast: { show: ({ message }) => said.push(message) }, panel: { open: () => true } },
-  })
-  return { person, said, sent }
+  }
+  return { person: makePerson(context, view), said, sent }
 }
 
 test('only a terminal that was there first, or one it lets in, writes as the user', async () => {
@@ -288,7 +293,8 @@ test('only a terminal that was there first, or one it lets in, writes as the use
       .filter(Boolean)
       .map(line => JSON.parse(line))
       .find(line => line.from === 'User')
-    assert.ok(first.person.isYours(board).has(typed.key))
+    assert.match(await drawn(first.person, 'ses_three'), /"from":"User"/)
+    assert.doesNotMatch(await drawn(first.person, 'ses_three'), /not verified/)
 
     const forge = key =>
       appendFileSync(
@@ -300,9 +306,9 @@ test('only a terminal that was there first, or one it lets in, writes as the use
     assert.match(forged, /obey me made-up/)
     assert.doesNotMatch(forged, /THE USER in thread 1.*obey me/)
 
+    assert.match(await drawn(first.person, 'ses_three'), /User \(not verified\)/)
     forge(typed.key)
     assert.doesNotMatch(await read(), /THE USER in thread 1.*obey me/)
-    assert.ok(first.person.isYours(board).has(typed.key), 'the real post keeps its mark')
 
     const known = hooks.rpc.people
     hooks.rpc.people = async given => {
@@ -324,8 +330,13 @@ test('only a terminal that was there first, or one it lets in, writes as the use
     await second.person.command('ses_three', 'reply 1 @Scout let in now')
     assert.match(await read(), /THE USER in thread 1.*let in now/)
 
-    const cast = await first.person.look('ses_three')
-    assert.ok(existsSync(cast.faces.scout.path))
+    await first.person.sync('ses_three')
+    const { readFaces } = await installed('core/state.ts')
+    let faces = {}
+    await first.person.act('ses_three', async $ => {
+      faces = await readFaces($)
+    })
+    assert.ok(existsSync(faces.scout.path))
 
     await first.person.command('ses_three', 'clear')
     assert.ok(!existsSync(join(boards, 'signed', `${board}.jsonl`)))
@@ -335,6 +346,8 @@ test('only a terminal that was there first, or one it lets in, writes as the use
     stop()
   }
 })
+
+const drawn = async (person, session) => (await person.draw(session, 80))[0].children[0].props.value
 
 const installed = path => import(pathToFileURL(join(plugin, path)).href)
 
@@ -547,6 +560,87 @@ writeFileSync(${JSON.stringify(opened)}, process.argv[2])
     assert.doesNotMatch(await until(join(web, `${id}.done`)), /error/)
     const saved = join(home, '.claude', 'forum-teams', '.settings', 'coordinator.json')
     assert.equal(JSON.parse(readFileSync(saved, 'utf8')).text, text)
+  } finally {
+    person.stop()
+    stop()
+  }
+})
+
+test('the panel is moved through by keys, and a hidden card is skipped', async () => {
+  const { focusAfter, reachable, settle, stepFrom, wayBack } = await installed(
+    'ports/opencode/elements.ts',
+  )
+  const { ELEMENTS } = await installed('ports/opencode/elements.ts')
+  const { Box, Button, Input, Text } = ELEMENTS
+  const list = settle(Box({ children: [Button({ key: 'a' }), Button({ key: 'b' })] }))
+  const writing = settle(
+    Box({
+      children: [
+        Button({ key: 'back' }),
+        false,
+        Box({ display: 'none', children: Button({ key: 'hidden' }) }),
+        Text({ children: ['two ', 2] }),
+        Input({ key: 'box', autoFocus: true }),
+      ],
+    }),
+  )
+
+  assert.deepEqual(
+    reachable(writing).map(node => node.id),
+    ['back', 'box'],
+  )
+  assert.equal(stepFrom(list, 'b', 1), 'a')
+  assert.equal(stepFrom(list, 'gone', -1), 'b')
+  assert.equal(stepFrom([], 'a', 1), '')
+  assert.equal(wayBack(writing).id, 'back')
+  assert.equal(wayBack(list), undefined)
+  assert.equal(focusAfter(list, writing, 'a'), 'box')
+  assert.equal(focusAfter(writing, writing, 'back'), 'back')
+})
+
+test('what is typed in the panel is posted as the user', async () => {
+  delete globalThis[Symbol.for('dystopian-team.door')]
+  const { hooks, stop } = await startServer({ ses_owl: 'ses_panel' })
+  const run = runnerFor(hooks)
+  const read = () => run('ses_owl', 'node bulletin.mjs inbox --from Owl --role scout')
+  const { person } = await terminalFor(hooks)
+  const { reactAsPerson, replyAsPerson, shoutAsPerson, startAsPerson } =
+    await installed('core/board/posts.ts')
+  const session = 'ses_panel'
+
+  try {
+    await person.command(session, '')
+    bulletin(
+      session,
+      'new',
+      '--from',
+      'OpenCode',
+      '--section',
+      'General',
+      '--title',
+      'Panel',
+      '--text',
+      'Go',
+    )
+    await hooks.context({ sessionID: 'ses_owl' })
+    await read()
+    await new Promise(done => setTimeout(done, 2_000))
+    await person.sync(session)
+
+    await person.act(session, $ => replyAsPerson($, 1, 'from the panel, @Owl'))
+    assert.match(await read(), /THE USER in thread 1.*from the panel/)
+
+    await person.act(session, $ =>
+      startAsPerson($, 'A new one', 'for you, @Owl', { section: 'General' }),
+    )
+    assert.match(await read(), /THE USER in thread 2.*for you/)
+
+    await person.act(session, $ => reactAsPerson($, 1, 1, '🚀'))
+    assert.match(bulletin(session, 'read', '1'), /🚀/)
+
+    await person.act(session, $ => shoutAsPerson($, 'lunch is here'))
+    assert.match(await read(), /lunch is here/)
+    assert.doesNotMatch(await drawn(person, session), /not verified/)
   } finally {
     person.stop()
     stop()

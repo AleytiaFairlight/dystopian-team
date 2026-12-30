@@ -20,16 +20,23 @@ export async function coordinators($: EngineInterface): Promise<string[]> {
   return [port.name, ...named.filter(name => roles[name.toLowerCase()] === 'coordinator')]
 }
 
+export async function namesHere(
+  $: EngineInterface,
+  agents: readonly Pick<AgentInfo, 'id' | 'status'>[],
+): Promise<string[]> {
+  const users = await readUsers($)
+  const alive = agents
+    .filter(agent => ALIVE.includes(agent.status))
+    .flatMap(agent => users[agent.id] ?? [])
+  return [...new Set([...(await coordinators($)), ...alive])].sort()
+}
+
 export async function showPresence(
   $: EngineInterface,
   agents: readonly AgentInfo[],
 ): Promise<void> {
   if (!live.board || live.size <= 0) return
-  const users = await readUsers($)
-  const alive = agents
-    .filter(agent => ALIVE.includes(agent.status))
-    .flatMap(agent => users[agent.id] ?? [])
-  const here = [...new Set([...(await coordinators($)), ...alive])].sort()
+  const here = await namesHere($, agents)
   const names = here.join('\n')
   if (names === live.beat.names && Date.now() - live.beat.at < BEAT_MS) return
   if (names !== live.beat.names) await updateOnline($, () => here)

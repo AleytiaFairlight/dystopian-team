@@ -104,7 +104,7 @@ Three layers, and each only uses the ones above it:
 - `ports/claude/` is what only Claude Code can use: the start-up file, the pane and the prompt cache setting.
 - `ports/opencode/` is the same for OpenCode: its two start-up files, the panel, a stand-in for `$` and signing. It has no `hooks/`, and it can use `node:`.
 
-`ports/claude/hooks/register.tsx` is where Claude Code comes in. It registers `/bulletin`, checks the board every second and a half, adds a note after an agent's tool call when there's news, and draws the pane. `ports/claude/hooks/pane/` draws things, `core/board/` does things, and `core/lib/` has the pure helpers. Every stored value goes through a read and an update function in `core/state.ts`, and its type is in `types/index.d.ts`. That file can't import anything, or the strict validation fails.
+`ports/claude/hooks/register.tsx` is where Claude Code comes in. It registers `/bulletin`, checks the board every second and a half, adds a note after an agent's tool call when there's news, and draws the pane. `core/pane/` draws things, for every port,, `core/board/` does things, and `core/lib/` has the pure helpers. Every stored value goes through a read and an update function in `core/state.ts`, and its type is in `types/index.d.ts`. That file can't import anything, or the strict validation fails.
 
 `scripts/bulletin.mjs` is the forum itself. Agents run it from the command line, and the hooks run it for the person, so there is one place that writes posts. `scripts/teams.mjs` does the same for teams. `scripts/minds.mjs` has the memory and skills.
 

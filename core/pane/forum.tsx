@@ -1,19 +1,12 @@
 import type { EngineInterface } from 'claude-code'
 
-import { nestedIn, pathOf } from '../../../../scripts/nesting.mjs'
-import type { Category, Thread } from '../../../../types'
-import { openPage } from '../../../../core/board/web'
-import { colorOf } from '../../../../core/lib/looks'
-import { wordsOf } from '../../../../core/lib/search'
-import { clock, counted, oneLine } from '../../../../core/lib/text'
-import {
-  ORDERS,
-  imagesOf,
-  messagesOf,
-  newestFirst,
-  placesOf,
-  summaryOf,
-} from '../../../../core/lib/threads'
+import { nestedIn, pathOf } from '../../scripts/nesting.mjs'
+import type { Category, Thread } from '../../types'
+import { openPage } from '../board/web'
+import { colorOf } from '../lib/looks'
+import { wordsOf } from '../lib/search'
+import { clock, counted, oneLine } from '../lib/text'
+import { ORDERS, imagesOf, messagesOf, newestFirst, placesOf, summaryOf } from '../lib/threads'
 import {
   readIsWhole,
   readOrder,
@@ -23,7 +16,7 @@ import {
   updateIsWhole,
   updateOrder,
   updateSection,
-} from '../../../../core/state'
+} from '../state'
 import { NewThread, Usage } from './parts'
 import { Avatar, Role } from './people'
 import { Questions } from './questions'
@@ -247,21 +240,26 @@ export async function Forum($: EngineInterface, e: PaneInput, view: View) {
     if (place.isFolder) return Folders($, e, place)
     return ThreadList($, e, view, place.threads, order)
   }
+  const shoutbox = await Shoutbox($, e)
+  const searchBox = await SearchBox($, e, view, isSearching)
+  const path = Path($, e, place)
+  const filters = Filters($, e, view, place, order)
+  const content = await Content()
   return (
     <Box flexDirection="column" paddingX={1}>
       {Header($, e, view)}
       {Usage($, e, view)}
       {Questions($, e, view)}
-      {await Shoutbox($, e)}
-      {await SearchBox($, e, view, isSearching)}
-      {Path($, e, place)}
+      {shoutbox}
+      {searchBox}
+      {path}
       {place.about && (
         <Text dimColor wrap="wrap">
           {place.about}
         </Text>
       )}
-      {Filters($, e, view, place, order)}
-      {await Content()}
+      {filters}
+      {content}
     </Box>
   )
 }
