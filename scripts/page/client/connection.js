@@ -10,7 +10,7 @@ if (opened.has('key')) {
   const start = opened.has('phone')
     ? '#settings-phone'
     : opened.has('settings')
-      ? '#settings'
+      ? '#settings-teams'
       : '#top'
   location.replace(start)
 }

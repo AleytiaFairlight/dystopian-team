@@ -553,6 +553,32 @@ test('a phone on plain http signs posts the way the terminal checks them', async
   }
 })
 
+test('the settings command opens how your teams work, and the cog opens the settings', () => {
+  const script = readFileSync(join(root, 'scripts/page/client/connection.js'), 'utf8')
+  const [start] = script.split('\nconst secret')
+  const startsAt = hash => {
+    let at = ''
+    const location = { pathname: '/one', hash, replace: to => (at = to) }
+    runInNewContext(start, { location, URLSearchParams, localStorage: { setItem() {} } })
+    return at
+  }
+  assert.equal(startsAt('#key=k&settings'), '#settings-teams')
+  assert.equal(startsAt('#key=k&phone'), '#settings-phone')
+  assert.equal(startsAt('#key=k'), '#top')
+
+  const folder = home()
+  const id = randomUUID()
+  const page = run(folder, id, 'bulletin.mjs', [
+    'html',
+    '--session',
+    id,
+    '--link',
+    `/${id}/download`,
+  ])
+  assert.match(page, /<a [^>]*href="#settings"/)
+  assert.match(page, /id="settings-teams"/)
+})
+
 test('the page is named after the session, with the team underneath, until the user renames it', () => {
   const folder = home()
   const session = randomUUID()
