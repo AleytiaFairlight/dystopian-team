@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { pathOf } from '../../scripts/nesting.mjs'
-import { livePins, pinnedFirst } from '../../scripts/pins.mjs'
+import { livePins } from '../../scripts/pins.mjs'
 import type { Message, Picture, Thread } from '../../types'
 import { openComposer } from '../board/compose'
 import { moveAsPerson, reactAsPerson } from '../board/posts'
@@ -45,9 +45,10 @@ function Reactions(
   thread: Thread,
   post: Message,
   number: number,
+  isOnTop: boolean,
 ) {
   const { Box, Text, Button, Input } = $.ui.resolve(e)
-  const place = `${thread.id}-${number}`
+  const place = `${thread.id}-${isOnTop ? 'pin-' : ''}${number}`
   const isPicking = view.picking === place
   const given = Object.entries(post.reactions ?? {}).filter(([, names]) => names.length > 0)
   const send = (emoji: string) =>
@@ -132,12 +133,14 @@ function Post(
   post: Message,
   index: number,
   text: string,
+  isOnTop = false,
 ) {
   const { Box, Text, Markdown } = $.ui.resolve(e)
   const pin = livePins(thread).find(one => one.post === index + 1)
+  const place = `${isOnTop ? 'pin-' : ''}${index}`
   const details = [post.where, post.ms && took(post.ms)].filter(Boolean).join(' · ')
   return (
-    <Box key={`post-${index}`} gap={1} marginBottom={1}>
+    <Box key={`post-${place}`} gap={1} marginBottom={1}>
       {Avatar($, e, view, post.from)}
       <Box flexDirection="column" flexGrow={1} flexShrink={1}>
         <Box gap={1}>
@@ -151,21 +154,19 @@ function Post(
           {post.edited && <Text dimColor>{`edited by ${nameOf(view, post.edited.by)}`}</Text>}
         </Box>
         <Markdown text={voiced(view, text)} />
-        {Question($, e, view, thread, post)}
+        {!isOnTop && Question($, e, view, thread, post)}
         {(post.where || post.ms) && (
           <Text dimColor wrap="truncate-end">
             {details}
           </Text>
         )}
-        {(post.images ?? []).map((picture, place) =>
-          Attachment($, e, picture, `${index}-${place}`),
-        )}
-        {(post.files ?? []).map((file, place) => (
-          <Text key={`file-${index}-${place}`} dimColor wrap="truncate-end">
+        {(post.images ?? []).map((picture, spot) => Attachment($, e, picture, `${place}-${spot}`))}
+        {(post.files ?? []).map((file, spot) => (
+          <Text key={`file-${place}-${spot}`} dimColor wrap="truncate-end">
             {`file: ${file.name}`}
           </Text>
         ))}
-        {Reactions($, e, view, thread, post, index + 1)}
+        {Reactions($, e, view, thread, post, index + 1, isOnTop)}
       </Box>
     </Box>
   )
@@ -207,10 +208,12 @@ export function ThreadPage($: EngineInterface, e: PaneInput, view: View, thread:
         )}
       </Box>
       <Box flexDirection="column" overflowY="scroll">
-        {pinnedFirst(thread, posts.length).flatMap(place => {
-          const post = posts[place - 1]
-          return post ? [Post($, e, view, thread, post, place - 1, texts[place - 1] ?? '')] : []
+        {livePins(thread).flatMap(({ post: number }) => {
+          const post = posts[number - 1]
+          const text = texts[number - 1] ?? ''
+          return post ? [Post($, e, view, thread, post, number - 1, text, true)] : []
         })}
+        {posts.map((post, index) => Post($, e, view, thread, post, index, texts[index] ?? ''))}
       </Box>
       <Box flexWrap="wrap" columnGap={1}>
         <Button key="reply" onPress={reply}>

@@ -52,7 +52,7 @@ const rowsOf = selector =>
   }))
 
 const collect = () => {
-  posts = [...document.querySelectorAll('.post')]
+  posts = [...document.querySelectorAll('.post:not(.pinned)')]
     .map(node => ({
       id: node.id,
       when: node.querySelector('.bar span').textContent,

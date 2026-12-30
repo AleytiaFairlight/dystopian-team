@@ -622,14 +622,17 @@ test('a post can be edited and pinned, and the old version stays under it', () =
 
   for (const link of [[], ['--link', `/${board}/download`]]) {
     const page = say('html', ...link)
-    const order = [...page.matchAll(/<article class="post( pinned)?" id="thread-1-post-(\d)"/g)]
+    const order = [...page.matchAll(/<article class="post( pinned)?" id="thread-1-(\w+-\d)"/g)]
     assert.deepEqual(
       order.map(([, pinned, place]) => [place, !!pinned]),
       [
-        ['1', true],
-        ['2', true],
-        ['4', true],
-        ['3', false],
+        ['pin-1', true],
+        ['pin-2', true],
+        ['pin-4', true],
+        ['post-1', false],
+        ['post-2', false],
+        ['post-3', false],
+        ['post-4', false],
       ],
     )
     assert.match(page, /We use &lt;green&gt;/)

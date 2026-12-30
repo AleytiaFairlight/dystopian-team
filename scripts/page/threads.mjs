@@ -1,7 +1,7 @@
 import { nestedIn, pathOf, wayTo } from '../nesting.mjs'
 import { openQuestions } from '../questions.mjs'
 import { sizeOf } from '../files.mjs'
-import { livePins, pinnedFirst } from '../pins.mjs'
+import { livePins } from '../pins.mjs'
 import { byActivity, isPerson, lastOf, postsOf } from './forum.mjs'
 import { counted, dateOf, escape, html } from './html.mjs'
 import {
@@ -457,9 +457,10 @@ export function topicViews(forum) {
     </span>
   `
 
-  const message = (thread, post, place) => {
+  const message = (thread, post, place, isOnTop) => {
     const pin = livePins(thread).find(one => one.post === place)
-    const id = `thread-${thread.id}-post-${place}`
+    const href = `#thread-${thread.id}-post-${place}`
+    const id = `thread-${thread.id}-${isOnTop ? 'pin' : 'post'}-${place}`
     const images = post.images ?? []
     const files = post.files ?? []
     const words = [
@@ -473,11 +474,11 @@ export function topicViews(forum) {
     const details = [post.where, post.ms && `${post.ms} ms`].filter(Boolean)
     const canAnswer = download && !isPerson(post.from)
     return html`
-      <article class="post${pin && ' pinned'}" id="${id}" data-at="${escape(post.at)}"${isPerson(post.from) && ' data-own'} data-find="${escape(words)}">
+      <article class="post${isOnTop && ' pinned'}" id="${id}" data-at="${escape(post.at)}"${isPerson(post.from) && ' data-own'} data-find="${escape(words)}">
         <div class="bar">
           <span>${dateOf(post.at)}</span>
           ${pin && pinMark(pin)}
-          <span>${actions(thread, post, place, canAnswer)}<a href="#${id}">#${place}</a></span>
+          <span>${actions(thread, post, place, canAnswer)}<a href="${href}">#${place}</a></span>
         </div>
         <div class="inner">
           <div class="who">
@@ -508,6 +509,8 @@ export function topicViews(forum) {
   const topic = (thread, index) => {
     const id = `thread-${thread.id}`
     const posts = postsOf(thread)
+    const pins = livePins(thread)
+    const total = posts.length + pins.length
 
     const jump = html`
       <nav class="jump" aria-label="Other threads">
@@ -522,11 +525,12 @@ export function topicViews(forum) {
         ${crumbs(...crumbsTo(thread.section), escape(thread.title))}
         <h2>${solved(thread)}${escape(thread.title)}</h2>
         ${jump}
-        ${pagesOf(id, posts.length, POSTS_A_PAGE, 'top')}
+        ${pagesOf(id, total, POSTS_A_PAGE, 'top')}
         <div data-list="${id}" data-size="${POSTS_A_PAGE}">
-          ${pinnedFirst(thread, posts.length).map(place => message(thread, posts[place - 1], place))}
+          ${pins.map(one => message(thread, posts[one.post - 1], one.post, true))}
+          ${posts.map((post, number) => message(thread, post, number + 1))}
         </div>
-        ${pagesOf(id, posts.length, POSTS_A_PAGE)}
+        ${pagesOf(id, total, POSTS_A_PAGE)}
         ${jump}
       </section>
     `

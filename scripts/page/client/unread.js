@@ -11,7 +11,7 @@ const saveRead = () => localStorage.setItem(READ, JSON.stringify(readUpTo))
 const unreadPosts = () => {
   const { until, threads: read } = readUpTo
   const threadOf = node => node.closest('.view').id
-  const others = [...document.querySelectorAll('.post:not([data-own])')]
+  const others = [...document.querySelectorAll('.post:not([data-own], .pinned)')]
   return Map.groupBy(
     others.filter(node => {
       const { at } = node.dataset
@@ -43,14 +43,8 @@ const noteRead = () => {
   const view = viewed()
 
   if (view?.matches('[data-section]') && document.visibilityState === 'visible') {
-    const all = [...view.querySelectorAll('.post')]
-    const shown = all.filter(one => !one.hidden)
-    const isEnd = !all.at(-1).hidden
-    const read = isEnd ? shown : shown.filter(one => !one.matches('.pinned'))
-    const at = read
-      .map(one => one.dataset.at)
-      .sort()
-      .at(-1)
+    const posts = [...view.querySelectorAll('.post:not(.pinned)')]
+    const { at } = posts.findLast(one => !one.hidden).dataset
 
     if (at > (readUpTo.threads[view.id] ?? '')) {
       readUpTo.threads[view.id] = at

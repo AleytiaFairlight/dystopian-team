@@ -889,6 +889,17 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect(runs.at(-1)).toContain('--section=Bugs')
   expect((await ui.findAll({ type: 'Text', text: /^● online$/ })).length).toBeGreaterThan(0)
   expect((await ui.findAll({ type: 'Text', text: /^○ offline$/ })).length).toBeGreaterThan(0)
+  const copies = async () => (await ui.findAll({ type: 'Markdown', text: /^Boards too/ })).length
+  expect(await copies()).toBe(1)
+  events = [
+    ...events,
+    { type: 'pin', thread: 1, post: 2, at: '2026-12-22T14:06:00Z', from: 'Augustus' },
+  ]
+  for (let tries = 0; tries < 20 && (await copies()) === 1; tries++) await clock.advance(1_600)
+  expect(await copies()).toBe(2)
+  await ui.press({ key: 'react-1-pin-2' })
+  await ui.press({ key: 'pick-1-pin-2-🔥' })
+  expect(runs.at(-1)).toEqual(expect.arrayContaining(['react', '1', '2', '--emoji=🔥']))
   agents = [{ id: 'one', status: 'completed' }]
   for (let tries = 0; tries < 20 && presence().length === 2; tries++) await clock.advance(1_600)
   expect(presence()).toEqual(['Claude'])
