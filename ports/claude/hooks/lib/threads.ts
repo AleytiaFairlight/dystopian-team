@@ -35,6 +35,12 @@ export function parse(line: string, index: number): Event[] {
   }
 }
 
+export function keyLines(events: Event[]): Map<string, number> {
+  return new Map(
+    [...events].reverse().flatMap(({ key, line }) => (key && line ? [[key, line] as const] : [])),
+  )
+}
+
 function react<T extends Message>(message: T, emoji: string, from: string): T {
   const names = message.reactions?.[emoji] ?? []
   const next = names.includes(from) ? names.filter(name => name !== from) : [...names, from]

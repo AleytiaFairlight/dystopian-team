@@ -310,15 +310,16 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
         },
       }
     }
+    const isToAll = argv.includes('--text=Everyone stop')
     events = [
       ...events,
       {
         type: 'reply',
-        thread: 1,
+        thread: isToAll ? 2 : 1,
         at: '2026-12-22T14:03:00Z',
         from: 'User',
         key: argv[argv.indexOf('--key') + 1],
-        text: '@Livia check checklists too',
+        text: isToAll ? 'Everyone stop' : '@Livia check checklists too',
       },
     ]
     return {
@@ -539,17 +540,8 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
     'THE USER in thread 1, "Search is slow": @Livia check checklists too',
   )
 
-  events = [
-    ...events,
-    {
-      type: 'reply',
-      thread: 2,
-      at: '2026-12-22T14:03:30Z',
-      from: 'User',
-      key: runs[0]?.[runs[0].indexOf('--key') + 1],
-      text: 'Everyone stop',
-    },
-  ]
+  await bulletin('reply 2 Everyone stop')
+  for (let tries = 0; tries < 4; tries++) await clock.advance(1_600)
   events = [
     ...events,
     ...[1, 2, 3, 4, 5, 6, 7].map(count => ({

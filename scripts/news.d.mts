@@ -36,7 +36,11 @@ export function newsFor(given: {
   size: number
   now?: number
   isMain?: boolean
-  isPerson?: (post: { from: string; key?: string | undefined }) => boolean
+  isPerson?: (post: {
+    from: string
+    key?: string | undefined
+    line?: number | undefined
+  }) => boolean
   follows?: number[]
   since?: number
 }): News
