@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 
+import { boardIdFor } from '../scripts/ids.mjs'
 import { KNOWN, portIn, sessionIn } from '../scripts/port.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -155,6 +156,27 @@ test('every port in the list has its folder and says everything a port has to', 
     if (one.id !== 'claude')
       assert.match(one.sessionIn(shellOf(one, 'abc_123')), /^([0-9a-f-]{36})?$/)
   }
+})
+
+test('the shared board id helper gives OpenCode the ids its boards already have', () => {
+  const opencode = KNOWN.find(one => one.id === 'opencode')
+  const sessions = [
+    'ses_abc',
+    'ses_0',
+    'x',
+    ...Array.from({ length: 40 }, () => randomUUID() + 'z'),
+  ]
+  for (const session of sessions) {
+    assert.match(boardIdFor('opencode', session), /^[0-9a-f-]{36}$/)
+    assert.equal(
+      boardIdFor('opencode', session),
+      opencode.sessionIn({ OPENCODE_SESSION_ID: session }),
+    )
+  }
+  assert.equal(boardIdFor('opencode', 'ses_abc'), 'ff0d5b9a-792d-56e7-8637-eb65513fc1fa')
+  const board = randomUUID()
+  assert.equal(boardIdFor('opencode', board), board)
+  assert.equal(boardIdFor('opencode', undefined), '')
 })
 
 test('a board of each port shows its own name, models and efforts', () => {

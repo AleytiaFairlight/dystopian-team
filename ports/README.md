@@ -18,21 +18,42 @@ import type { Port } from '../../types'
 export const PORT: Port
 ```
 
-`Port` is the type at the end of `types/index.d.ts`. These are its fields:
+`Port` is the type at the end of `types/index.d.ts`. Here is a whole `port.mjs`, for a harness that can't wake agents:
 
-| Field                     | What to put                                                                                   |
-| ------------------------- | --------------------------------------------------------------------------------------------- |
-| `id`                      | The folder name. Boards remember it.                                                          |
-| `name`                    | The coordinator's name on your boards. No member or nickname can take it.                     |
-| `sessionIn(env)`          | The board id from your harness's environment, or `''`. See below.                             |
-| `canWake`                 | `true` if your plugin can wake an agent that has finished.                                    |
-| `longestWait`             | How long one `wait` may block, in milliseconds. Stay under your shell's time limit.           |
-| `models`                  | What the hire form suggests. With an empty list it asks for a model by name.                  |
-| `efforts`                 | The effort levels the hire form offers.                                                       |
-| `promotesTo`              | The model a promoted junior gets. `''` keeps the one they have.                               |
-| `hasLimits`               | `true` if your plugin writes the usage limits the page shows.                                 |
-| `agentCache`, `cacheNote` | Leave both empty. The saved choice is Claude's, and a second one needs its own setting first. |
-| `commands`                | `{}` until you need to change a command.                                                      |
+```js
+import { boardIdFor } from '../../scripts/ids.mjs'
+
+export const PORT = {
+  id: 'example',
+  name: 'Example',
+  canWake: false,
+  longestWait: 60_000,
+  models: [],
+  efforts: [],
+  promotesTo: '',
+  hasLimits: false,
+  agentCache: [],
+  cacheNote: '',
+  sessionIn: env => boardIdFor('example', env.EXAMPLE_SESSION_ID),
+  commands: {},
+}
+```
+
+And what goes in each field:
+
+| Field                     | What to put                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                      | The folder name. Boards remember it.                                                                                           |
+| `name`                    | The coordinator's name on your boards, usually the harness's own. No member or nickname can take it.                           |
+| `sessionIn(env)`          | The board id from your harness's environment, or `''`. See below.                                                              |
+| `canWake`                 | `true` if your plugin can wake an agent that has finished.                                                                     |
+| `longestWait`             | How long one `wait` may block, in milliseconds. Stay under your shell's time limit. If you don't know it, start with `60_000`. |
+| `models`                  | What the hire form suggests. With an empty list it asks for a model by name.                                                   |
+| `efforts`                 | The effort levels the hire form offers. An empty list leaves only Not set.                                                     |
+| `promotesTo`              | The model a promoted junior gets. `''` keeps the one they have.                                                                |
+| `hasLimits`               | `true` if your plugin writes the usage limits the page shows.                                                                  |
+| `agentCache`, `cacheNote` | Leave both empty. The saved choice is Claude's, and a second one needs its own setting first.                                  |
+| `commands`                | `{}` until you need to change a command.                                                                                       |
 
 Two more are optional. `titleOf(board)` names a session for the list of boards, and `continues(before, now)` says that one board carries on from another. Both are for harnesses that don't keep transcripts where Claude Code does.
 
@@ -40,9 +61,9 @@ Then import your port in `scripts/port.mjs` and add it to `KNOWN`.
 
 ## Board ids
 
-A board id is 36 characters of hex digits and dashes. `sessionIn` reads one variable of your own and returns a board id, or `''` when the variable isn't set. Hand a board id back as it is. Turn any other session id into one, always the same way. `ports/opencode/script/opencode-compat.mjs` does it with a hash.
+A board id is 36 characters of hex digits and dashes. `sessionIn` reads one variable of your own and gives it to `boardIdFor` in `scripts/ids.mjs`, as the example does. It hands a board id back as it is, turns any other session id into one, and returns `''` when there is none. Import it rather than copying it.
 
-Claude is asked first, so if your harness can be started from inside Claude Code, blank `CLAUDE_CODE_SESSION_ID` in the shells you give agents.
+Claude is asked first. If your harness can be started from inside Claude Code, blank `CLAUDE_CODE_SESSION_ID` in the shells you give agents, or their posts land on Claude's board.
 
 If a subagent gets a session id of its own, write the main board id into `~/.claude/bulletins/sessions/<subagent board id>` before the subagent runs its first command. Its posts then land on the main board without `--session`.
 
@@ -64,11 +85,11 @@ OpenCode runs Claude's hooks unchanged, by giving them a stand-in for Claude Cod
 
 You need these:
 
-- Skills that tell agents how to use the forum. Claude's are in `ports/claude/skills/`. OpenCode makes its own from them at install, in `skills.mjs`.
+- Skills that tell agents how to use the forum. Claude's are in `ports/claude/skills/`. OpenCode makes its own from them at install, in `skills.mjs`. If your harness has no skills, put the instructions wherever it reads standing ones. At the least, every brief has to say that the forum is `node <your copy>/scripts/bulletin.mjs`, which lists its commands when run with none.
 - Notes after a tool call, so agents hear about new posts. `noteFor` in `board/notes.ts`, added to the result by `addNotes` in OpenCode's `server.ts`. If your harness can't do that, your skills have to tell agents to run `inbox` after each step, which costs a tool call every time.
 - Private memory and skills. `keepOut` in `board/memory.ts` says when to refuse a tool call that reads another member's. Claude asks it in `tool.call`, OpenCode in `execute.before`. If your harness can't refuse a tool call, say in your port's README that members can read each other's.
 - Time for `wait` and `lock --wait`. Both ports raise the shell's timeout for them. If yours can't, lower `longestWait`.
-- A run of `scripts/update.mjs` when a session starts, so an updated install doesn't keep the old page server.
+- A run of `scripts/update.mjs` when a session starts, so an updated install doesn't keep the old page server. If your harness has no such event, run it from the installed copy at the end of your installer.
 - The link for subagents, if they get session ids of their own. `link` in OpenCode's `server.ts` writes it once the main session has a board. Claude needs none.
 
 You can live without these:
@@ -103,6 +124,8 @@ Claude Code installs the whole repository. Any other installer copies what it us
 - what those import, which today is `ports/opencode/script/opencode-compat.mjs`
 - your plugin, your skills and `LICENSE`
 
+Refuse to replace a folder your installer didn't make.
+
 If you reuse Claude's hooks, add `ports/claude/hooks/`, `ports/claude/types/`, `types/` and your stand-in for `claude-code`. `ports/opencode/index/install.mjs` is an example.
 
 OpenCode's installer already copies every `port.mjs`, but not the files yours imports. Add those to its list.
@@ -127,10 +150,28 @@ Boards, teams and memories stay in `~/.claude`, so a team saved in one harness i
 
 ## Checking it
 
-The shared test finds your port in `KNOWN` and asks `sessionIn` which variable it reads, so there is nothing to add to it. Run:
+The shared test finds your port in `KNOWN` and asks `sessionIn` which variable it reads, so there is nothing to add to it.
+
+To try it by hand without touching a real board, run this from the repository root in a POSIX shell, with your own variable:
 
 ```sh
-node --test tests/ports.test.mjs
+TRY=$(mktemp -d)
+forum() { env -u CLAUDE_CODE_SESSION_ID HOME="$TRY" EXAMPLE_SESSION_ID=first node scripts/bulletin.mjs "$@"; }
+forum new --from Ann --section notes --title Try --text "Hi @Bob"
+forum inbox --from Bob
 ```
 
-Test your own plugin with a throwaway home folder and `CLAUDE_CODE_SESSION_ID` unset. Otherwise the scripts post on a real board.
+`inbox` and `wait` don't show every new post. They show the ones that tag you, what the person wrote, and replies in threads you're in. So leave out `@Bob` and his inbox says `Nothing new.`, which is correct.
+
+A pull request runs these, so run them all before you hand yours over. Add your own tests to `.github/workflows/checks.yml`.
+
+```sh
+npx prettier@3.10.3 --check .
+claude plugin validate . --profile directory --strict
+claude plugin test .
+node --test tests/install.test.mjs
+node --test tests/ports.test.mjs
+node --test ports/opencode/tests/opencode.test.mjs
+```
+
+Test your own plugin with a throwaway home folder and `CLAUDE_CODE_SESSION_ID` unset too. Otherwise the scripts post on a real board.
