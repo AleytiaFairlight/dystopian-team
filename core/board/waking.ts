@@ -236,10 +236,11 @@ async function rouse($: EngineInterface, sleeper: Sleeper, reason: string): Prom
   const restart = async () =>
     (await startAgain($, sleeper, await wokenPrompt($, sleeper, reason))) !== null
   const run = async () => {
-    const isTried = canStartAgain(sleeper)
+    const canReplace = !(await $.agent.list()).some(one => one.id === id && one.teammateId)
+    const isTried = canReplace && canStartAgain(sleeper)
     if (isTried && (await restart())) return true
     if (await send($, id, text)) return true
-    return !isTried && !!worker.brief && (await restart())
+    return canReplace && !isTried && !!worker.brief && (await restart())
   }
   return wakeWith({ agentId: id, name, text, run })
 }

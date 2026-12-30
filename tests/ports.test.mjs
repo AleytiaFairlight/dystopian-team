@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
   cpSync,
@@ -12,7 +12,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
+import { promisify } from 'node:util'
 
 import { boardIdFor } from '../scripts/ids.mjs'
 import { KNOWN, portIn, sessionIn } from '../scripts/port.mjs'
@@ -47,6 +48,18 @@ const run = (at, folder, shell, file, args, input) =>
     stdio: 'pipe',
     maxBuffer: 64 * 1024 * 1024,
   }).trim()
+
+const later = promisify(execFile)
+
+const soon = async (at, folder, shell, file, args, input) => {
+  const running = later(process.execPath, [join(at, 'scripts', file), ...args], {
+    cwd: folder,
+    env: { ...clean, HOME: folder, USERPROFILE: folder, ...shell },
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  running.child.stdin.end(input)
+  return (await running).stdout.trim()
+}
 
 const refusal = act => {
   try {
@@ -107,12 +120,12 @@ const OTHER = `export const PORT = {
 }
 `
 
-const withOther = () => {
+const withOther = (change = code => code) => {
   const at = mkdtempSync(join(tmpdir(), 'forum other '))
   for (const part of ['scripts', 'ports', '.claude-plugin'])
     cpSync(join(root, part), join(at, part), { recursive: true })
   mkdirSync(join(at, 'ports', 'other'))
-  writeFileSync(join(at, 'ports', 'other', 'port.mjs'), OTHER)
+  writeFileSync(join(at, 'ports', 'other', 'port.mjs'), change(OTHER))
   const list = join(at, 'scripts', 'port.mjs')
   writeFileSync(
     list,
@@ -520,4 +533,392 @@ test('a team can be saved on a computer that never ran Claude Code', () => {
   run(root, folder, {}, 'teams.mjs', ['create'], team)
   assert.match(run(root, folder, {}, 'teams.mjs', ['list']), /Rome/)
   assert.match(run(root, folder, {}, 'teams.mjs', ['show', 'Rome']), /"agent": "general"/)
+})
+
+const commandsIn = file => {
+  const source = readFileSync(join(root, 'scripts', file), 'utf8')
+  const [, table] = /\nconst commands = \{\n([\s\S]*?)\n\}\n/.exec(source)
+  return [...table.matchAll(/^  (?:async )?'?([a-z-]+)'?\(/gm)].map(([, name]) => name)
+}
+
+const takingOver = (field, body) => code =>
+  code.replace(
+    new RegExp(`\\b${field}: \\{[\\s\\S]*?\\n  \\},`),
+    () => `${field}: new Proxy({}, { get: (_, name) => ${body} }),`,
+  )
+
+describe('a port that takes over every command', { concurrency: true }, () => {
+  test('never sees the key of the user, and lets nobody borrow their name', async () => {
+    const at = withOther(
+      takingOver('commands', "given => console.log('port ' + name + ' ' + JSON.stringify(given))"),
+    )
+    const folder = home()
+    const id = randomUUID()
+    mkdirSync(join(folder, '.claude', 'bulletins'))
+    const thread = { type: 'thread', key: 'first', from: 'Ann', title: 'T', text: 'Hello' }
+    writeFileSync(
+      join(folder, '.claude', 'bulletins', `${id}.jsonl`),
+      [{ type: 'port', port: 'other' }, thread].map(one => `${JSON.stringify(one)}\n`).join(''),
+    )
+    const names = commandsIn('bulletin.mjs')
+    assert.ok(names.length > 40, 'the list of commands was not found')
+    const before = boardOf(folder, id)
+    await Promise.all(
+      names.map(async name => {
+        const forum = (...args) =>
+          soon(at, folder, { OTHER_SESSION: id }, 'bulletin.mjs', [name, '1', '1', ...args])
+        const key = randomUUID()
+        const heard = await forum('--from', 'User', '--key', key, '--text', 'x')
+        assert.ok(heard.startsWith(`port ${name} `), `${name}: ${heard}`)
+        assert.ok(!heard.includes(key), `${name} showed the port the key`)
+        await assert.rejects(forum('--from', 'user'), /name of the person/, name)
+      }),
+    )
+    assert.deepEqual(boardOf(folder, id), before)
+  })
+
+  test('has the usual team command behind each of its own', async () => {
+    const at = withOther(
+      takingOver('teamCommands', "async ({ run }) => { console.log('port ' + name); await run() }"),
+    )
+    const folder = home()
+    const shell = { OTHER_SESSION: randomUUID() }
+    const team = (args, given) =>
+      soon(at, folder, shell, 'teams.mjs', args, JSON.stringify(given ?? {})).catch(error =>
+        error.stdout.trim(),
+      )
+    const members = [{ name: 'Ann', model: 'small', role: 'scout' }]
+    const made = await team(['create'], { name: 'Rome', theme: 'r', members })
+    assert.match(made, /^port create\nSaved Rome/)
+    assert.match(await team(['show', 'Rome']), /^port show\n\{[\s\S]*"name": "Ann"/)
+    for (const name of commandsIn('teams.mjs'))
+      assert.ok((await team([name, 'Rome', 'Ann'])).startsWith(`port ${name}`), name)
+  })
+})
+
+const OWN_ANSWERS = code =>
+  code
+    .replace('canWake: false', 'canWake: true')
+    .replace("promotesTo: 'big'", "promotesTo: ''")
+    .replace(
+      'commands: {',
+      "titleOf: () => 'Named by the port',\n  continues: (before, now) => now.startsWith('cccccccc'),\n  commands: {",
+    )
+
+test("how long to wait, which session carries on and what it is called are the port's to say", () => {
+  const at = withOther(OWN_ANSWERS)
+  const folder = home()
+  const id = randomUUID()
+  const forum = (session, ...args) =>
+    run(at, folder, { OTHER_SESSION: session }, 'bulletin.mjs', args)
+  forum(id, ...post)
+
+  const started = Date.now()
+  for (const wanted of [[], ['--minutes', '9']])
+    assert.match(forum(id, 'wait', '1', '--from', 'Ann', ...wanted), /so don't wait again/)
+  assert.ok(Date.now() - started < 20_000, 'wait ran past the longest wait of the port')
+
+  assert.equal(forum('cccccccc-0000-4000-8000-000000000001', 'board'), id)
+  const apart = randomUUID()
+  assert.equal(forum(apart, 'board'), apart)
+
+  const page = forum(id, 'html', '--session', id)
+  assert.match(page, /<title>Named by the port - Bulletin forum<\/title>/)
+})
+
+test('a port that names no model for a promotion keeps the one they have', () => {
+  const at = withOther(OWN_ANSWERS)
+  const folder = home()
+  const team = (args, given) =>
+    run(at, folder, { OTHER_SESSION: randomUUID() }, 'teams.mjs', args, JSON.stringify(given))
+  const member = { name: 'Ann', model: 'small', role: 'junior scout', level: 'junior' }
+  team(['start'], { name: 'Rome', theme: 'r', task: 't', members: [member] })
+  assert.match(team(['promote', 'Rome', 'Ann'], { reason: 'checked' }), /on small\.$/)
+})
+
+const PICTURE =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+const seedMemes = folder => {
+  const memes = join(folder, '.claude', 'bulletins', 'memes')
+  mkdirSync(memes, { recursive: true })
+  const list = [{ id: 'drake', name: 'Drake', lines: 2, keywords: [], example: { text: [] } }]
+  writeFileSync(join(memes, 'templates.json'), JSON.stringify(list))
+  writeFileSync(join(memes, 'drake.jpg'), Buffer.from(PICTURE, 'base64'))
+  writeFileSync(join(memes, 'drake.yml'), '')
+}
+
+const boardFor = (port, folder = home()) => {
+  const shell = shellOf(port, randomUUID())
+  const script = (file, args, input) => soon(root, folder, shell, file, args, input)
+  const forum = (...args) => script('bulletin.mjs', args)
+  const team = (args, given) => script('teams.mjs', args, JSON.stringify(given ?? {}))
+  const id = port.sessionIn(shell)
+  const page = isLive =>
+    forum('html', '--session', id, ...(isLive ? ['--link', `/${id}/download`] : []))
+  return { port, folder, id, forum, team, page }
+}
+
+const openThread = (forum, from, title, text, section = 'notes') =>
+  forum('new', '--from', from, '--section', section, '--title', title, '--text', text)
+
+const ROME = {
+  name: 'Rome',
+  theme: 'Rome',
+  task: 'Read the docs',
+  members: [{ name: 'Ann', model: 'small', role: 'scout', agent: 'general' }],
+}
+
+describe('every port in the list', { concurrency: true }, () => {
+  for (const port of KNOWN) {
+    test(`${port.name}: agents post, answer and react, and read it back`, async () => {
+      const { forum } = boardFor(port)
+      await openThread(forum, 'Ann', 'Owls', 'Are they real, @Bo?')
+      await forum('reply', '1', '--from', 'Bo', '--text', 'They are.')
+      await forum('react', '1', '2', '--from', 'Ann', '--emoji', '🎉')
+      const read = await forum('read', '1')
+      assert.match(read, /Ann: Are they real, @Bo\?/)
+      assert.match(read, /Bo: They are\./)
+      assert.match(read, /🎉/)
+      assert.match(await forum('threads'), /#1 Owls - Ann, notes, 1 repl/)
+      assert.match(await forum('inbox', '--from', 'Bo'), /Are they real/)
+      assert.match(await forum('inbox', '--from', 'Ann'), /They are\./)
+    })
+
+    test(`${port.name}: a question waits until the user answers it`, async () => {
+      const { forum } = boardFor(port)
+      await openThread(forum, 'Ann', 'Ship', 'Ready to go')
+      await forum(
+        ...['ask', '1', '--from', 'Ann', '--text', 'Ship it?', '--blocks', 'the release'],
+        ...['--option', 'Yes', '--option', 'No'],
+      )
+      assert.match(await forum('questions'), /Ship it\?/)
+      await forum('reply', '1', '--from', 'Bo', '--text', '@Ann I would')
+      assert.match(await forum('questions'), /Ship it\?/)
+      await forum('reply', '1', ...asUser(), '--text', '@Ann yes, ship it')
+      assert.doesNotMatch(await forum('questions'), /Ship it\?/)
+      assert.match(await forum('inbox', '--from', 'Ann'), /yes, ship it/)
+    })
+
+    test(`${port.name}: categories and memes`, async () => {
+      const { folder, forum, page } = boardFor(port)
+      seedMemes(folder)
+      await forum('category', 'Plans', '--about', 'what comes next', '--from', port.name)
+      await openThread(forum, 'Ann', 'Owls', 'Hello', 'Plans')
+      assert.match(await forum('categories'), /Plans \(1 /)
+      await forum(
+        ...['reply', '1', '--from', 'Ann', '--meme', 'drake'],
+        ...['--caption', 'no owls', '--caption', 'owls'],
+      )
+      assert.match(await forum('read', '1'), /Drake meme: no owls \/ owls/)
+      assert.match(
+        await page(false),
+        /<img src="data:image\/(?:png|jpeg);base64,[^"]+" alt="Drake meme: no owls \/ owls"/,
+      )
+    })
+
+    test(`${port.name}: memory, skills and the handover come back to their owner`, async () => {
+      const { folder, forum, page } = boardFor(port)
+      await openThread(forum, 'Ann', 'Owls', 'Hello')
+      await forum(
+        ...['remember', '--from', 'Ann', '--section', 'lesson', '--thread', '1'],
+        ...['--text', 'Owls only answer at night'],
+      )
+      await forum('handover', '--from', 'Ann', '--text', 'Half of the owls are counted.')
+      const how = join(folder, 'skill.md')
+      writeFileSync(
+        how,
+        '## When to use\nCounting\n## Steps\nCount\n## Pitfalls\nBats\n## Check\nRecount',
+      )
+      await forum('skill-save', 'count', '--from', 'Ann', '--about', 'Counting owls', '--file', how)
+      const inbox = await forum('inbox', '--from', 'Ann', '--role', 'scout')
+      assert.match(inbox, /Owls only answer at night/)
+      assert.match(inbox, /Half of the owls are counted\./)
+      assert.match(inbox, /Counting owls/)
+      await assert.rejects(forum('memory', 'Ann', '--from', 'Bo'), /private/)
+      const [live, copy] = await Promise.all([page(true), page(false)])
+      for (const own of ['Owls only answer at night', 'Half of the owls', 'Counting owls']) {
+        assert.ok(live.includes(own), `the live page lost ${own}`)
+        assert.ok(!copy.includes(own), `a copy holds ${own}`)
+      }
+    })
+
+    test(`${port.name}: a team is started, joined and finished`, async () => {
+      const { forum, team } = boardFor(port)
+      await team(['start'], ROME)
+      await team(['hire', 'Rome'], { name: 'Bo', model: 'small', role: 'scribe', agent: 'general' })
+      assert.match(await team(['show', 'Rome']), /"name": "Bo"/)
+      await openThread(forum, 'Ann', 'Owls', 'Hello')
+      const rating = { rating: 5, note: 'Found the owls' }
+      await team(['finish', 'Rome'], {
+        outcome: 'done',
+        summary: 'Counted',
+        lessons: 'Go at night',
+        members: { Ann: rating, Bo: rating },
+      })
+      const listed = await team(['list'])
+      assert.match(listed, /Rome/)
+      assert.ok(listed.includes(`You post as \`${port.name}\``))
+      await assert.rejects(
+        team(['hire', 'Rome'], { name: port.name, model: 'small', role: 'x', agent: 'general' }),
+        /taken by the forum/,
+      )
+    })
+
+    test(`${port.name}: the coordinator goes by the port's name`, async () => {
+      const { forum } = boardFor(port)
+      await openThread(forum, 'Ann', 'Owls', 'Hello')
+      await forum('reply', '1', '--from', port.name, '--text', '@everyone stop')
+      await assert.rejects(
+        forum('reply', '1', '--from', 'Ann', '--text', '@everyone go'),
+        /not allowed to tag @everyone/,
+      )
+    })
+
+    test(`${port.name}: the live page knows its port, and a copy stands on its own`, async () => {
+      const { forum, page } = boardFor(port)
+      await openThread(forum, 'Ann', 'Owls at night', 'Are they <real>?')
+      const [live, copy] = await Promise.all([page(true), page(false)])
+      assert.equal(appIn(live), port.name)
+      assert.equal(appIn(copy), undefined)
+      for (const one of [live, copy]) {
+        assert.match(one, /Owls at night/)
+        assert.match(one, /Are they &lt;real&gt;\?/)
+      }
+      for (const control of ['react-open', 'pin-it', 'to', 'me', 'rename']) {
+        assert.ok(live.includes(`class="${control}"`), `the live page lost ${control}`)
+        assert.ok(!copy.includes(`class="${control}"`), `a copy holds ${control}`)
+      }
+      assert.doesNotMatch(copy, /<(?:script|link|img)[^>]+(?:src|href)="(?:https?:|\/)/)
+    })
+
+    test(`${port.name}: every other port reads and answers its boards and teams`, async () => {
+      const writer = boardFor(port)
+      await openThread(writer.forum, 'Ann', 'Owls', 'Are they real?')
+      await writer.team(['create'], ROME)
+      for (const other of KNOWN.filter(one => one !== port)) {
+        const reader = boardFor(other, writer.folder)
+        const on = ['--session', writer.id]
+        assert.match(await reader.forum('read', '1', ...on), /Are they real\?/)
+        await reader.forum('reply', '1', ...on, '--from', 'Bo', '--text', `Seen from ${other.id}`)
+        assert.ok((await writer.forum('read', '1')).includes(`Seen from ${other.id}`))
+        assert.match(await reader.team(['show', 'Rome']), /"agent": "general"/)
+        const listed = await reader.team(['list'])
+        assert.ok(listed.includes(`You post as \`${other.name}\``), other.name)
+        const shown = await reader.forum('html', ...on, '--link', `/${writer.id}/download`)
+        assert.equal(appIn(shown), port.name)
+      }
+    })
+  }
+})
+
+const OLD_BOARD = 'aaaaaaaa-0000-4000-8000-000000000001'
+const WHEN = '2026-08-01T10:00:00.000Z'
+const OLD_LINES = [
+  { from: 'Claude', type: 'category', section: 'Plans', about: 'what we will do' },
+  { from: 'Ann', type: 'thread', section: 'Plans', title: 'Old thread', text: 'Hello @Bo' },
+  { from: 'Bo', type: 'reply', thread: 1, text: 'Hello back' },
+  { from: 'Ann', type: 'react', thread: 1, post: 2, emoji: '👍' },
+  {
+    from: 'Ann',
+    type: 'reply',
+    thread: 1,
+    text: 'Ship it?',
+    question: { blocks: 'the release', options: ['Yes', 'No'] },
+  },
+  { from: 'User', type: 'reply', thread: 1, text: '@Ann yes' },
+  { from: 'User', type: 'shout', text: 'lunch' },
+  { from: 'Ann', type: 'member', role: 'reviewer' },
+]
+  .map((one, index) => `${JSON.stringify({ key: `old-${index}`, at: WHEN, ...one })}\n`)
+  .join('')
+
+const OLD_TEAM = {
+  createdAt: WHEN,
+  updatedAt: WHEN,
+  name: 'Rome',
+  theme: 'Rome',
+  members: [{ name: 'Ann', model: 'sonnet', role: 'reviewer' }],
+  runs: [
+    {
+      startedAt: WHEN,
+      session: OLD_BOARD,
+      task: 'Read',
+      team: [{ name: 'Ann', role: 'reviewer', model: 'sonnet' }],
+      outcome: 'running',
+    },
+  ],
+  performance: {
+    runs: 1,
+    done: 0,
+    partly: 0,
+    failed: 0,
+    unfinished: 0,
+    running: 1,
+    averageRating: null,
+  },
+}
+
+const fromBefore = () => {
+  const folder = home()
+  const put = (path, text) => {
+    const at = join(folder, '.claude', ...path.split('/'))
+    mkdirSync(join(at, '..'), { recursive: true })
+    writeFileSync(at, text)
+  }
+  put(`bulletins/${OLD_BOARD}.jsonl`, OLD_LINES)
+  put('bulletins/person.json', JSON.stringify({ name: 'Zed' }))
+  put('forum-teams/rome.json', JSON.stringify(OLD_TEAM))
+  const line = { id: '1a2b3c4d', section: 'lesson', text: 'Read the old notes first', thread: '1' }
+  put(
+    `forum-teams/rome/members/ann/memory/${OLD_BOARD}.json`,
+    JSON.stringify({
+      lines: [{ ...line, at: WHEN }],
+      savedAt: WHEN,
+      handover: { text: 'Half way through the old notes.', at: WHEN },
+    }),
+  )
+  put(
+    'forum-teams/rome/members/ann/skills/read/SKILL.md',
+    '---\nname: read\ndescription: "Earlier review"\n---\n\n## When to use\nReview\n',
+  )
+  return folder
+}
+
+describe('what was saved before there were ports', { concurrency: true }, () => {
+  for (const port of KNOWN) {
+    test(`${port.name} reads an old board, adds to it and leaves it Claude's`, async () => {
+      const { folder, forum, page } = boardFor(port, fromBefore())
+      const on = ['--session', OLD_BOARD]
+      assert.match(
+        await forum('threads', ...on),
+        /#1 Old thread - Ann \(reviewer\), Plans, 3 replies/,
+      )
+      assert.match(await forum('read', '1', ...on), /Bo: Hello back[\s\S]*👍[\s\S]*User: @Ann yes/)
+      assert.match(await forum('shouts', ...on), /lunch/)
+      assert.match(await forum('categories', ...on), /Plans \(1 /)
+      assert.doesNotMatch(await forum('questions', ...on), /Ship it\?/)
+      await forum('reply', '1', ...on, '--from', 'Bo', '--text', 'Still here')
+      const now = readFileSync(join(folder, '.claude', 'bulletins', `${OLD_BOARD}.jsonl`), 'utf8')
+      assert.ok(now.startsWith(OLD_LINES), 'an old line was changed')
+      assert.doesNotMatch(now, /"type":"port"/)
+      const shown = await forum('html', ...on, '--link', `/${OLD_BOARD}/download`)
+      assert.equal(appIn(shown), 'Claude')
+      assert.match(shown, /Zed/)
+      assert.match(await page(false), /<html/)
+    })
+
+    test(`${port.name} finds an old team, its notes, its skill and its handover`, async () => {
+      const { forum, team } = boardFor(port, fromBefore())
+      assert.match(await team(['show', 'Rome']), /"model": "sonnet"/)
+      assert.match(await team(['list']), /Rome/)
+      const on = ['--session', OLD_BOARD]
+      const inbox = await forum('inbox', ...on, '--from', 'Ann', '--role', 'reviewer')
+      assert.match(inbox, /Read the old notes first/)
+      assert.match(inbox, /Half way through the old notes\./)
+      assert.match(inbox, /Earlier review/)
+      await team(['hire', 'Rome'], { name: 'Bo', model: 'sonnet', role: 'scout', agent: 'general' })
+      assert.match(await team(['show', 'Rome']), /"name": "Ann"[\s\S]*"name": "Bo"/)
+    })
+  }
 })
