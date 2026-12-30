@@ -4,6 +4,7 @@ import { withoutCode } from '../../../../scripts/news.mjs'
 export { isNamed, withoutCode } from '../../../../scripts/news.mjs'
 
 export const PANE = 'bulletin'
+export const RUNS_SCRIPT = /bulletin\.mjs/
 export const PERSON = 'User'
 export const MAIN = 'Claude'
 export const PLACE_FOR_USER = 'from the user'
