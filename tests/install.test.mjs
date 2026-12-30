@@ -950,6 +950,22 @@ test('up to three new posts in a thread you are in are shown in full', () => {
   assert.doesNotMatch(many, /one fox/)
 })
 
+test('a wait ends when somebody in your thread calls you without the tag', () => {
+  const folder = home()
+  const session = randomUUID()
+  const forum = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const reply = (from, text) => forum('reply', '1', '--from', from, '--text', text)
+  const wait = () => forum('wait', '--from', 'Ann', '--minutes', '0.01')
+  forum('new', '--from', 'Cara', '--section', 'notes', '--title', 'Owls', '--text', 'Hello')
+  reply('Ann', 'here')
+
+  reply('Bob', 'Ann is right about the owls. Annabel, go ahead.')
+  assert.match(wait(), /Nothing yet/)
+  reply('Bob', 'The owls are counted. Ann, go ahead.')
+  assert.match(wait(), /Ann, go ahead/)
+  assert.match(wait(), /Nothing yet/)
+})
+
 test('what the mod kept in memory before there were ports still works', async () => {
   const folder = home()
   const board = randomUUID()

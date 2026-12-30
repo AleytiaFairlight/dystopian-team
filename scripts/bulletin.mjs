@@ -60,6 +60,7 @@ import {
   SHOWN,
   SHOWN_IF_TAGGED,
   isNamed,
+  isSpokenTo,
   newsFor,
   readAfter,
   recordFrom,
@@ -1589,8 +1590,11 @@ const commands = {
 
     const found = await untilChange(() => {
       const now = load()
-      const { full, loud } = newsNow(now, follows)
-      if (full.length || loud.length) return ['news']
+      const { full, loud, fresh } = newsNow(now, follows)
+      const isCalled = now.threads
+        .flatMap(postsOf)
+        .some(post => fresh.includes(post.line) && isSpokenTo(post.text, from))
+      if (full.length || loud.length || isCalled) return ['news']
       if (thread && !wasSolved && now.threads[thread.id - 1].solvedBy) return ['solved']
       return isRounds && roundsNow(now).lines.length ? ['rounds'] : null
     })
