@@ -509,3 +509,49 @@ test('the page is named after the session, with the team underneath, until the u
     /Only the user/,
   )
 })
+
+test('the page lists every thread, and folders know which threads they hold', () => {
+  const folder = home()
+  const session = randomUUID()
+  const bulletin = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const start = (from, title) =>
+    bulletin('new', '--from', from, '--section', 'notes', '--title', title, '--text', 'Hello')
+  start('Ann', 'First')
+  start('Bob', 'Second')
+  bulletin('reply', '1', '--from', 'Bob', '--text', 'Hi')
+  bulletin('solve', '2', '--from', 'Bob')
+  const live = bulletin('html', '--link', '/x')
+  const copy = bulletin('html')
+  const listed = [...live.matchAll(/<tr id="listed-(\d+)" data-holds="\1" data-is="(\w+)"/g)]
+  assert.deepEqual(
+    listed.map(([, id, is]) => [id, is]),
+    [
+      ['1', 'open'],
+      ['2', 'done'],
+    ],
+  )
+  assert.match(live, /data-posts="2" data-people="2" data-title="First"/)
+  assert.match(live, /<a href="#members">Show all members<\/a>/)
+  assert.match(live, /<button[^>]*data-show="unread"/)
+  assert.doesNotMatch(copy, /<button[^>]*(?:data-show="unread"|all-seen)/)
+})
+
+test('a category with too many threads for the first page keeps them in All threads', () => {
+  const folder = home()
+  const session = randomUUID()
+  const start = title =>
+    run(folder, session, 'bulletin.mjs', [
+      ...['new', '--from', 'Ann', '--section', 'notes'],
+      ...['--title', title, '--text', 'Hello'],
+    ])
+  const views = () =>
+    run(folder, session, 'bulletin.mjs', ['html']).split(/<section class="view(?: index)?"/)
+  for (let index = 1; index <= 10; index++) start(`Thread ${index}`)
+  assert.match(views()[1], />Thread 1</)
+  start('Thread 11')
+  const [, first, all] = views()
+  assert.match(first, /href="#all-notes">All threads</)
+  assert.doesNotMatch(first, />Thread \d+<|class="pager/)
+  assert.match(all, /id="all-notes"/)
+  assert.equal(all.match(/class="title"/g).length, 11)
+})

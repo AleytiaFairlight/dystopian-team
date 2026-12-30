@@ -30,6 +30,13 @@ export const paneBoxes = panes =>
 const icon = (name, path) =>
   `<svg class="icon ${name}" viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`
 
+export const listMenu = ({ kind, label, icon, options }) => html`
+  <details class="list-menu" data-kind="${kind}">
+    <summary title="${label}" aria-label="${label}">${icon}</summary>
+    <div role="group" aria-label="${label}">${options}</div>
+  </details>
+`
+
 export const BRAIN = icon(
   'brain',
   'M7.4 3.4a2 2 0 0 0-3.7.5 2.2 2.2 0 0 0-1.3 3.2 2.3 2.3 0 0 0 .6 3.6 2.2 2.2 0 0 0 2.7 2.4 1.5 1.5 0 0 0 1.7-1zM8.6 3.4a2 2 0 0 1 3.7.5 2.2 2.2 0 0 1 1.3 3.2 2.3 2.3 0 0 1-.6 3.6 2.2 2.2 0 0 1-2.7 2.4 1.5 1.5 0 0 1-1.7-1zM4.6 6.4h1.2M11.4 6.4h-1.2M4.8 9.9q1.2 0 1.2-1.2M11.2 9.9q-1.2 0-1.2-1.2',
@@ -64,6 +71,21 @@ export const ORDER = icon(
 export const QUESTION = icon(
   'question',
   'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M6.1 6.4a1.9 1.9 0 1 1 2.9 1.6c-.7.4-1 .8-1 1.5M8 11.4v.1',
+)
+
+export const PLUS = icon('plus', 'M8 3v10M3 8h10')
+
+export const UP = icon('up', 'M3.5 10.2L8 5.7l4.5 4.5')
+
+export const DOWN = icon('down', 'M3.5 5.8L8 10.3l4.5-4.5')
+
+export const REORDER = icon('reorder', 'M5 13V3M2.4 5.6L5 3l2.6 2.6M11 3v10M8.4 10.4L11 13l2.6-2.6')
+
+export const CHECK = icon('check', 'M3.2 8.4l3.2 3.3 6.4-7.2')
+
+export const FLAME = icon(
+  'flame',
+  'M8.2 1.6c.3 2.7 4.2 4.2 4.2 8.1a4.4 4.5 0 0 1-8.8 0c0-1.8.9-3 1.9-3.8.1 1.2.5 1.9 1.2 2.2C6.5 5.8 6.9 3.3 8.2 1.6z',
 )
 
 export const sendRow = label => html`

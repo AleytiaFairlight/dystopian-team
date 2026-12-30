@@ -95,6 +95,7 @@ const visit = () => {
   }
 
   drawAlerts()
+  noteRead()
 }
 
 const pop = rows => {

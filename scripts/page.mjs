@@ -9,6 +9,7 @@ import { profileViews } from './page/profiles.mjs'
 import { questionParts } from './page/questions.mjs'
 import { membersView, teamParts, teamsView } from './page/teams.mjs'
 import { textParts } from './page/text.mjs'
+import { threadsView } from './page/threadlist.mjs'
 import { forumViews, placesIn, threadParts, topicViews } from './page/threads.mjs'
 
 const PARTS = [peopleParts, textParts, questionParts, threadParts, teamParts, memoryParts]
@@ -29,6 +30,7 @@ export function pageOf(given) {
 
   const views = [
     ...forumViews(forum),
+    threadsView(forum),
     membersView(forum),
     teamsView(forum),
     attachmentsView(forum),

@@ -119,6 +119,13 @@ moveBox.addEventListener('click', event => {
   if (event.target === moveBox || event.target.closest('.me-close')) moveBox.close()
 })
 document.addEventListener('click', event => {
+  const mode = event.target.closest('.order-mode')
+  if (mode) {
+    const isOn = document.body.classList.toggle('ordering')
+    mode.setAttribute('aria-pressed', String(isOn))
+    mode.querySelector('span').textContent = isOn ? 'Done' : 'Reorder'
+    return
+  }
   const button = event.target.closest('.shifts button')
   if (button) return void shiftCategory(button.dataset, button.parentNode.dataset.parent)
   const mover = event.target.closest('.bar .move')

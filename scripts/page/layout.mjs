@@ -23,7 +23,7 @@ const read = name => readFileSync(join(import.meta.dirname, name), 'utf8')
 
 const styles = () => ['style.css', 'themes.css'].map(read).join('\n')
 
-const ALWAYS = ['theme', 'search', 'paging', 'relations', 'members']
+const ALWAYS = ['theme', 'search', 'paging', 'relations', 'members', 'threads']
 
 const LIVE = [
   'hash',
@@ -40,6 +40,7 @@ const LIVE = [
   'memory',
   'questions',
   'alerts',
+  'unread',
   'profile',
   'settings',
   'qr',
@@ -104,7 +105,7 @@ function tabs(forum) {
   return html`
     <nav class="tabs" aria-label="Main">
       <a href="#top">Forum</a>
-      <a href="#members">Members</a>
+      <a href="#threads">Threads${download && '<b class="new-threads" hidden></b>'}</a>
       ${teams.length > 0 && '<a href="#teams">Teams</a>'}
       ${download && '<a href="#memory">Memory</a>'}
       <a href="#attachments">Attachments</a>
