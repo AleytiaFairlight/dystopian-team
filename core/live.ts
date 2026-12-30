@@ -24,4 +24,6 @@ export const live = {
   draft: '',
   searched: '',
   outbox: [] as Job[],
+  beat: { at: 0, names: '' },
+  drawn: '',
 }

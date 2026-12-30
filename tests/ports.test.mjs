@@ -177,6 +177,14 @@ test('every port in the list has its folder and says everything a port has to', 
   }
 })
 
+test('every port has install steps, and the list of ports links to them', () => {
+  const page = (...path) => readFileSync(join(root, ...path), 'utf8')
+  const linked = [...page('ports', 'README.md').matchAll(/\]\(([\w-]+)\/README\.md#install\)/g)]
+  assert.deepEqual(linked.map(([, id]) => id).sort(), KNOWN.map(({ id }) => id).sort())
+  for (const { id } of KNOWN) assert.match(page('ports', id, 'README.md'), /^## Install$/m)
+  assert.match(page('README.md'), /\]\(ports\/README\.md\)/)
+})
+
 test('a session id always becomes the same board id', () => {
   assert.equal(boardIdFor('opencode', 'ses_abc'), 'ff0d5b9a-792d-56e7-8637-eb65513fc1fa')
   assert.notEqual(boardIdFor('other', 'ses_abc'), boardIdFor('opencode', 'ses_abc'))

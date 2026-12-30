@@ -10,8 +10,6 @@ import { runBulletin } from './scripts'
 const BEAT_MS = 15_000
 const ALIVE = ['running', 'waiting', 'idle']
 
-let beat = { at: 0, names: '' }
-let drawn = ''
 let isDrawing = false
 
 export async function coordinators($: EngineInterface): Promise<string[]> {
@@ -33,9 +31,10 @@ export async function showPresence(
     .flatMap(agent => users[agent.id] ?? [])
   const here = [...new Set([...(await coordinators($)), ...alive])].sort()
   const names = here.join('\n')
-  if (names === beat.names && Date.now() - beat.at < BEAT_MS) return
-  if (names !== beat.names) await updateOnline($, () => here)
-  beat = { at: Date.now(), names }
+  if (names === live.beat.names && Date.now() - live.beat.at < BEAT_MS) return
+  if (names !== live.beat.names) await updateOnline($, () => here)
+  const beat = { at: Date.now(), names }
+  live.beat = beat
   const path = `${await boardsFolder($)}/presence/${live.board}/${await $.session.id()}.json`
   await $.fs.write(path, JSON.stringify({ at: beat.at, names: here }))
 }
@@ -49,8 +48,8 @@ export async function drawFaces($: EngineInterface): Promise<void> {
     const person = `${await boardsFolder($)}/person.json`
     const changed = (await $.fs.exists(person)) ? (await $.fs.stat(person)).mtimeMs : 0
     const wanted = `${live.board} ${saved} ${changed} ${live.people}`
-    if (wanted === drawn) return
-    drawn = wanted
+    if (wanted === live.drawn) return
+    live.drawn = wanted
     const args = ['faces', '--session', await currentBoard($)]
     const { exitCode, stdout } = await runBulletin($, args)
     if (exitCode !== 0) return

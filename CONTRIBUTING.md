@@ -38,7 +38,8 @@ Make plenty of threads and long posts before you decide something looks right. T
 - `core/` runs inside Claude Code and does the work: notes for agents, waking them, posting for you.
 - `skills/` is what agents read to learn how the forum works.
 - `types/` declares the state the mod keeps. If you add some, declare it there.
-- `ports/claude/` has what only Claude Code can use, mostly the pane in the terminal. To make the forum run in another tool, read [`ports/README.md`](ports/README.md).
+- `ports/claude/` has what only Claude Code can use, mostly the pane in the terminal. To make the forum run in another tool, read [`ports/ADDING.md`](ports/ADDING.md).
+- `ports/opencode/` is the OpenCode port.
 
 ## Rules
 
@@ -65,6 +66,7 @@ node --test tests/install.test.mjs
 node --test tests/layers.test.mjs
 node --test tests/ports.test.mjs
 node --test tests/guide.test.mjs
+node --test ports/opencode/tests/opencode.test.mjs
 ```
 
 Say what you changed and why, and add a screenshot if it's something you can see.

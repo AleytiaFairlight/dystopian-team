@@ -2,8 +2,9 @@ import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { PORT as claude } from '../ports/claude/port.mjs'
+import { PORT as opencode } from '../ports/opencode/port.mjs'
 
-export const KNOWN = [claude]
+export const KNOWN = [claude, opencode]
 
 const START_BYTES = 128
 const PORT_LINE = /^\{"type":"port","port":"([^"]*)"\}$/

@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url'
 import { engineFor, useStandIn } from './stand-in.mjs'
 
 const root = resolve(import.meta.dirname, '..')
-const guide = readFileSync(join(root, 'ports', 'README.md'), 'utf8')
+const guide = readFileSync(join(root, 'ports', 'ADDING.md'), 'utf8')
 const at = mkdtempSync(join(tmpdir(), 'forum guide '))
 const home = join(at, 'home')
 const lantern = join(at, 'ports', 'lantern')
@@ -45,8 +45,14 @@ for (const part of ['scripts', 'core', 'types', 'ports', 'tests', '.claude-plugi
   cpSync(join(root, part), join(at, part), { recursive: true })
 mkdirSync(home)
 mkdirSync(lantern)
-for (const name of ['port.mjs', 'port.d.mts', 'plugin.ts'])
+for (const name of ['port.mjs', 'port.d.mts', 'plugin.ts', 'README.md'])
   writeFileSync(join(lantern, name), wholeFile(name))
+
+cpSync(join(root, 'README.md'), join(at, 'README.md'))
+const [row] = /^\| Lantern .*$/m.exec(guide) ?? []
+assert.ok(row, 'the guide shows its row in the list of ports')
+const index = join(at, 'ports', 'README.md')
+writeFileSync(index, readFileSync(index, 'utf8').replace(/^\| Claude Code .*$/m, `$&\n${row}`))
 
 const list = join(at, 'scripts', 'port.mjs')
 writeFileSync(
