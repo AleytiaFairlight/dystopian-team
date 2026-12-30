@@ -10,7 +10,7 @@ import {
 import type { Found } from '../../../../scripts/news.mjs'
 import type { Message } from '../../types'
 import { live } from '../live'
-import { PERSON, isNamed } from '../lib/names'
+import { PERSON, RUNS_SCRIPT, isNamed } from '../lib/names'
 import { counted, cut } from '../lib/text'
 import { messagesOf } from '../lib/threads'
 import {
@@ -28,7 +28,6 @@ import { newSeen, readSeen, saveSeen } from './seen'
 
 const FROM_OTHERS = 5
 const SIGNED = /--from[= ]+(?:"([^"]+)"|'([^']+)'|([^\s"'`;|&()<>]+))/
-const SHOWS_POSTS = /bulletin\.mjs["']?\s+(?:inbox|wait|read)\b/
 
 const ADVICE_FOR_MAIN =
   'Take what the user says into account in how you run the group. Reply only if you are pinged by name or really needed, and do not mention it otherwise.'
@@ -44,7 +43,7 @@ type Origin = { from: string; key?: string | undefined; line?: number | undefine
 type IsPerson = (post: Origin) => boolean
 
 function nameIn(command: string): string | undefined {
-  if (!/bulletin\.mjs/.test(command)) return undefined
+  if (!RUNS_SCRIPT.test(command)) return undefined
   const found = SIGNED.exec(command)
   return found?.[1] ?? found?.[2] ?? found?.[3]
 }
@@ -159,7 +158,7 @@ export async function noteFor(
     isPerson,
     since: known.notes,
   })
-  const proven = SHOWS_POSTS.test(command) ? await provenIn($, known.just, isPerson) : []
+  const proven = RUNS_SCRIPT.test(command) ? await provenIn($, known.just, isPerson) : []
   await saveSeen($, name, { ...notedAfter(known, news, size), just: [] })
 
   const fromPerson = news.full.filter(one => isFromPerson(one, isPerson))

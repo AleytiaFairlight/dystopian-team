@@ -322,9 +322,20 @@ test('a note does not repeat what the inbox showed, and long advice comes once',
 
 test('waiting gets all the time it needs', async ($, on) => {
   const { timeouts } = await forum($, on)
+  const run = (command: string) => $.tool.call({ tool: 'Bash', command, agentId: 'a' })
   for (const command of ['wait 1 --from Livia', 'lock tests --from Livia', 'lock tests --wait'])
-    await $.tool.call({ tool: 'Bash', command: `node bulletin.mjs ${command}`, agentId: 'a' })
+    await run(`node bulletin.mjs ${command}`)
   expect(timeouts).toEqual([600_000, undefined, 600_000])
+  timeouts.length = 0
+  for (const command of [
+    'B="/x/bulletin.mjs"; node "$B" wait 1 --from Livia',
+    'B="node /x/bulletin.mjs"; ${B} lock tests --wait',
+    'bb() { node /x/bulletin.mjs "$@"; }; bb wait 1 --from Livia',
+    'B="/x/bulletin.mjs"; node "$B" reply 1 --from Livia --text "no need to wait"',
+    'node deploy.mjs && "$TOOL" wait',
+  ])
+    await run(command)
+  expect(timeouts).toEqual([600_000, 600_000, 600_000, undefined, undefined])
 })
 
 test('an exact model in the brief is the one an agent starts on', async ($, on) => {
