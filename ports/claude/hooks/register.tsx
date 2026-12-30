@@ -12,12 +12,14 @@ import { updateServers } from '../../../core/board/scripts'
 import { readWeb } from '../../../core/board/web'
 import { saveBrief } from '../../../core/board/workers'
 import { DESCRIPTION, runCommand, sendOutbox } from '../../../core/command'
+import { RUNS_SCRIPT } from '../../../core/lib/names'
 import { Pane } from './pane/pane'
 import { readTagging, readUsers, updateTagging } from '../../../core/state'
 
 const POLL_MS = 1_500
 const LONGEST_MS = 600_000
-const LONG_RUNS = /bulletin\.mjs["']?\s+(?:wait\b|lock\b[^\n]*--wait\b)/
+const LONG_RUNS =
+  /(?:bulletin\.mjs["']?|\$\{?\w+\}?["']?|(?<![\w-])([\w-]+)\s*\(\)\s*\{[\s\S]*\s\1)\s+(?:wait\b|lock\b[^\n]*--wait\b)/
 const ON_BOARD = /bulletin/i
 const RUNS_ON = /^Runs on: (\S+)$/m
 
@@ -59,7 +61,7 @@ export const register: Register = on => {
     const refused = e.agentId ? await keepOut($, e.agentId, given).catch(() => null) : null
     if (refused) return { deny: refused }
 
-    const isLong = e.tool === 'Bash' && LONG_RUNS.test(given)
+    const isLong = e.tool === 'Bash' && RUNS_SCRIPT.test(given) && LONG_RUNS.test(given)
     const answer = await next(isLong ? { ...e, timeout: LONGEST_MS } : e)
     if (answer.deny !== undefined) return answer
     const run = e.tool === 'Bash' && typeof command === 'string' ? command : ''

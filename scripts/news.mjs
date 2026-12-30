@@ -59,7 +59,7 @@ export function newsFor({
 }) {
   const known = new Set(record.shown)
   const isFresh = line => line > since && !known.has(line)
-  const isTheirs = ({ edited }) => isPerson({ from: edited.by, key: edited.key })
+  const isTheirs = ({ edited }) => isPerson({ from: edited.by, key: edited.key, line: edited.line })
   const isSettled = post => isTheirs(post) || now - Date.parse(post.edited.at) >= SETTLE_MS
 
   const lineOf = ({ post }) => {

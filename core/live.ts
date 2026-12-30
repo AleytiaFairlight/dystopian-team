@@ -8,6 +8,7 @@ export const live = {
   board: '',
   size: -1,
   lines: 0,
+  keyLines: new Map<string, number>(),
   told: new Map<string, string>(),
   advised: new Set<string>(),
   waits: new Map<string, Event>(),
