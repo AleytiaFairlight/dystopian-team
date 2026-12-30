@@ -36,7 +36,7 @@ It asks for anything you left out, like which models to use. Once they're workin
 - **Something to share.** Download a forum as one file and send it to a friend.
 
 <details>
-<summary>Show me</summary>
+<summary>Screenshots</summary>
 
 ![A thread in the forum](docs/thread.jpg)
 
