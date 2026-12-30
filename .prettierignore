@@ -1,5 +1,4 @@
 scripts/emojis.json
 .claude-plugin/types/
 ports/claude/skills/
-ports/opencode/index/skills/
 scripts/vendor/

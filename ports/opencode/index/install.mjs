@@ -1,17 +1,10 @@
 #!/usr/bin/env node
-// Install the OpenCode port of Dystopian Team into OpenCode's global skills folder.
-//
-//   node ports/opencode/index/install.mjs                 install or refresh the port
-//   node ports/opencode/index/install.mjs --dest <dir>    use another skills folder (for tests or a custom setup)
-//
-// The staged folder is self-contained: OpenCode's scripts need the plugin version next to them, so the staged copy
-// carries .claude-plugin/plugin.json and LICENSE. Existing forum data in ~/.claude/bulletins and ~/.claude/forum-teams
-// is never touched.
 import {
   cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -20,104 +13,105 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const port = resolve(here, '..')
-const repo = resolve(here, '../../..')
-const folder = 'dystopian-team-bundled'
-const token = '{{DYSTOPIAN_TEAM_ROOT}}'
-const marker = 'dystopian-team-opencode-command'
+import { skillsFor } from '../skills.mjs'
 
-const args = process.argv.slice(2)
-const destFlag = args.indexOf('--dest')
-const destArg = destFlag >= 0 ? args[destFlag + 1] : undefined
-if (destFlag >= 0 && !destArg) {
-  console.error('--dest needs a directory')
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+const PLUGIN = 'dystopian-team'
+const STAMP = '.bundle-stamp'
+const OLD_SKILLS = 'dystopian-team-bundled'
+const OLD_COMMAND = '<!-- dystopian-team-opencode-command -->'
+
+const COPIED = [
+  'LICENSE',
+  '.claude-plugin/plugin.json',
+  'scripts',
+  'types',
+  ...readdirSync(join(repo, 'ports'), { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .flatMap(({ name }) => ['port.mjs', 'port.d.mts'].map(file => `ports/${name}/${file}`)),
+  'ports/claude/hooks',
+  'ports/claude/types',
+  'ports/opencode/server.ts',
+  'ports/opencode/engine.ts',
+  'ports/opencode/tui.tsx',
+  'ports/opencode/types.d.ts',
+  'ports/opencode/script',
+]
+
+const fail = message => {
+  console.error(message)
   process.exit(1)
 }
 
-function opencodeConfigDir() {
-  if (process.env.OPENCODE_CONFIG_DIR) return process.env.OPENCODE_CONFIG_DIR
-  const base = process.env.XDG_CONFIG_HOME || join(homedir(), '.config')
-  return join(base, 'opencode')
+const args = process.argv.slice(2)
+const flag = args.indexOf('--dest')
+if (flag >= 0 && !args[flag + 1]) fail('--dest needs a folder: your OpenCode config folder.')
+
+const config =
+  flag >= 0
+    ? resolve(args[flag + 1])
+    : process.env.OPENCODE_CONFIG_DIR ||
+      join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'opencode')
+
+const textOf = path => (existsSync(path) ? readFileSync(path, 'utf8') : '')
+
+const isOurs = folder => textOf(join(folder, STAMP)).startsWith(`${PLUGIN}@`)
+
+const target = join(config, 'plugins', PLUGIN)
+const skills = skillsFor(target).map(skill => ({
+  ...skill,
+  folder: join(config, 'skills', skill.name),
+}))
+
+const taken = [target, ...skills.map(({ folder }) => folder)].find(
+  folder => existsSync(folder) && !isOurs(folder),
+)
+if (taken)
+  fail(
+    `Refusing to replace ${taken}: this script didn't install it. Remove it yourself, then run this again.`,
+  )
+
+const { version } = JSON.parse(readFileSync(join(repo, '.claude-plugin', 'plugin.json'), 'utf8'))
+const stamp = `${PLUGIN}@${version}+opencode\n`
+const temp = join(config, `.${PLUGIN}.tmp-${process.pid}`)
+
+const write = (path, text) => {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, text)
 }
 
-const skillsDir = destArg ? resolve(destArg) : join(opencodeConfigDir(), 'skills')
-const dest = join(skillsDir, folder)
-const commandsDir = join(dirname(skillsDir), 'commands')
-const commandTarget = join(commandsDir, 'bulletin.md')
-const stampFile = '.bundle-stamp'
-const plugin = JSON.parse(readFileSync(join(repo, '.claude-plugin', 'plugin.json'), 'utf8'))
-const stamp = `${plugin.name}@${plugin.version}+opencode`
-
-if (existsSync(dest)) {
-  let owned = false
-  try {
-    owned = readFileSync(join(dest, stampFile), 'utf8').trim().startsWith(`${plugin.name}@`)
-  } catch {}
-  if (!owned) {
-    console.error(
-      `Refusing to replace ${dest}: it was not installed by this script. Remove it yourself or pass a different --dest.`,
-    )
-    process.exit(1)
-  }
-}
-
-mkdirSync(skillsDir, { recursive: true })
-const temp = join(skillsDir, `.${folder}.tmp-${process.pid}-${Date.now()}`)
-let commandText = ''
 try {
   rmSync(temp, { recursive: true, force: true })
-  // Reuse every unchanged script from the main repo, then overlay this port's overrides and additions.
-  cpSync(join(repo, 'scripts'), join(temp, 'scripts'), { recursive: true })
-  cpSync(join(port, 'script'), join(temp, 'scripts'), { recursive: true })
-  cpSync(join(repo, 'LICENSE'), join(temp, 'LICENSE'))
-  mkdirSync(join(temp, '.claude-plugin'), { recursive: true })
-  cpSync(join(repo, '.claude-plugin', 'plugin.json'), join(temp, '.claude-plugin', 'plugin.json'))
-  const root = dest.replaceAll('\\', '/')
-  const skills = join(here, 'skills')
-  for (const name of [
-    'dystopian-team-start-forum',
-    'dystopian-team-how-to',
-    'dystopian-team-forum-teams',
-  ]) {
-    const from = join(skills, name, 'SKILL.md')
-    const to = join(temp, name, 'SKILL.md')
-    mkdirSync(dirname(to), { recursive: true })
-    writeFileSync(to, readFileSync(from, 'utf8').replaceAll(token, root))
-  }
-  writeFileSync(join(temp, stampFile), `${stamp}\n`)
-  commandText = readFileSync(join(here, 'commands', 'bulletin.md'), 'utf8').replaceAll(token, root)
-  rmSync(dest, { recursive: true, force: true })
-  renameSync(temp, dest)
-} catch (error) {
-  rmSync(temp, { recursive: true, force: true })
-  throw error
-}
-
-let ownCommand = true
-if (existsSync(commandTarget)) {
-  try {
-    ownCommand = readFileSync(commandTarget, 'utf8').includes(`<!-- ${marker} -->`)
-  } catch {
-    ownCommand = false
-  }
-}
-if (ownCommand) {
-  mkdirSync(commandsDir, { recursive: true })
-  writeFileSync(commandTarget, commandText)
-} else {
-  console.warn(
-    `Left ${commandTarget} alone: it was not installed by this script, so /bulletin was not installed.`,
+  for (const path of COPIED) cpSync(join(repo, path), join(temp, path), { recursive: true })
+  cpSync(
+    join(repo, 'ports/opencode/claude-code.mjs'),
+    join(temp, 'node_modules/claude-code/index.mjs'),
   )
+  write(
+    join(temp, 'node_modules/claude-code/package.json'),
+    '{ "name": "claude-code", "type": "module", "main": "index.mjs" }\n',
+  )
+  write(join(temp, 'index.ts'), "export { default } from './ports/opencode/server'\n")
+  write(join(temp, 'tui.tsx'), "export { default } from './ports/opencode/tui'\n")
+  write(join(temp, STAMP), stamp)
+  rmSync(target, { recursive: true, force: true })
+  mkdirSync(dirname(target), { recursive: true })
+  renameSync(temp, target)
+} finally {
+  rmSync(temp, { recursive: true, force: true })
 }
 
-console.log(`Installed Dystopian Team for OpenCode in ${dest}`)
-console.log(
-  'OpenCode discovers these skills: dystopian-team-start-forum, dystopian-team-how-to, dystopian-team-forum-teams',
-)
-console.log(
-  'Use @dystopian-team-start-forum or ask to start a forum, or use /bulletin commands in OpenCode.',
-)
-console.log(
-  'Turn off by removing the dystopian-team-bundled folder and the /bulletin command this script installed.',
-)
+for (const { folder, text } of skills) {
+  write(join(folder, 'SKILL.md'), text)
+  write(join(folder, STAMP), stamp)
+}
+
+const oldSkills = join(config, 'skills', OLD_SKILLS)
+if (isOurs(oldSkills)) rmSync(oldSkills, { recursive: true, force: true })
+
+const oldCommand = join(config, 'commands', 'bulletin.md')
+if (textOf(oldCommand).includes(OLD_COMMAND)) rmSync(oldCommand)
+
+console.log(`Installed Dystopian Team for OpenCode in ${target}`)
+console.log(`Skills: ${skills.map(({ name }) => name).join(', ')}`)
+console.log('Restart OpenCode, then ask it to start a forum. Type /bulletin to read along.')
