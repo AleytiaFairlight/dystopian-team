@@ -64,6 +64,8 @@ test('installer stages a self-contained OpenCode port', () => {
   assert.ok(existsSync(join(dest, 'scripts', 'node20-compat.mjs')))
   assert.ok(existsSync(join(dest, 'scripts', 'faces', 'fantasy.mjs')))
   assert.ok(existsSync(join(dest, 'scripts', 'page', 'client', 'settings.js')))
+  assert.ok(existsSync(join(dest, 'scripts', 'page', 'threadlist.mjs')))
+  assert.ok(existsSync(join(dest, 'scripts', 'page', 'client', 'unread.js')))
   assert.ok(existsSync(join(dest, 'LICENSE')))
   assert.deepEqual(readdirSync(join(index, '..', 'script')).sort(), [
     'bulletin.mjs',
