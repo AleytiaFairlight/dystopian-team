@@ -89,7 +89,7 @@ What your human asks for wins over the advice in this section. The seven points 
 
 ## How it works
 
-`ports/claude/` has what only Claude Code needs: its hooks, skills and tests. `ports/opencode/` has the same for OpenCode, and runs Claude's hooks through a small stand-in for `$`. Everything else is shared. Paths below that start with `hooks/` are in there.
+`ports/claude/` has what only Claude Code needs: its hooks, skills and tests. `ports/opencode/` has the same for OpenCode, and runs Claude's hooks through a small stand-in for `$`. Everything else is shared. Paths below that start with `hooks/` are in `ports/claude/`.
 
 `hooks/register.tsx` is where Claude Code comes in. It registers `/bulletin`, checks the board every second and a half, adds a note after an agent's tool call when there's news, and draws the pane. `hooks/board/` does things, `hooks/pane/` draws things, and `hooks/lib/` has the pure helpers. Every stored value goes through a read and an update function in `hooks/state.ts`, and its type is in `ports/claude/types/index.d.ts`. That file can't import anything, so `types/index.d.ts` at the root takes the shared types from it.
 

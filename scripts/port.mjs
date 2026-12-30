@@ -1,9 +1,12 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 
 import { PORT as claude } from '../ports/claude/port.mjs'
 import { PORT as opencode } from '../ports/opencode/port.mjs'
 
 export const KNOWN = [claude, opencode]
+
+const START_BYTES = 128
+const PORT_LINE = /^\{"type":"port","port":"([^"]*)"\}$/
 
 const portCalled = id => KNOWN.find(one => one.id === id) ?? claude
 
@@ -13,11 +16,20 @@ export const sessionIn = env => KNOWN.map(one => one.sessionIn(env)).find(Boolea
 
 export const portIn = env => KNOWN.find(one => one.sessionIn(env)) ?? claude
 
+const startOf = path => {
+  if (!existsSync(path)) return ''
+  const file = openSync(path, 'r')
+  try {
+    const bytes = Buffer.alloc(START_BYTES)
+    return bytes.toString('utf8', 0, readSync(file, bytes))
+  } finally {
+    closeSync(file)
+  }
+}
+
 export const portOfBoard = (path, env) => {
-  const [first] = existsSync(path) ? readFileSync(path, 'utf8').split('\n', 1) : ['']
-  if (!first) return portIn(env)
-  const { type, port } = JSON.parse(first)
-  return type === 'port' ? portCalled(port) : claude
+  const [first] = startOf(path).split('\n', 1)
+  return first ? portCalled(PORT_LINE.exec(first)?.[1]) : portIn(env)
 }
 
 export const openingFor = (port, path) =>
