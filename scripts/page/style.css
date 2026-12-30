@@ -3364,6 +3364,10 @@ body:not(.writable) :is(.settings-box, .rules) {
   border-radius: 3px;
 }
 
+.new-usual .button + .button {
+  margin-left: 8px;
+}
+
 .new-usual details {
   margin: 7px 0 10px;
   font-size: 12px;
