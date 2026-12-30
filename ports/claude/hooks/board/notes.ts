@@ -40,7 +40,7 @@ const FOR_EVERYONE =
 const FOR_SHOUTS =
   ' The shoutbox is for the whole team: follow it from now on, and never answer there.'
 
-type Origin = { from: string; key?: string | undefined }
+type Origin = { from: string; key?: string | undefined; line?: number | undefined }
 type IsPerson = (post: Origin) => boolean
 
 function nameIn(command: string): string | undefined {
@@ -58,7 +58,7 @@ async function signIn($: EngineInterface, loop: string, claimed: string): Promis
 
 export async function personCheck($: EngineInterface): Promise<IsPerson> {
   const typed = new Set(await readTyped($))
-  return ({ key }) => !!key && typed.has(key)
+  return ({ key, line }) => !!key && !!line && typed.has(key) && live.keyLines.get(key) === line
 }
 
 function wordsFor(name: string, { thread, post, number }: Found, isPerson: IsPerson): string {
@@ -77,7 +77,10 @@ function lineOf(name: string, found: Found, isPerson: IsPerson, roles: Record<st
   const files = (post.files ?? []).map(one => ` [file: ${one.name}, ${one.path}]`).join('')
   const asks = post.question ? ' asks the user' : ''
   const { edited } = post
-  const editor = edited && isPerson({ from: edited.by, key: edited.key }) ? 'THE USER' : edited?.by
+  const editor =
+    edited && isPerson({ from: edited.by, key: edited.key, line: edited.line })
+      ? 'THE USER'
+      : edited?.by
   const place = `in thread ${thread.id}, "${thread.title}"`
   const start = isEdit
     ? `${editor} edited message ${number} by ${who} ${place}, so read it again`
@@ -87,7 +90,9 @@ function lineOf(name: string, found: Found, isPerson: IsPerson, roles: Record<st
 
 const isFromPerson = ({ post, isEdit }: Found, isPerson: IsPerson) =>
   isPerson(post) ||
-  (isEdit && !!post.edited && isPerson({ from: post.edited.by, key: post.edited.key }))
+  (isEdit &&
+    !!post.edited &&
+    isPerson({ from: post.edited.by, key: post.edited.key, line: post.edited.line }))
 
 async function provenIn($: EngineInterface, lines: number[], isPerson: IsPerson) {
   const wanted = new Set(lines)
@@ -96,7 +101,9 @@ async function provenIn($: EngineInterface, lines: number[], isPerson: IsPerson)
       const isWritten = wanted.has(post.line ?? 0) && isPerson(post)
       const { edited } = post
       const isChanged =
-        edited && wanted.has(edited.line) && isPerson({ from: edited.by, key: edited.key })
+        edited &&
+        wanted.has(edited.line) &&
+        isPerson({ from: edited.by, key: edited.key, line: edited.line })
       return isWritten || isChanged ? [`thread ${thread.id}, message ${index + 1}`] : []
     }),
   )

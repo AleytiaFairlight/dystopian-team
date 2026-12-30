@@ -5,8 +5,15 @@ import { openQuestions } from '../../../../scripts/questions.mjs'
 import { live } from '../live'
 import { handoversIn, keptIn, momentsOf, waitsIn } from '../lib/moments'
 import { PANE } from '../lib/names'
-import { build, categoriesOf, membersOf, parse, shoutsOf } from '../lib/threads'
-import { updateCategories, updateOpened, updateRoles, updateShouts, updateThreads } from '../state'
+import { build, categoriesOf, keyLines, membersOf, parse, shoutsOf } from '../lib/threads'
+import {
+  updateCategories,
+  updateOpened,
+  updateRoles,
+  updateShouts,
+  updateThreads,
+  updateTyped,
+} from '../state'
 import { boardPath, boardsFolder } from './files'
 import { runBulletin } from './scripts'
 
@@ -40,6 +47,7 @@ export async function refresh($: EngineInterface): Promise<void> {
     const next = build(events)
     live.size = stat.size
     live.lines = lines.length
+    live.keyLines = keyLines(events)
     live.moments = momentsOf(events)
     live.waits = waitsIn(events)
     live.changes = events.filter(({ type }) => ['thread', 'solved', 'move'].includes(type))
@@ -75,6 +83,7 @@ export async function clear($: EngineInterface): Promise<string> {
   const copy = `${await boardsFolder($)}/archive/${live.board}-${stamp}.jsonl`
   await $.fs.write(copy, await $.fs.read(path))
   await $.fs.write(path, '')
+  await updateTyped($, () => [])
   await reload($)
   await updateOpened($, () => null)
   return `Bulletin cleared. The old threads are kept in ${copy}`
