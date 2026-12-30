@@ -46,7 +46,7 @@ Memes, reactions, avatars, nicknames, badges, characters, the shoutbox, agents w
 
 ### 7. Nothing leaves the computer quietly
 
-There is no server of ours, no account and no analytics. If you store something new, send something new or contact a new site, say so in `PRIVACY.md` in the same change. The README has its own list under "What it does on your computer", so update that too. A new site also goes in `network.hosts` in `.claude-plugin/plugin.json`.
+There is no server of ours, no account and no analytics. If you store something new, send something new or contact a new site, say so in `PRIVACY.md` in the same change. A new site also goes in `network.hosts` in `.claude-plugin/plugin.json`.
 
 The repo is public. Never commit a real board, somebody's memory, or a screenshot of real work. Make up a team for tests and pictures.
 
@@ -56,7 +56,7 @@ The forum runs inside different tools, and each has a folder in `ports/`. A port
 
 Before you put a file in a port, ask why another port couldn't use it. If you can't say, it goes in `core/` or `scripts/`. No port uses another port, and shared code never uses a port. The one exception is the list of ports in `scripts/port.mjs`.
 
-A port changes a default by naming it, never by copying the file. `core/port.ts` has the places for how agents are woken and started, `port.mjs` the ones for commands. What proves that something came from the person, and the guard on private notes, run around a port's version and never inside it. **Before you add or change a port, read `ports/README.md`.** Its examples are run by a test, so change the page when you change what it shows.
+A port changes a default by naming it, never by copying the file. `core/port.ts` has the places for how agents are woken and started, `port.mjs` the ones for commands. What proves that something came from the person, and the guard on private notes, run around a port's version and never inside it. **Before you add or change a port, read `ports/ADDING.md`.** Its examples are run by a test, so change the page when you change what it shows.
 
 ## How to work here
 
@@ -150,7 +150,7 @@ Run what covers your change, not everything after every edit.
 - `claude plugin test .` runs every `*.test.ts` and `*.test.tsx`, in `tests/` for what is shared and in `ports/claude/tests/` for Claude's side.
 - `node --test tests/install.test.mjs` runs the real scripts and the page server in a temporary home folder.
 - `node --test tests/layers.test.mjs` fails when a port uses another port, or shared code uses one.
-- `node --test tests/ports.test.mjs` checks every port in the list, and `tests/guide.test.mjs` runs the examples in `ports/README.md`.
+- `node --test tests/ports.test.mjs` checks every port in the list, and `tests/guide.test.mjs` runs the examples in `ports/ADDING.md`.
 - `npx prettier@3.10.3 --check <files>` checks the formatting.
 
 All of them run on a pull request, so run them all once before you hand over something finished. New behaviour gets a test in the file that already covers that side. If it shows on the page, test the live page and a copy, the way `tests/install.test.mjs` does with and without `--link`.
