@@ -17,10 +17,14 @@ import { test } from 'node:test'
 import { KNOWN, portIn, sessionIn } from '../scripts/port.mjs'
 
 const root = resolve(import.meta.dirname, '..')
-const SHELLS = {
-  claude: id => ({ CLAUDE_CODE_SESSION_ID: id }),
-  opencode: id => ({ OPENCODE_SESSION_ID: `ses_${id}` }),
+
+const variablesOf = port => {
+  const names = []
+  port.sessionIn(new Proxy({}, { get: (_, name) => void names.push(name) }))
+  return names
 }
+const shellOf = (port, id) => Object.fromEntries(variablesOf(port).map(name => [name, id]))
+const VARIABLES = ['OTHER_SESSION', ...KNOWN.flatMap(variablesOf)]
 
 const home = () => {
   const folder = mkdtempSync(join(tmpdir(), 'forum port '))
@@ -29,7 +33,7 @@ const home = () => {
 }
 
 const clean = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !/^(CLAUDE|OPENCODE|OTHER)_/.test(name)),
+  Object.entries(process.env).filter(([name]) => !VARIABLES.includes(name)),
 )
 
 const run = (at, folder, shell, file, args, input) =>
@@ -120,6 +124,7 @@ test('every port in the list has its folder and says everything a port has to', 
   )
   assert.deepEqual(KNOWN.map(one => one.id).sort(), folders.sort())
   assert.equal(KNOWN[0].id, 'claude')
+  assert.equal(new Set(VARIABLES).size, KNOWN.length + 1, 'two ports read the same variable')
   assert.equal(new Set(KNOWN.map(one => one.name.toLowerCase())).size, KNOWN.length)
 
   for (const one of KNOWN) {
@@ -138,17 +143,24 @@ test('every port in the list has its folder and says everything a port has to', 
     for (const field of ['models', 'efforts', 'agentCache'])
       assert.ok(Array.isArray(one[field]), `${one.id} needs ${field}`)
     assert.equal(one.sessionIn({}), '', `${one.id} finds a session in an empty shell`)
-    assert.ok(SHELLS[one.id], `add the shell of ${one.id} to SHELLS in this test`)
-    assert.match(one.sessionIn(SHELLS[one.id](randomUUID())), /^[0-9a-f-]{36}$/)
+    assert.equal(variablesOf(one).length, 1, `sessionIn of ${one.id} reads one variable of its own`)
+    const board = randomUUID()
+    assert.equal(
+      one.sessionIn(shellOf(one, board)),
+      board,
+      `${one.id} hands a board id back as it is`,
+    )
     if (one.id !== 'claude')
       assert.deepEqual(one.agentCache, [], 'only Claude has a saved cache choice so far')
+    if (one.id !== 'claude')
+      assert.match(one.sessionIn(shellOf(one, 'abc_123')), /^([0-9a-f-]{36})?$/)
   }
 })
 
 test('a board of each port shows its own name, models and efforts', () => {
   for (const port of KNOWN) {
     const folder = home()
-    const shell = SHELLS[port.id](randomUUID())
+    const shell = shellOf(port, randomUUID())
     const id = port.sessionIn(shell)
     run(root, folder, shell, 'bulletin.mjs', post)
     const lines = boardOf(folder, id)

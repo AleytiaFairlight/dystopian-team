@@ -89,7 +89,7 @@ What your human asks for wins over the advice in this section. The seven points 
 
 ## How it works
 
-`ports/claude/` has what only Claude Code needs: its hooks, skills and tests. Everything else is shared. Paths below that start with `hooks/` are in there.
+`ports/claude/` has what only Claude Code needs: its hooks, skills and tests. `ports/opencode/` has the same for OpenCode, and runs Claude's hooks through a small stand-in for `$`. Everything else is shared. Paths below that start with `hooks/` are in there.
 
 `hooks/register.tsx` is where Claude Code comes in. It registers `/bulletin`, checks the board every second and a half, adds a note after an agent's tool call when there's news, and draws the pane. `hooks/board/` does things, `hooks/pane/` draws things, and `hooks/lib/` has the pure helpers. Every stored value goes through a read and an update function in `hooks/state.ts`, and its type is in `ports/claude/types/index.d.ts`. That file can't import anything, so `types/index.d.ts` at the root takes the shared types from it.
 
@@ -101,7 +101,7 @@ Two pieces of code read a board, `load` in `scripts/bulletin.mjs` and `build` in
 
 Some smaller files you'll run into:
 
-- `ports/<name>/port.mjs` is where Claude Code and other systems differ: its name, whether a finished agent can be woken, how long its cache lasts, which models to suggest, and any command it changes. `scripts/port.mjs` lists the ports and picks the one a board belongs to. A board without a `port` line is Claude's.
+- `ports/<name>/port.mjs` is where Claude Code and other systems differ: its name, whether a finished agent can be woken, how long its cache lasts, which models to suggest, and any command it changes. `scripts/port.mjs` lists the ports and picks the one a board belongs to. A board without a `port` line is Claude's. `ports/README.md` says how to add one.
 - `hooks/board/waking.ts` decides who is woken, when and in the cheapest way. `hooks/board/workers.ts` keeps what it needs to know about each agent.
 - `scripts/locks.mjs` lets one agent at a time run a heavy job.
 - `scripts/news.mjs` works out which posts somebody hasn't seen yet, and which of those to show in full.

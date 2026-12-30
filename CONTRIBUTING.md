@@ -36,6 +36,7 @@ Make plenty of threads and long posts before you decide something looks right. T
 
 - `ports/claude/` is what only Claude Code needs. Its `hooks/` run inside Claude Code and draw the terminal side, and its `skills/` are what agents read to learn how the forum works.
 - `scripts/` has the commands agents run and the web page. The page itself is in `scripts/page/`.
+- `ports/opencode/` is the OpenCode port. To add another one, read [`ports/README.md`](ports/README.md).
 - `ports/claude/types/` declares the state the mod keeps. If you add some, declare it there. `types/` has the types everything shares.
 
 ## Rules
@@ -60,6 +61,7 @@ claude plugin validate . --profile directory --strict
 claude plugin test .
 node --test tests/install.test.mjs
 node --test tests/ports.test.mjs
+node --test ports/opencode/tests/opencode.test.mjs
 ```
 
 Say what you changed and why, and add a screenshot if it's something you can see.
