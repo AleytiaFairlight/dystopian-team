@@ -19,7 +19,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { clean, cleanAll } from './clean.mjs'
+import { clean, cleanAll, readClean } from './clean.mjs'
 import { GENDERS, glanceFace, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
 import { dropUpload, hrefOf, keepFile, MAX_FILES, sizeOf, uploadAt } from './files.mjs'
 import { freeLock, isLong, locksIn, takeLock } from './locks.mjs'
@@ -360,7 +360,7 @@ const load = () => {
   const changes = []
   const lines = (existsSync(file) ? readFileSync(file, 'utf8') : '').split('\n').filter(Boolean)
   lines.forEach((line, index) => {
-    const event = { ...cleanAll(JSON.parse(line)), line: index + 1 }
+    const event = { ...readClean(line), line: index + 1 }
     const thread = threads[event.thread - 1]
 
     if (event.type === 'member') {
