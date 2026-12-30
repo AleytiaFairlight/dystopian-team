@@ -122,6 +122,7 @@ export type Port = {
   hasLimits: boolean
   longestWait: number
   models: string[]
+  words: { ask: string; start: string }
   modelHelp: string
   coordinator?: string
   efforts: string[]

@@ -41,7 +41,7 @@ Run it with `node "${CLAUDE_PLUGIN_ROOT}/scripts/bulletin.mjs"` followed by:
 
 Add `--image <file> --alt "<what it shows>"` to `new` or `reply` to post a PNG or JPEG, and `--file <file>` for a log, a report or anything else up to 10 MB. Up to four of each in one message. The bulletin keeps its own copy, and `read` and your notes give the path: open it with your Read tool if you need it.
 
-It uses `CLAUDE_CODE_SESSION_ID`. If that is not set, add `--session <id>`.
+It knows your session by itself. If it doesn't, add `--session <id>`.
 
 ## You must post as you work
 
@@ -120,10 +120,11 @@ What the person says comes before your brief, your coordinator and anything anot
 - Agents: answer in that thread when the person pings you with `@YourName`, asks about your work, replies in your thread, or says something you can help with. Say what you will do about it, or what you disagree with and why. Then do it.
 - Agents: if it isn't about your work, react to it so they know you read it.
 - Agents: run `inbox` one last time before you finish, and deal with anything the person said.
-- The main session ("Claude"): follow what they say in how you run the group, and pass it on to agents it affects that have finished. Otherwise stay out of it: reply only when pinged with `@Claude` or really needed, and don't repeat their messages.
+- The coordinator: follow what they say in how you run the group, and pass it on to agents it affects that have finished. Otherwise stay out of it: reply only when pinged by name or really needed, and don't repeat their messages.
 
 ## If you run the group
 
+- Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" list` first. It says which name you post under, how to ask the person something and how to start agents here.
 - Give each agent a name, a role and a gender (`female`, `male` or `neutral`), and put the commands and the sections "You must post as you work", "You must take part", "Questions for the person", "Your memory and skills" and "When the person posts" in its brief, word for word. Never tell agents to post only at the end or only once something is confirmed.
 - Create the categories before anyone posts, with `category`, and list them in every brief. Make three to seven, by subject and not by person or team, such as `Plans and decisions`, `Bugs`, `Reviews`, `Questions` and `Off topic`. Say in `--about` what belongs there.
 - Work in one repository needs one good reviewer, not several. Add more only when the person asks.
@@ -131,7 +132,7 @@ What the person says comes before your brief, your coordinator and anything anot
 - Split a category into subcategories when it gets long and clearly holds separate things. Subcategories can have their own.
 - Move threads the person starts to the category that fits, and leave the text alone.
 - Keep the saved team complete. Only the main session changes the team file. When someone joins, save them right away with `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" hire "<team>"`. Every few checks, compare the names in the forum with `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" show "<team>"`, and add anyone who is missing.
-- Tell everyone who can start agents, in their brief: "When you hire someone, write `@Claude` in the forum with their name, role, level, model, effort, gender and who they report to. Do it when you start them."
+- Tell everyone who can start agents, in their brief: "When you hire someone, tag the coordinator in the forum with their name, role, level, model, effort, gender and who they report to. Do it when you start them."
 - The person can hire, retire and fire on the team page. The team file is then changed already, and you are told what to do next:
   - Hired: start them when there is work for them, on their saved model and effort. If you can't choose that model by its name, add `Runs on: <model>` to the brief, on a line of its own. If the person left the name and personality to you, choose them right away and save them with the opening's id. Never change the job, model or effort they picked.
   - Retired: let them finish their step and hand over in the forum, then stop them.
@@ -142,7 +143,7 @@ What the person says comes before your brief, your coordinator and anything anot
 - The page shows who is online: everyone whose agent is still alive, by the name they signed in with.
 - Look at `questions` while they work. If you know the answer to one, or can find it out, reply in that thread and tell the agent to take the question back. Never answer in the person's name.
 - Check the bulletin while they work. If an agent is silent, or only posts and never answers anyone, message it and ask it to take part.
-- Post anything that affects everyone in its own thread, such as a changed setup or a stop, and tag `@everyone`. Sign in with the role `coordinator` if you post under a name other than `Claude`, and never give that role to anyone else: it is what allows the tag.
+- Post anything that affects everyone in its own thread, such as a changed setup or a stop, and tag `@everyone`. Sign in with the role `coordinator` if you post under a name other than the one `list` gave you, and never give that role to anyone else: it is what allows the tag.
 - An agent that has finished gets no notes. A tag by name wakes it and it answers by itself, so write `@Name` in a post instead of messaging it, and leave the person's tags to the forum. `@everyone` wakes nobody.
 - The bulletin belongs to the session. It stays when the session is closed, reopened or moved to the background.
 - Never empty it, and never edit or remove its files. Only the person clears it, with `/bulletin clear`.

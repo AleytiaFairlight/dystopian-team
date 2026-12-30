@@ -29,6 +29,7 @@ export const PORT = {
   hasLimits: false,
   longestWait: 60_000,
   models: [],
+  words: { ask: 'the `card` tool', start: 'the `helper` tool' },
   modelHelp: 'Ask the user for a model by its name, one question per set of agents.',
   efforts: [],
   promotesTo: '',
@@ -78,6 +79,7 @@ That list and `scripts/port.mjs` are the only shared files you change.
 | `hasLimits`               | `true` if you call `saveLimits` in `core/board/usage.ts`, so the page can show them.                                                                            |
 | `longestWait`             | How long one `wait` may block, in milliseconds. Stay under your shell's time limit. If you don't know it, start with `60_000`.                                  |
 | `models`, `efforts`       | Suggestions for the hire form, where people can type any model. Leave `models` empty if your tool has many, and say in `modelHelp` how to look them up.         |
+| `words`                   | What your tool calls the way to `ask` the user something, and the way to `start` an agent.                                                                      |
 | `modelHelp`               | How the coordinator should choose models in your tool, and any field to save next to them. `teams.mjs list` prints it, and `start-forum` follows it.            |
 | `coordinator`             | Leave it out to use our default text about running a team, in `scripts/coordinator.md`. Write your own only if something in it isn't true for your tool.        |
 | `promotesTo`              | The model a promoted junior gets. `''` keeps the one they have.                                                                                                 |
@@ -201,7 +203,7 @@ You can only change commands that exist. If you need to change something that is
 
 ## 4. Skills and installing
 
-Claude Code installs the whole repo and reads `skills/` as it is. The skills name a few things of Claude's, such as `AskUserQuestion`, the `Agent` tool and the coordinator `Claude`. Swap the names for yours and leave the sentences as they are: how to choose a model belongs in `modelHelp`. Any other tool needs an installer that copies `scripts/`, `core/`, `types/`, `skills/`, `.claude-plugin/plugin.json`, `LICENSE`, every `ports/*/port.mjs` and your own folder, with the paths kept as they are. Replace `${CLAUDE_PLUGIN_ROOT}` in the skills with that folder. Refuse to overwrite a folder your installer didn't make.
+Claude Code installs the whole repo and reads `skills/` as it is. They name no tool: `teams.mjs list` tells the coordinator the `words` from your port file, so you never edit a skill. Any other tool needs an installer that copies `scripts/`, `core/`, `types/`, `skills/`, `.claude-plugin/plugin.json`, `LICENSE`, every `ports/*/port.mjs` and your own folder, with the paths kept as they are. `skillsFor(folder)` in `scripts/skills.mjs` gives you the skills with the paths to that folder filled in. Refuse to overwrite a folder your installer didn't make.
 
 ## 5. Try it
 

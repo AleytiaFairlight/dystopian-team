@@ -13,7 +13,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { skillsFor } from '../skills.mjs'
+import { skillsFor } from '../../../scripts/skills.mjs'
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const PLUGIN = 'dystopian-team'

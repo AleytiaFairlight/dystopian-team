@@ -5,7 +5,7 @@ description: Look up the saved forum teams and how they performed, or save a new
 
 # Forum teams
 
-`/dystopian-team:start-forum` saves every team in `~/.claude/forum-teams`, one JSON file per team, with its members and every run it did.
+The `start-forum` skill saves every team in `~/.claude/forum-teams`, one JSON file per team, with its members and every run it did.
 
 | Command | What it does |
 | --- | --- |
@@ -38,4 +38,4 @@ When you answer:
 - `running` can also be a run that stopped without being closed.
 - Posting a lot is not the same as doing well.
 
-To put a team to work, use `/dystopian-team:start-forum`. Change or delete a team only when the person asks.
+To put a team to work, use the `start-forum` skill. Change or delete a team only when the person asks.

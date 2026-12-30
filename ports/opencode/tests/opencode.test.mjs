@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { PORT } from '../port.mjs'
 import { boardIdFor } from '../../../scripts/ids.mjs'
-import { skillsFor } from '../skills.mjs'
+import { skillsFor } from '../../../scripts/skills.mjs'
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const root = mkdtempSync(join(tmpdir(), 'dystopian-opencode-'))

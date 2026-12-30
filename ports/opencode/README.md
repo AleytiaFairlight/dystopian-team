@@ -6,10 +6,10 @@ It was built and tried on OpenCode 2.7.0 on macOS, with a stand-in model. Linux 
 
 ## Install
 
-You need OpenCode 2.7.0 or newer, git, and Node.js 22 or newer. The port is on the `develop` branch:
+You need OpenCode 2.7.0 or newer, git, and Node.js 22 or newer. Then:
 
 ```sh
-git clone --branch develop https://github.com/fccview/dystopian-team.git
+git clone https://github.com/fccview/dystopian-team.git
 cd dystopian-team
 node ports/opencode/index/install.mjs
 opencode service restart
