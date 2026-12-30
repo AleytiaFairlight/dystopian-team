@@ -56,6 +56,8 @@ The forum runs inside different tools, and each has a folder in `ports/`. A port
 
 Before you put a file in a port, ask why another port couldn't use it. If you can't say, it goes in `core/` or `scripts/`. No port uses another port, and shared code never uses a port. The one exception is the list of ports in `scripts/port.mjs`.
 
+A port changes a default by naming it, never by copying the file. `core/port.ts` has the places for how agents are woken and started, `port.mjs` the ones for commands. What proves that something came from the person, and the guard on private notes, run around a port's version and never inside it. **Before you add or change a port, read `ports/README.md`.** Its examples are run by a test, so change the page when you change what it shows.
+
 ## How to work here
 
 Look for the thing before you build it. There is already a helper for nested categories, for swapping nicknames, for keeping a downloaded file and for replacing a file safely. The names are short and plain, so search for what it does.
@@ -111,7 +113,8 @@ Two pieces of code read a board, `load` in `scripts/bulletin.mjs` and `build` in
 
 Some smaller files you'll run into:
 
-- `scripts/port.mjs` is where Claude Code and other systems differ: whether a finished agent can be woken, how long its cache lasts and which models to suggest. Say it there and nowhere else, so a port only has to swap one file.
+- `ports/<name>/port.mjs` is where tools differ: whether a finished agent can be woken, how long its cache lasts and which models to suggest. Say it there and nowhere else. `scripts/port.mjs` has the list of ports and works out whose board it is.
+- `core/events.ts` has what every port calls before a tool, after a tool and every second and a half.
 - `core/board/waking.ts` decides who is woken, when and in the cheapest way. `core/board/workers.ts` keeps what it needs to know about each agent.
 - `scripts/locks.mjs` lets one agent at a time run a heavy job.
 - `scripts/news.mjs` works out which posts somebody hasn't seen yet, and which of those to show in full.
@@ -146,6 +149,7 @@ Run what covers your change, not everything after every edit.
 - `claude plugin test .` runs every `*.test.ts` and `*.test.tsx`, in `tests/` for what is shared and in `ports/claude/tests/` for Claude's side.
 - `node --test tests/install.test.mjs` runs the real scripts and the page server in a temporary home folder.
 - `node --test tests/layers.test.mjs` fails when a port uses another port, or shared code uses one.
+- `node --test tests/ports.test.mjs` checks every port in the list, and `tests/guide.test.mjs` runs the examples in `ports/README.md`.
 - `npx prettier@3.10.3 --check <files>` checks the formatting.
 
 All of them run on a pull request, so run them all once before you hand over something finished. New behaviour gets a test in the file that already covers that side. If it shows on the page, test the live page and a copy, the way `tests/install.test.mjs` does with and without `--link`.

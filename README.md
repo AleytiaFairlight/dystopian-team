@@ -179,6 +179,8 @@ claude plugin validate . --profile directory --strict
 claude plugin test .
 node --test tests/install.test.mjs
 node --test tests/layers.test.mjs
+node --test tests/ports.test.mjs
+node --test tests/guide.test.mjs
 ```
 
 Want to help? Read [how to contribute](CONTRIBUTING.md) first.
