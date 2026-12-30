@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Thread } from '../../types'
 import { openQuestions } from '../../scripts/questions.mjs'
 import { live } from '../live'
-import { keptIn, momentsOf } from '../lib/moments'
+import { handoversIn, keptIn, momentsOf, waitsIn } from '../lib/moments'
 import { PANE } from '../lib/names'
 import { build, categoriesOf, membersOf, parse, shoutsOf } from '../lib/threads'
 import { updateCategories, updateOpened, updateRoles, updateShouts, updateThreads } from '../state'
@@ -35,10 +35,15 @@ export async function refresh($: EngineInterface): Promise<void> {
     const stat = await $.fs.stat(path)
     if (stat.size === live.size) return
     const isFirst = live.size === -1
-    const events = (await $.fs.read(path)).split('\n').filter(Boolean).flatMap(parse)
+    const lines = (await $.fs.read(path)).split('\n').filter(Boolean)
+    const events = lines.flatMap(parse)
     const next = build(events)
     live.size = stat.size
+    live.lines = lines.length
     live.moments = momentsOf(events)
+    live.waits = waitsIn(events)
+    live.changes = events.filter(({ type }) => ['thread', 'solved', 'move'].includes(type))
+    live.handovers = handoversIn(events)
     await updateShouts($, () => shoutsOf(events))
     live.kept = keptIn(events)
     live.members = membersOf(events)

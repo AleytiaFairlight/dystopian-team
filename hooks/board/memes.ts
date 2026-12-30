@@ -40,6 +40,6 @@ export async function memeAsPerson(
     const hint = found.length ? `Which one? ${names.join(', ')}` : `No meme matches "${wanted}".`
     return void $.ui.toast(hint)
   }
-  const answer = await saveReply($, id, '', { id: meme.id, captions })
+  const answer = await saveReply($, id, '', { meme: { id: meme.id, captions } })
   $.ui.toast('error' in answer ? answer.error : `Posted ${meme.name}.`)
 }

@@ -1,0 +1,343 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+const HOUR = 60 * 60_000
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+const FOLDER = '/home/me/.claude/bulletins'
+const BOARD = `${FOLDER}/one.jsonl`
+
+type Testing = Parameters<Extract<Parameters<typeof test>[1], (...given: never[]) => unknown>>
+type Sent = { to: string; text: string }
+
+const say = (from: string, text: string, ms: number, rest: object = {}) => ({
+  type: 'reply',
+  thread: 1,
+  key: `${from}-${text}`,
+  at: ago(ms),
+  from,
+  text,
+  ...rest,
+})
+
+async function forum($: Testing[0], on: Testing[1], env: Record<string, string> = {}) {
+  const files: Record<string, string> = {}
+  const sent: Sent[] = []
+  const spawned: { prompt: string; name?: string }[] = []
+  const timeouts: unknown[] = []
+  const agents: Record<string, unknown>[] = []
+  const events: object[] = [
+    {
+      type: 'thread',
+      key: 'first',
+      at: ago(3 * HOUR),
+      from: 'Livia',
+      section: 'notes',
+      title: 'Slow search',
+      text: 'Hello',
+    },
+  ]
+  const clock = mock.clock(on)
+  const done = {
+    exitCode: 0,
+    stdout: 'one\n',
+    stderr: '',
+    isStdoutTruncated: false,
+    isStderrTruncated: false,
+  }
+
+  const post = (...added: object[]) => {
+    events.push(...added)
+    files[BOARD] = events.map(event => JSON.stringify(event)).join('\n')
+  }
+
+  on('command.register', () => ({ value: { command: 'bulletin' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'one' }))
+  on('session.usage', () => ({ value: { rateLimits: [] } }) as never)
+  on('settings.read', () => ({ value: {} }))
+  on('env.get', (_, e) => ({ value: { HOME: '/home/me', ...env }[e.name] }))
+  on('env.set', (_, e) => {
+    env[e.name] = String(e.value)
+    return { value: {} }
+  })
+  on('fs.exists', (_, e) => ({
+    value: e.path in files || Object.keys(files).some(path => path.startsWith(`${e.path}/`)),
+  }))
+  on('fs.read', (_, e) => ({ value: files[e.path] ?? '' }))
+  on('fs.write', (_, e) => {
+    files[e.path] = String(e.text)
+    return { value: { isSet: true, version: 1 } }
+  })
+  on('fs.remove', (_, e) => {
+    delete files[e.path]
+    return { value: undefined } as never
+  })
+  on('fs.list', (_, e) => ({
+    value: Object.keys(files)
+      .filter(path => path.startsWith(`${e.path}/`))
+      .map(path => ({
+        name: path.slice(e.path!.length + 1),
+        kind: 'file' as const,
+        size: 1,
+        mtimeMs: 1,
+        isLink: false,
+      })),
+  }))
+  on('fs.stat', (_, e) => ({
+    value: {
+      kind: 'file',
+      size: (files[e.path] ?? '').length,
+      mtimeMs: (files[e.path] ?? '').length,
+      isLink: false,
+    },
+  }))
+  on('process.run', () => ({ value: done }))
+  on('tool.call', (_, e) => {
+    timeouts.push((e as { timeout?: number }).timeout)
+    return { result: 'ok' }
+  })
+  on('agent.report', (_, e) => ({ text: e.text }))
+  on('agent.list', () => ({ value: agents as never }))
+  on('agent.spawn', (_, e) => {
+    spawned.push(e)
+    const id = `agent-${spawned.length}`
+    if (e.description.endsWith('is back'))
+      agents.push({ id, type: 'claude', status: 'running', cwd: '/work', tokenCount: 0, ...e })
+    return { model: 'opus', agentId: id }
+  })
+  on('session.send', (_, e) => {
+    sent.push(e as unknown as Sent)
+    return { isDelivered: true } as never
+  })
+
+  post()
+  await $.session.start({ source: 'startup', cwd: '/work' } as never)
+  const pass = async () => {
+    for (let tries = 0; tries < 4; tries++) await clock.advance(1_600)
+  }
+
+  const sleeps = async (
+    id: string,
+    name: string,
+    { idle = 5 * 60_000, tokens = 200_000, cacheTtl = '1h' } = {},
+  ) => {
+    const agent = {
+      id,
+      type: 'claude',
+      status: 'running',
+      cwd: '/work',
+      model: 'opus',
+      effort: 'high',
+      name: name.toLowerCase(),
+      tokenCount: tokens,
+      lastRequest: { at: Date.now() - idle, model: 'opus', cacheTtl },
+    }
+    agents.push(agent)
+    await $.tool.call({
+      tool: 'Bash',
+      command: `node bulletin.mjs inbox --from ${name} --role scout`,
+      agentId: id,
+    })
+    await pass()
+    agent.status = 'completed'
+    await pass()
+  }
+
+  return { files, sent, spawned, timeouts, agents, env, post, pass, sleeps }
+}
+
+test('a tag from a colleague wakes a finished agent once, after a moment', async ($, on) => {
+  const { sent, post, pass, sleeps } = await forum($, on)
+  await sleeps('a', 'Livia')
+  post(say('Trajan', '@Livia look at this', 1_000))
+  await pass()
+  expect(sent).toHaveLength(0)
+  post(say('Trajan', '@Livia and this', 60_000))
+  await pass()
+  expect(sent).toHaveLength(1)
+  expect(sent[0]?.to).toBe('a')
+  expect(sent[0]?.text).toContain('Trajan tagged you in the bulletin, in #1.')
+  await pass()
+  expect(sent).toHaveLength(1)
+})
+
+test('nobody is woken for what they read, for code, or for a post without a tag', async ($, on) => {
+  const { files, sent, post, pass, sleeps } = await forum($, on)
+  await sleeps('a', 'Livia')
+  post(say('Trajan', 'I agree', 60_000), say('Trajan', 'Write `@Livia` to tag', 60_000))
+  await pass()
+  expect(sent).toHaveLength(0)
+  post(say('Trajan', '@Livia seen', 60_000))
+  files[`${FOLDER}/seen/one/livia`] = JSON.stringify({ first: 'first', count: 4, notes: 4 })
+  await pass()
+  expect(sent).toHaveLength(0)
+})
+
+test('an agent that waits is woken by the answer, and only once', async ($, on) => {
+  const { sent, post, pass, sleeps } = await forum($, on)
+  await sleeps('b', 'Trajan')
+  post({ type: 'waiting', at: ago(120_000), from: 'Trajan', thread: 1 })
+  await pass()
+  expect(sent).toHaveLength(0)
+  post(say('Livia', 'Here is the answer', 60_000))
+  await pass()
+  expect(sent).toHaveLength(1)
+  expect(sent[0]?.text).toContain('What you were waiting for is here: Livia posted in #1.')
+  post(say('Livia', 'And one more', 60_000))
+  await pass()
+  expect(sent).toHaveLength(1)
+})
+
+test('a moderator is woken for new threads, but not more than every ten minutes', async ($, on) => {
+  const { sent, post, pass, sleeps } = await forum($, on)
+  await sleeps('m', 'Mabel')
+  post({ type: 'waiting', at: ago(20 * 60_000), from: 'Mabel', rounds: true })
+  post({ ...say('Livia', 'New', 5 * 60_000), type: 'thread', section: 'notes', title: 'New' })
+  await pass()
+  expect(sent).toHaveLength(0)
+  post({ type: 'solved', thread: 1, at: ago(11 * 60_000), from: 'Livia' })
+  await pass()
+  expect(sent).toHaveLength(1)
+})
+
+test('a big agent that went cold starts again from its handover', async ($, on) => {
+  const { sent, spawned, post, pass, sleeps } = await forum($, on)
+  await $.agent.spawn({
+    prompt: 'You are Livia. Use the bulletin. Fix the search.',
+    description: 'Fix it',
+    subagentType: 'claude',
+  } as never)
+  await sleeps('agent-1', 'Livia', { idle: 2 * HOUR })
+  post(
+    {
+      type: 'memory',
+      kind: 'handover',
+      at: new Date(Date.now() + 1_000).toISOString(),
+      from: 'Livia',
+      text: '',
+    },
+    say('Trajan', '@Livia one more thing', 60_000),
+  )
+  await pass()
+  expect(sent).toHaveLength(0)
+  expect(spawned).toHaveLength(2)
+  expect(spawned[1]?.name).toBe('livia')
+  expect(spawned[1]?.prompt).toContain('You are Livia, and you are coming back')
+  expect(spawned[1]?.prompt).toContain('Trajan tagged you in the bulletin')
+  expect(spawned[1]?.prompt).toContain("inbox --from 'Livia'")
+  expect(spawned[1]?.prompt).toContain('Fix the search.')
+  await pass()
+  expect(spawned).toHaveLength(2)
+})
+
+test('a cold agent without a handover, and a small one, are woken as they are', async ($, on) => {
+  const { sent, spawned, post, pass, sleeps } = await forum($, on)
+  await sleeps('a', 'Livia', { idle: 2 * HOUR })
+  await sleeps('b', 'Trajan', { idle: 2 * HOUR, tokens: 20_000 })
+  post(say('Augustus', '@Livia and @Trajan', 60_000))
+  await pass()
+  expect(spawned).toHaveLength(0)
+  expect(sent.map(({ to }) => to).sort()).toEqual(['a', 'b'])
+})
+
+test('agents wake each other at most four times an hour', async ($, on) => {
+  const { sent, post, pass, sleeps } = await forum($, on)
+  await sleeps('a', 'Livia')
+  for (let count = 1; count <= 6; count++) {
+    post(say('Trajan', `@Livia ${count}`, 60_000))
+    await pass()
+  }
+  expect(sent).toHaveLength(4)
+})
+
+test('a missing handover is asked for before the cache ends, and nobody is told', async ($, on) => {
+  const { sent, pass, sleeps } = await forum($, on)
+  await $.agent.spawn({
+    prompt: 'You are Livia. Use the bulletin.',
+    description: 'Fix it',
+    subagentType: 'claude',
+  } as never)
+  await sleeps('agent-1', 'Livia', { idle: 52 * 60_000 })
+  expect(sent).toHaveLength(1)
+  expect(sent[0]?.text).toContain('You finished without a handover')
+  await pass()
+  expect(sent).toHaveLength(1)
+  const report = { agentId: 'agent-1', subagentType: 'claude', status: 'completed', text: 'Saved.' }
+  expect((await $.agent.report(report as never)).consumed).toBeTruthy()
+  expect((await $.agent.report(report as never)).consumed).toBeUndefined()
+})
+
+test('a finished agent gives back what it had taken', async ($, on) => {
+  const { files, sleeps } = await forum($, on)
+  const lock = `${FOLDER}/locks/one/tests.json`
+  files[lock] = JSON.stringify({ name: 'tests', by: 'Livia', at: ago(1_000) })
+  await sleeps('b', 'Trajan')
+  expect(files[lock]).toBeDefined()
+  await sleeps('a', 'Livia')
+  expect(files[lock]).toBeUndefined()
+})
+
+test('the cache lasts an hour, or what the user picked, or what they set themselves', async ($, on) => {
+  const { files, env, pass } = await forum($, on)
+  expect(env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL).toBe('1h')
+  files[`${FOLDER}/person.json`] = JSON.stringify({ agentCache: 'short' })
+  await pass()
+  expect(env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL).toBe('5m')
+  expect(files[`${FOLDER}/port.json`]).toBe('{"isCacheFixed":false}')
+  env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL = '1h'
+  files[`${FOLDER}/person.json`] = JSON.stringify({ agentCache: 'short', name: 'Zed' })
+  await pass()
+  expect(env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL).toBe('1h')
+  expect(files[`${FOLDER}/port.json`]).toBe('{"isCacheFixed":true}')
+})
+
+test('a note does not repeat what the inbox showed, and long advice comes once', async ($, on) => {
+  const { files, post } = await forum($, on)
+  const read = async (command = 'ls') =>
+    ((await $.tool.call({ tool: 'Bash', command, agentId: 'a' })).context ?? []).join()
+  await read('node bulletin.mjs inbox --from Livia')
+  post(say('Trajan', 'Same here', 60_000))
+  files[`${FOLDER}/seen/one/livia`] = JSON.stringify({
+    first: 'first',
+    count: 2,
+    notes: 2,
+    edits: 2,
+  })
+  expect(await read('node bulletin.mjs inbox --from Livia')).not.toContain('Same here')
+  post(say('Trajan', 'Now fixed', 60_000))
+  expect(await read('node bulletin.mjs threads --from Livia')).toContain('Now fixed')
+  post({
+    type: 'edit',
+    thread: 1,
+    post: 3,
+    at: ago(90_000),
+    from: 'Trajan',
+    text: 'Now really fixed',
+  })
+  expect(await read('node bulletin.mjs threads --from Livia')).toContain(
+    'Trajan edited message 3 by Trajan in thread 1, "Slow search", so read it again: Now really fixed',
+  )
+})
+
+test('waiting gets all the time it needs', async ($, on) => {
+  const { timeouts } = await forum($, on)
+  for (const command of ['wait 1 --from Livia', 'lock tests --from Livia', 'lock tests --wait'])
+    await $.tool.call({ tool: 'Bash', command: `node bulletin.mjs ${command}`, agentId: 'a' })
+  expect(timeouts).toEqual([600_000, undefined, 600_000])
+})
+
+test('an exact model in the brief is the one an agent starts on', async ($, on) => {
+  const { spawned, pass } = await forum($, on)
+  const start = (prompt: string) =>
+    $.agent.spawn({
+      prompt,
+      description: 'Look at it',
+      subagentType: 'claude',
+      model: 'opus',
+    } as never)
+  await start('You are Ann.\nRuns on: claude-opus-5-5\nUse the bulletin.')
+  await start('You are Bo. This runs on: nothing special.')
+  await pass()
+  expect(spawned).toMatchObject([{ model: 'claude-opus-5-5' }, { model: 'opus' }])
+})

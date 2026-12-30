@@ -12,6 +12,7 @@ import {
   problemWith,
   styleOf,
 } from './faces.mjs'
+import { PORT } from './port.mjs'
 
 const LONGEST_NAME = 24
 const NAME = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N} ._'-]*[\p{L}\p{M}\p{N}.])?$/u
@@ -47,6 +48,16 @@ const firstAvatar = () => {
   return looksFor(seed, 0)[[...seed].reduce((sum, one) => sum + one.codePointAt(0), 0) % 16]
 }
 
+const CACHES = PORT.agentCache.map(({ id }) => id)
+
+export const isCacheFixed = folder => {
+  try {
+    return JSON.parse(readFileSync(join(folder, 'port.json'), 'utf8')).isCacheFixed === true
+  } catch {
+    return false
+  }
+}
+
 export const personStamp = folder =>
   statSync(pathIn(folder), { throwIfNoEntry: false })?.mtimeMs ?? 0
 
@@ -62,6 +73,7 @@ export function readPerson(folder) {
     avatar: isAvatar(saved.avatar) ? saved.avatar : firstAvatar(),
     hasCrown: saved.hasCrown !== false,
     hidesTeams: saved.hidesTeams === true,
+    agentCache: saved.agentCache === 'short' ? 'short' : 'hour',
     style: FACE_STYLES.includes(saved.style) ? saved.style : 'classic',
   }
 }
@@ -87,10 +99,15 @@ const nameFrom = (name, members) => {
 }
 
 export function savePerson(folder, changes, members) {
-  const { name, avatar, hasCrown, hidesTeams, style } = { ...readPerson(folder), ...changes }
+  const { name, avatar, hasCrown, hidesTeams, agentCache, style } = {
+    ...readPerson(folder),
+    ...changes,
+  }
   const wanted = changes.name === undefined ? name : nameFrom(name, members)
   if (!FACE_STYLES.includes(style)) throw new Error('Pick one of the avatar styles.')
   if (!isAvatar(avatar)) throw new Error('Pick one of the avatars.')
+  if (CACHES.length && !CACHES.includes(agentCache))
+    throw new Error('Pick how long agents remember.')
   const path = pathIn(folder)
   const { gender, look, style: ownStyle } = avatar
   const kept = {
@@ -98,6 +115,7 @@ export function savePerson(folder, changes, members) {
     avatar: { gender, look, style: ownStyle },
     hasCrown: hasCrown === true,
     hidesTeams: hidesTeams === true,
+    agentCache,
     style,
   }
   mkdirSync(folder, { recursive: true, mode: 0o700 })
@@ -174,6 +192,9 @@ export function stylesFor(folder) {
   return {
     style: person.style,
     hidesTeams: person.hidesTeams,
+    agentCache: person.agentCache,
+    caches: PORT.agentCache,
+    isCacheFixed: isCacheFixed(folder),
     styles: FACE_STYLES.map(id => ({
       id,
       name: STYLE_NAMES[id],

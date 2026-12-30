@@ -126,7 +126,7 @@ export function profileViews(forum) {
     return html`
       <tr>
         <td>
-          <a class="title" href="${href}">${escape(thread.title)}</a>${clip(imagesIn([post]))}
+          <a class="title" href="${href}">${escape(thread.title)}</a>${clip([post])}
           <div class="small">${escape(brief(voiced(post.text)))}</div>
           ${thumbs(post, href)}
         </td>

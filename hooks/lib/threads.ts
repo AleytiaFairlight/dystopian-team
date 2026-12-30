@@ -1,6 +1,7 @@
 import type { Category, Member, Message, Thread } from '../../types'
 import { nestedIn } from '../../scripts/nesting.mjs'
 import { placeIn } from '../../scripts/order.mjs'
+import { edited, pinsAfter } from '../../scripts/pins.mjs'
 import { MAIN, PERSON } from './names'
 
 export type Event = Message & {
@@ -17,13 +18,17 @@ export type Event = Message & {
   parent?: string
   kind?: string
   target?: string
+  final?: string
+  replaces?: number
+  rounds?: boolean
+  member?: string
 }
 
 export type Place = { thread: Thread; post: Message }
 
-export function parse(line: string): Event[] {
+export function parse(line: string, index: number): Event[] {
   try {
-    return [JSON.parse(line) as Event]
+    return [{ ...(JSON.parse(line) as Event), line: index + 1 }]
   } catch {
     return []
   }
@@ -57,6 +62,15 @@ export function build(events: Event[]): Thread[] {
         )
         return { ...one, replies }
       }
+      if (type === 'edit') {
+        const change = { ...message, title }
+        if (post === 1) return edited(one, change)
+        const replies = one.replies.map((reply, index) =>
+          index + 2 === post ? edited(reply, change) : reply,
+        )
+        return { ...one, replies }
+      }
+      if (type === 'pin' || type === 'unpin') return { ...one, pins: pinsAfter(one.pins, event) }
       if (type === 'react' && emoji && post === 1) return react(one, emoji, message.from)
       if (type === 'react' && emoji) {
         const replies = one.replies.map((reply, index) =>
@@ -108,7 +122,7 @@ export function membersOf(events: Event[]): Member[] {
 export function shoutsOf(events: Event[]): Message[] {
   return events
     .filter(({ type, from }) => type === 'shout' && from === PERSON)
-    .map(({ key, at, from, text }) => ({ ...(key && { key }), at, from, text }))
+    .map(({ key, at, from, text, line }) => ({ ...(key && { key }), at, from, text, line }))
 }
 
 export const messagesOf = (thread: Thread): Message[] => [thread, ...thread.replies]

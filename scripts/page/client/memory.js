@@ -20,16 +20,27 @@ const unsure = () => {
   mindDrop.textContent = 'Delete'
 }
 
+const actsOf = ({ skill, isKept, isHandover }) => {
+  if (skill) return { save: 'skill', drop: 'skill-drop' }
+  if (isKept) return { save: 'kept-edit', drop: 'kept-drop' }
+  if (isHandover) return { save: 'handover', drop: 'handover-drop' }
+  return { save: 'edit', drop: 'drop' }
+}
+
 const openMind = given => {
   mind = given
   const isSkill = !!mind.skill
   mindView.querySelector('h3').textContent =
     mind.name + (isSkill ? `, skill ${mind.skill}` : `, ${mind.label.toLowerCase()}`)
-  mindView.querySelector('.mind-label').textContent = isSkill ? 'The skill' : 'The line'
+  mindView.querySelector('.mind-label').textContent = isSkill
+    ? 'The skill'
+    : mind.isHandover
+      ? 'The handover'
+      : 'The line'
   mindAbout.hidden = !isSkill
   mindAbout.querySelector('input').value = mind.about || ''
-  mindText.maxLength = isSkill ? 8000 : 160
-  mindText.classList.toggle('long', isSkill)
+  mindText.maxLength = isSkill ? 8000 : mind.isHandover ? 3000 : 160
+  mindText.classList.toggle('long', isSkill || !!mind.isHandover)
   mindText.value = mind.text
   unsure()
   tellMind('')
@@ -48,7 +59,7 @@ const sendMind = async act => {
         session,
         line,
         skill,
-        ...(act === 'edit' || act === 'skill' ? { text: mindText.value } : {}),
+        ...(act === actsOf(mind).save ? { text: mindText.value } : {}),
         ...(act === 'skill' ? { about: mindAbout.querySelector('input').value } : {}),
       },
     })
@@ -66,7 +77,7 @@ const sendMind = async act => {
 }
 
 mindSave.addEventListener('click', () => {
-  if (mind) sendMind(mind.skill ? 'skill' : 'edit')
+  if (mind) sendMind(actsOf(mind).save)
 })
 mindDrop.addEventListener('click', () => {
   if (!mind) return
@@ -77,7 +88,7 @@ mindDrop.addEventListener('click', () => {
     return
   }
 
-  sendMind(mind.skill ? 'skill-drop' : 'drop')
+  sendMind(actsOf(mind).drop)
 })
 
 const dropMind = async button => {
@@ -89,12 +100,13 @@ const dropMind = async button => {
     return
   }
 
-  const { name, session, line, skill } = JSON.parse(button.dataset.mind)
+  const given = JSON.parse(button.dataset.mind)
+  const { name, session, line, skill } = given
   button.disabled = true
 
   try {
     const said = await post({
-      mind: { act: skill ? 'skill-drop' : 'drop', name, session, line, skill },
+      mind: { act: actsOf(given).drop, name, session, line, skill },
     })
 
     popup(said)
@@ -107,7 +119,23 @@ const dropMind = async button => {
   }
 }
 
+const actOnMind = async button => {
+  button.disabled = true
+
+  try {
+    const said = await post({ mind: JSON.parse(button.dataset.mind) })
+    popup(said)
+    await refresh().catch(() => {})
+  } catch (error) {
+    popup(error.message, '', true)
+  } finally {
+    button.disabled = false
+  }
+}
+
 document.addEventListener('click', event => {
+  const act = event.target.closest('.mind-act')
+  if (act) return void actOnMind(act)
   const drop = event.target.closest('.mind-drop')
   if (drop && event.detail < 2) dropMind(drop)
   const link = event.target.closest('.mind-edit')

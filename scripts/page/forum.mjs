@@ -14,6 +14,8 @@ export const newest = (one, two) => two.at.localeCompare(one.at)
 
 export const byActivity = (one, two) => newest(lastOf(one), lastOf(two))
 
+export const filesIn = posts => posts.reduce((sum, post) => sum + (post.files?.length ?? 0), 0)
+
 export const imagesIn = posts => posts.reduce((sum, post) => sum + (post.images?.length ?? 0), 0)
 
 const reactionsTo = ({ post }) => Object.values(post.reactions ?? {}).flat().length

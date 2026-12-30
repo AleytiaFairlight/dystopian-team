@@ -1,4 +1,4 @@
-import { MAX_LINES, MAX_SKILLS, MAX_TEXT, SECTIONS } from '../minds.mjs'
+import { MAX_KEPT, MAX_LINES, MAX_SKILLS, MAX_TEXT, SECTIONS } from '../minds.mjs'
 import { PERSON } from './forum.mjs'
 import { dateOf, dayOf, escape, html } from './html.mjs'
 import { LOCKED, NOT_EDITABLE, crumbs } from './parts.mjs'
@@ -9,10 +9,11 @@ const EMPTY_ROW = '<tr><td>Nothing here yet.</td></tr>'
 
 const linesOf = (kind, lines) => lines.filter(({ section }) => section === kind)
 
-const changeButtons = (name, what) => {
+const changeButtons = (name, what, more = '') => {
   const data = escape(JSON.stringify({ name, ...what }))
   return html`
     <span class="mind-tools">
+      ${more}
       <a class="button mind-edit" href="#mind" data-mind="${data}">Edit</a>
       <button type="button" class="button mind-drop" data-mind="${data}">Delete</button>
     </span>
@@ -32,6 +33,52 @@ export function memoryParts({ board, byId, download, minds, user, shown, format 
       : ` <span class="small">thread ${thread}</span>`
   }
 
+  const actButton = (name, act, label, title, what) => {
+    const data = escape(JSON.stringify({ name, act, ...what }))
+    return html`<button type="button" class="button mind-act" title="${title}" data-mind="${data}">${label}</button>`
+  }
+
+  const keepButton = (name, session, line) =>
+    minds[name.toLowerCase()]?.canKeep &&
+    actButton(name, 'keep', 'Keep', 'Keep for every session', { session, line })
+
+  const keptLine = (name, { id, section, about, text }) => html`
+    <div class="mind-line">
+      <div>
+        <span class="small">${SECTIONS[section].label}</span>
+        ${about && html` <b>${escape(shown(about))}</b>`}: ${escape(text)}
+      </div>
+      ${changeButtons(
+        name,
+        { line: id, text, label: 'Kept line', isKept: true },
+        actButton(name, 'unkeep', 'Stop keeping', 'Put it back in the session it came from', {
+          line: id,
+        }),
+      )}
+    </div>
+  `
+
+  const keptBox = (name, kept) =>
+    kept.length > 0 &&
+    html`
+      <div class="box minds" id="kept-${slug(name)}">
+        <h3>Kept for every session (${kept.length} of ${MAX_KEPT})</h3>
+        <div class="stats">
+          <ul class="memo">${kept.map(line => html`<li>${keptLine(name, line)}</li>`)}</ul>
+        </div>
+      </div>
+    `
+
+  const handoverLine = (name, { board: session, handover }) => html`
+    <div class="mind-line handover">
+      <div>
+        <div class="text">${format(handover.text)}</div>
+        <span class="small">Saved ${dateOf(handover.at)}</span>
+      </div>
+      ${changeButtons(name, { session, text: handover.text, label: 'Handover', isHandover: true })}
+    </div>
+  `
+
   const memo = (name, line, session) => {
     const { id, section, about, text } = line
     const subject = section === 'coworker' ? user(about) : about && escape(about)
@@ -39,12 +86,13 @@ export function memoryParts({ board, byId, download, minds, user, shown, format 
     return html`
       <div class="mind-line">
         <div>${subject && `<b>${subject}</b>: `}${escape(text)}${whereOf(line, session)}</div>
-        ${changeButtons(name, { session, line: id, text, label })}
+        ${changeButtons(name, { session, line: id, text, label }, keepButton(name, session, id))}
       </div>
     `
   }
 
-  const sessionBox = (name, { board: session, lines, checks }, isShown) => {
+  const sessionBox = (name, one, isShown) => {
+    const { board: session, lines, checks, handover } = one
     const kinds = KINDS.filter(kind => linesOf(kind, lines).length)
     const last = checks.at(-1)
 
@@ -57,6 +105,7 @@ export function memoryParts({ board, byId, download, minds, user, shown, format 
 
     return html`
       <div class="session" data-session="${escape(session)}"${!isShown && ' hidden'}>
+        ${handover && html`<h4>Handover, for when they are woken up</h4>${handoverLine(name, one)}`}
         ${lines.length ? kinds.map(list) : '<p>Nothing saved in this session yet.</p>'}
         ${
           last &&
@@ -100,7 +149,7 @@ export function memoryParts({ board, byId, download, minds, user, shown, format 
             ${sessions.length > 1 && sessionPicker(name, sessions)}
           </div>
           ${sessions.map((other, index) => sessionBox(name, other, index === 0))}
-          ${sessions.some(({ lines }) => lines.length) && NOT_EDITABLE}
+          ${sessions.some(({ lines, handover }) => lines.length || handover) && NOT_EDITABLE}
         </div>
       </div>
     `
@@ -139,18 +188,20 @@ export function memoryParts({ board, byId, download, minds, user, shown, format 
   const mindPanes = ({ id, name }) => {
     if (!download || id === PERSON) return []
     const sessions = sessionsOf(id)
-    const { skills = [] } = minds[id] ?? {}
+    const { skills = [], kept = [] } = minds[id] ?? {}
+    const memory = html`${keptBox(name, kept)}${memoryBox(name, sessions)}`
     return [
-      ['Memory', sessions[0].lines.length, memoryBox(name, sessions)],
+      ['Memory', sessions[0].lines.length + kept.length, memory],
       ['Skills', skills.length, skillsBox(name, skills)],
     ]
   }
 
-  return { memo, sessionsOf, mindPanes }
+  return { memo, keptLine, handoverLine, sessionsOf, mindPanes }
 }
 
 export function memoryView(forum) {
   const { people, everyone, isHere, board, minds, nameCell, memo, sessionsOf } = forum
+  const { keptLine, handoverLine } = forum
   const nowOf = ({ id }) => sessionsOf(id)[0]
   const skilled = everyone.filter(({ id }) => minds[id]?.skills.length)
   const blank = people.filter(one => one.id !== PERSON && isHere(one) && !nowOf(one).lines.length)
@@ -198,6 +249,29 @@ export function memoryView(forum) {
     return table({ kind: 'skills', isEmpty: !rows.length, caption, rows })
   }
 
+  const handoverTable = () => {
+    const rows = everyone
+      .filter(one => nowOf(one).handover)
+      .map(
+        one =>
+          html`<tr>${nameCell(one.name)}<td>${handoverLine(one.name, { ...nowOf(one), board })}</td></tr>`,
+      )
+    const note = '<span>What each member reads first when they are woken up in this session</span>'
+    const caption = `Handovers (${rows.length})${note}`
+    return table({ kind: 'handovers', isEmpty: !rows.length, caption, rows })
+  }
+
+  const keptTable = () => {
+    const rows = everyone.flatMap(one =>
+      (minds[one.id]?.kept ?? []).map(
+        line => html`<tr>${nameCell(one.name)}<td>${keptLine(one.name, line)}</td></tr>`,
+      ),
+    )
+    const note = '<span>You picked these. Each member sees theirs on every new board</span>'
+    const caption = `Kept for every session (${rows.length})${note}`
+    return table({ kind: 'kept', isEmpty: !rows.length, caption, rows })
+  }
+
   const blankRow = one => {
     const last = nowOf(one).checks.at(-1)
 
@@ -215,12 +289,16 @@ export function memoryView(forum) {
         <div class="kinds own" role="group" aria-label="Part of the memory">
           ${partButton('', 'Everything', true)}
           ${KINDS.map(kind => partButton(kind, SECTIONS[kind].label))}
+          ${partButton('kept', 'Kept')}
+          ${partButton('handovers', 'Handovers')}
           ${partButton('skills', 'Skills')}
         </div>
       </div>
       ${NOT_EDITABLE}
+      ${keptTable()}
       ${KINDS.map(kindTable)}
       ${skillsTable()}
+      ${handoverTable()}
       ${
         blank.length > 0 &&
         table({

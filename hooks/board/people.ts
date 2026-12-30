@@ -1,4 +1,4 @@
-import type { EngineInterface } from 'claude-code'
+import type { AgentInfo, EngineInterface } from 'claude-code'
 
 import type { Portrait } from '../../types'
 import { live } from '../live'
@@ -22,10 +22,13 @@ export async function coordinators($: EngineInterface): Promise<string[]> {
   return [MAIN, ...named.filter(name => roles[name.toLowerCase()] === 'coordinator')]
 }
 
-export async function showPresence($: EngineInterface): Promise<void> {
+export async function showPresence(
+  $: EngineInterface,
+  agents: readonly AgentInfo[],
+): Promise<void> {
   if (!live.board || live.size <= 0) return
   const users = await readUsers($)
-  const alive = (await $.agent.list())
+  const alive = agents
     .filter(agent => ALIVE.includes(agent.status))
     .flatMap(agent => users[agent.id] ?? [])
   const here = [...new Set([...(await coordinators($)), ...alive])].sort()

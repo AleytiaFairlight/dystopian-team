@@ -4,14 +4,21 @@ import { join, refresh } from './board/board'
 import { holdBack, keepOut, nudgeFor, skillNudgeFor } from './board/memory'
 import { noteFor } from './board/notes'
 import { drawFaces, showPresence } from './board/people'
+import { applyCache } from './board/cache'
 import { pickTag } from './board/suggest'
 import { saveLimits } from './board/usage'
+import { effortFor, wakeSleepers, wasAsked } from './board/waking'
 import { readWeb } from './board/web'
+import { saveBrief } from './board/workers'
 import { DESCRIPTION, runCommand, sendOutbox } from './command'
 import { Pane } from './pane/pane'
 import { readTagging, readUsers, updateTagging } from './state'
 
 const POLL_MS = 1_500
+const LONGEST_MS = 600_000
+const LONG_RUNS = /bulletin\.mjs["']?\s+(?:wait\b|lock\b[^\n]*--wait\b)/
+const ON_BOARD = /bulletin/i
+const RUNS_ON = /^Runs on: (\S+)$/m
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -20,10 +27,14 @@ export const register: Register = on => {
       await refresh($)
       await sendOutbox($)
       await readWeb($)
-      await showPresence($)
+      const agents = await $.agent.list()
+      await showPresence($, agents)
       await drawFaces($)
+      await applyCache($)
+      await wakeSleepers($, agents)
     }
     await $.command.register({ name: 'bulletin', description: DESCRIPTION })
+    await applyCache($).catch(() => undefined)
     await join($).catch(() => undefined)
     void refresh($)
     void measure().catch(() => undefined)
@@ -46,7 +57,8 @@ export const register: Register = on => {
     const refused = e.agentId ? await keepOut($, e.agentId, given).catch(() => null) : null
     if (refused) return { deny: refused }
 
-    const answer = await next(e)
+    const isLong = e.tool === 'Bash' && LONG_RUNS.test(given)
+    const answer = await next(isLong ? { ...e, timeout: LONGEST_MS } : e)
     if (answer.deny !== undefined) return answer
     const run = e.tool === 'Bash' && typeof command === 'string' ? command : ''
     const note = await noteFor($, e.agentId, run).catch(() => null)
@@ -56,6 +68,24 @@ export const register: Register = on => {
     const skillNudge = await skillNudgeFor($, loop, run).catch(() => null)
     const added = [note, nudge, skillNudge].filter(one => one !== null)
     return added.length ? { ...answer, context: [...(answer.context ?? []), ...added] } : answer
+  })
+
+  on('agent.spawn', async ($, e, next) => {
+    const model = e.fork || e.resume ? undefined : RUNS_ON.exec(e.prompt)?.[1]
+    const answer = await next(model ? { ...e, model } : e)
+    if (answer.deny !== undefined || !answer.agentId) return answer
+    if (e.subagentType !== 'fork' && ON_BOARD.test(e.prompt))
+      await saveBrief($, answer.agentId, e.prompt).catch(() => undefined)
+    return answer
+  })
+
+  on('agent.report', async ($, e, next) =>
+    wasAsked(e.agentId) ? { consumed: 'It only saved its handover.' } : next(e),
+  )
+
+  on('turn.step', async function* ($, e, next) {
+    const effort = await effortFor($, e.agentId).catch(() => undefined)
+    return yield* next(effort === undefined ? e : { ...e, effort })
   })
 
   on('classic.SubagentStop', async ($, e, next) => {

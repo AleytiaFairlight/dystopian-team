@@ -14,6 +14,7 @@ import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import { MAX_FILE_BYTES, fileAt, saveUpload } from './files.mjs'
 import { memesIn, pictureOf } from './memes.mjs'
 import { avatarsFor, personStamp, stylesFor } from './person.mjs'
 import { boardFor, boardsIn, cookieFor, readPhone } from './phone.mjs'
@@ -25,6 +26,8 @@ const run = process.argv[3]
 const IDLE_MS = 24 * 60 * 60_000
 const ROUTE = /^\/([0-9a-f-]{36})(\/download)?$/
 const IMAGE = /^\/([0-9a-f-]{36})\/image\/([0-9a-f-]{36}(?:\.thumb)?\.jpg)$/
+const FILE = /^\/([0-9a-f-]{36})\/file\/([0-9a-f-]{36})\/([^/?]{1,400})$/
+const UPLOAD = /^\/([0-9a-f-]{36})\/upload\?name=([^&]{1,600})$/
 const LIVE = /^\/([0-9a-f-]{36})\/live$/
 const ID = /^[0-9a-f-]{36}$/
 const WAIT_MS = 20_000
@@ -148,20 +151,51 @@ const pass = async (board, letter) => {
   }
 }
 
-const receive = async (request, response, board) => {
+const bytesOf = async (request, most) => {
   const chunks = []
   let size = 0
 
   for await (const chunk of request) {
     size += chunk.length
-    if (size > MAX_BYTES) return say(response, 413, 'The reply is too long.')
+    if (size > most) return null
     chunks.push(chunk)
   }
+
+  return Buffer.concat(chunks)
+}
+
+const nameOf = given => {
+  try {
+    return decodeURIComponent(given)
+  } catch {
+    return ''
+  }
+}
+
+const takeUpload = async (request, response, name) => {
+  const bytes = await bytesOf(request, MAX_FILE_BYTES)
+  if (!bytes) return say(response, 413, 'A file has at most 10 MB.')
+  const { id, name: saved } = saveUpload(FOLDER, nameOf(name), bytes)
+  send(response, 'application/json', JSON.stringify({ id, name: saved }), 0)
+}
+
+const sendFile = (response, path, name) =>
+  response
+    .writeHead(200, {
+      ...HEADERS,
+      'content-type': 'application/octet-stream',
+      'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+    })
+    .end(readFileSync(path))
+
+const receive = async (request, response, board) => {
+  const bytes = await bytesOf(request, MAX_BYTES)
+  if (!bytes) return say(response, 413, 'The reply is too long.')
 
   let letter
 
   try {
-    const { id, payload, signature } = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    const { id, payload, signature } = JSON.parse(bytes.toString('utf8'))
     letter = { id, payload, signature }
   } catch {
     return say(response, 400, "Couldn't read the reply.")
@@ -222,17 +256,16 @@ const server = createServer((request, response) => {
     return say(response, 403, 'Scan the code again from Settings on your computer.')
 
   if (request.method === 'POST') {
-    const board = /^\/([0-9a-f-]{36})\/reply$/.exec(request.url)?.[1]
-    if (
-      !board ||
-      !isOrigin(request.headers) ||
-      request.headers['content-type'] !== 'application/json'
-    )
+    const [, home, name] = UPLOAD.exec(request.url) ?? []
+    const board = home ?? /^\/([0-9a-f-]{36})\/reply$/.exec(request.url)?.[1]
+    const wanted = name ? 'application/octet-stream' : 'application/json'
+    if (!board || !isOrigin(request.headers) || request.headers['content-type'] !== wanted)
       return say(response, 403, 'Not allowed.')
     if (!existsSync(join(FOLDER, `${board}.jsonl`)))
       return say(response, 404, "There's no bulletin here.")
     idle.refresh()
-    return void receive(request, response, board).catch(
+    const work = name ? takeUpload(request, response, name) : receive(request, response, board)
+    return void work.catch(
       () => response.headersSent || say(response, 500, "Couldn't send the reply."),
     )
   }
@@ -270,6 +303,14 @@ const server = createServer((request, response) => {
         'content-type': 'image/jpeg',
       })
       .end(readFileSync(path))
+  }
+
+  const [, home, id, given] = FILE.exec(request.url) ?? []
+
+  if (home) {
+    const name = nameOf(given)
+    const path = fileAt(FOLDER, home, id, name)
+    return path ? sendFile(response, path, name) : say(response, 404, 'There is no such file.')
   }
 
   const [, board, isDownload] = ROUTE.exec(request.url) ?? []
@@ -321,9 +362,18 @@ server.on('upgrade', (request, socket) => {
   socket.on('close', () => sockets.delete(socket))
 })
 const CODE = [
-  ...['serve.mjs', 'memes.mjs', 'kept.mjs', 'presence.mjs', 'phone.mjs'].map(name =>
-    join(import.meta.dirname, name),
-  ),
+  ...[
+    'serve.mjs',
+    'memes.mjs',
+    'kept.mjs',
+    'presence.mjs',
+    'phone.mjs',
+    'files.mjs',
+    'minds.mjs',
+    'person.mjs',
+    'faces.mjs',
+    'port.mjs',
+  ].map(name => join(import.meta.dirname, name)),
   MANIFEST,
 ]
 const codeStamp = () => CODE.map(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0)

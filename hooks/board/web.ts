@@ -7,11 +7,13 @@ import { saveMind } from './memory'
 import type { Mind } from './memory'
 import {
   saveCategory,
+  saveEdit,
   saveMove,
   saveName,
   saveOrder,
   savePermit,
   savePhone,
+  savePin,
   saveProfile,
   saveReaction,
   saveReply,
@@ -19,7 +21,7 @@ import {
   saveThread,
   wakeIfNeeded,
 } from './posts'
-import type { MemeGiven, NewCategory, Profile } from './posts'
+import type { Change, FileGiven, MemeGiven, NewCategory, Profile } from './posts'
 import { openOutside, runBulletin } from './scripts'
 import type { Failure, Outcome } from './scripts'
 import { saveStaff, tellStaff } from './staff'
@@ -37,6 +39,7 @@ type NewThread = {
   title: string
   text: string
   meme?: MemeGiven
+  files?: FileGiven[]
   category?: NewCategory
 }
 
@@ -47,6 +50,9 @@ type Letter = {
   thread: number
   text: string
   meme?: MemeGiven
+  files?: FileGiven[]
+  edit?: Change
+  pin?: { thread: number; post: number; isOn: boolean }
   reaction?: { thread: number; post: number; emoji: string }
   permit?: { name: string; isAllowed: boolean }
   staff?: Staff
@@ -103,15 +109,23 @@ async function startThread($: EngineInterface, folder: string, id: string, start
   if ('thread' in saved) await wakeIfNeeded($, saved.thread, start.text, 'started')
 }
 
-async function reply($: EngineInterface, folder: string, { id, thread, text, meme }: Letter) {
-  const saved = await saveReply($, thread, text, meme)
+async function reply(
+  $: EngineInterface,
+  folder: string,
+  { id, thread, text, meme, files }: Letter,
+) {
+  const saved = await saveReply($, thread, text, { meme, files })
   await answer($, folder, id, 'error' in saved ? saved : { post: saved.post })
   if ('thread' in saved) await wakeIfNeeded($, saved.thread, text, 'replied in')
 }
 
 async function handle($: EngineInterface, folder: string, letter: Letter): Promise<void> {
   const { id, shout, mind, staff, permit, reaction, start, profile } = letter
-  const { category, order, move, phone, rename } = letter
+  const { category, order, move, phone, rename, edit, pin } = letter
+  if (edit) return answer($, folder, id, answerFrom(await saveEdit($, edit)))
+  if (pin) {
+    return answer($, folder, id, answerFrom(await savePin($, pin.thread, pin.post, pin.isOn)))
+  }
   if (phone) return answer($, folder, id, answerFrom(await savePhone($, phone === 'on')))
   if (category) return answer($, folder, id, answerFrom(await saveCategory($, category)))
   if (rename !== undefined) {

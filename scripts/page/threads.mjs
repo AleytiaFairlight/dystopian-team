@@ -1,11 +1,14 @@
 import { nestedIn, pathOf, wayTo } from '../nesting.mjs'
 import { openQuestions } from '../questions.mjs'
-import { byActivity, imagesIn, isPerson, lastOf, postsOf } from './forum.mjs'
+import { sizeOf } from '../files.mjs'
+import { livePins } from '../pins.mjs'
+import { byActivity, isPerson, lastOf, postsOf } from './forum.mjs'
 import { counted, dateOf, escape, html } from './html.mjs'
 import {
   CHECK,
   DOWN,
   FLAME,
+  PIN,
   PLUS,
   QUESTION,
   REORDER,
@@ -30,6 +33,13 @@ const MARKS = {
 }
 
 export const holds = inside => `data-holds="${inside.map(({ id }) => id).join(' ')}"`
+
+const pinned = thread => {
+  const { length } = livePins(thread)
+  if (!length) return ''
+  const label = counted(length, 'pinned post', 'pinned posts')
+  return html`<span class="has-pin" role="img" aria-label="${label}" title="${label}">${PIN}</span> `
+}
 
 const caption = (label, about, tools) =>
   html`<caption>${tools}${escape(label)}${about && html`<span>${escape(about)}</span>`}</caption>`
@@ -131,10 +141,10 @@ export function threadParts({ threads, user, download }) {
   const titleCells = (thread, place) => html`
     <td class="icon">${folderIcon(looksOf(thread)[0])}</td>
     <td>
-      ${solved(thread)}
+      ${solved(thread)}${pinned(thread)}
       <a class="title" href="#thread-${thread.id}">${escape(thread.title)}</a>
       <div class="small">
-        Started by ${user(thread.from)}, ${dateOf(thread.at)}${place}${clip(imagesIn(postsOf(thread)))}
+        Started by ${user(thread.from)}, ${dateOf(thread.at)}${place}${clip(postsOf(thread))}
       </div>
     </td>
   `
@@ -324,6 +334,15 @@ export function forumViews(forum) {
   return [index, ...used.filter(isFolder).flatMap(viewsIn)]
 }
 
+export const fileLine = ({ name, size, href, isText }) => html`
+  <li class="file">
+    <b>${escape(name)}</b>
+    <span class="small">${sizeOf(size)}</span>
+    ${href && isText && html`<button type="button" class="button file-view" data-href="${href}" data-name="${escape(name)}">View</button>`}
+    ${href && html`<a class="button" href="${href}" download="${escape(name)}">Download</a>`}
+  </li>
+`
+
 export function topicViews(forum) {
   const { threads, pictures, download } = forum
   const { user, face, status, pips, facts, format, question } = forum
@@ -376,20 +395,71 @@ export function topicViews(forum) {
     return html`<button type="button" class="to" data-name="${name}" aria-label="${label}">Reply</button>`
   }
 
-  const actions = (post, place, canAnswer) => {
+  const linkButton = (kind, label, about, data, hasDialog) =>
+    html`<button type="button" class="${kind}" aria-label="${about}"${hasDialog && ' aria-haspopup="dialog"'} ${data}>${label}</button>`
+
+  const editButton = (thread, post, place) => {
+    const { text, edited } = post
+    const about = { thread: thread.id, post: place, version: edited?.version ?? 1, text }
+    const data = place === 1 && isPerson(post.from) ? { ...about, title: thread.title } : about
+    return linkButton(
+      'edit',
+      'Edit',
+      `Edit post ${place}`,
+      `data-edit="${escape(JSON.stringify(data))}"`,
+      true,
+    )
+  }
+
+  const pinButton = (thread, place, isOn) =>
+    linkButton(
+      'pin-it',
+      isOn ? 'Unpin' : 'Pin',
+      `${isOn ? 'Unpin' : 'Pin'} post ${place}`,
+      `data-thread="${thread.id}" data-post="${place}" data-on="${isOn ? '' : 'yes'}"`,
+    )
+
+  const actions = (thread, post, place, canAnswer) => {
+    const isPinned = livePins(thread).some(one => one.post === place)
+    const canEdit = download && !post.question && (isPerson(post.from) || isPinned)
     const reply = canAnswer && replyButton(post, place)
+    const pin = download && !post.question && pinButton(thread, place, isPinned)
+    const edit = canEdit && editButton(thread, post, place)
     const move =
       download &&
       place === 1 &&
       '<button type="button" class="move" aria-haspopup="dialog">Move</button>'
-    const shown = [reply, move].filter(Boolean)
+    const shown = [reply, edit, pin, move].filter(Boolean)
     return shown.length > 0 && html`<span class="does">${shown.join(' &middot; ')}</span>`
+  }
+
+  const history = ({ edited, versions = [] }) => {
+    if (!edited) return ''
+    const old = ({ by, at, text, title }, index) => html`
+      <li>
+        <b>Version ${index + 1}</b> by ${user(by)}, ${dateOf(at)}
+        ${title && html`<div>${escape(title)}</div>`}
+        <div class="text">${format(text)}</div>
+      </li>
+    `
+    return html`
+      <details class="versions small">
+        <summary>Edited by ${escape(forum.shown(edited.by))}, ${dateOf(edited.at)}</summary>
+        <ol>${versions.map(old).reverse()}</ol>
+      </details>
+    `
   }
 
   const message = (thread, post, place) => {
     const id = `thread-${thread.id}-post-${place}`
     const images = post.images ?? []
-    const words = [forum.voiced(post.text), post.where ?? '', ...images.map(one => one.alt)]
+    const files = post.files ?? []
+    const words = [
+      forum.voiced(post.text),
+      post.where ?? '',
+      ...images.map(one => one.alt),
+      ...files.map(one => one.name),
+    ]
       .join(' ')
       .trim()
     const details = [post.where, post.ms && `${post.ms} ms`].filter(Boolean)
@@ -398,7 +468,7 @@ export function topicViews(forum) {
       <article class="post" id="${id}" data-at="${escape(post.at)}"${isPerson(post.from) && ' data-own'} data-find="${escape(words)}">
         <div class="bar">
           <span>${dateOf(post.at)}</span>
-          <span>${actions(post, place, canAnswer)}<a href="#${id}">#${place}</a></span>
+          <span>${actions(thread, post, place, canAnswer)}<a href="#${id}">#${place}</a></span>
         </div>
         <div class="inner">
           <div class="who">
@@ -414,11 +484,53 @@ export function topicViews(forum) {
             ${question(thread, post)}
             ${details.map(one => html`<p class="small">${escape(one)}</p>`)}
             ${images.map((one, index) => picture(`${id}-image-${index + 1}`, one))}
+            ${files.length > 0 && html`<ul class="files">${files.map(fileLine)}</ul>`}
+            ${history(post)}
             ${reactions(post, thread, place, canAnswer)}
           </div>
         </div>
       </article>
     `
+  }
+
+  const pin = (thread, { post: place, by, final }) => {
+    const post = postsOf(thread)[place - 1]
+    const { edited } = post
+    const href = `#thread-${thread.id}-post-${place}`
+    const files = post.files ?? []
+    const changed = edited
+      ? html`Last changed by ${user(edited.by)}, ${dateOf(edited.at)}`
+      : html`Posted ${dateOf(post.at)}`
+    return html`
+      <article class="pinned">
+        <header>
+          ${face(post.from)}
+          <div>
+            <b>${user(post.from)}</b>
+            <div class="small">Pinned by ${user(by)}</div>
+          </div>
+          ${final && html`<span class="final">Final: <code>${escape(final)}</code></span>`}
+          <span class="pin-mark" title="Pinned">${PIN}</span>
+        </header>
+        <div class="text" tabindex="0" role="region" aria-label="Pinned post by ${escape(forum.shown(post.from))}">${format(post.text)}</div>
+        <footer class="small">
+          <span>${changed}</span>
+          ${files.length > 0 && html`<span class="clip">${counted(files.length, 'file', 'files')}</span>`}
+          <span class="pin-tools">
+            ${download && !post.question && html`<span class="does">${editButton(thread, post, place)} &middot; ${pinButton(thread, place, true)}</span>`}
+            <a href="${href}">Go to post #${place}</a>
+          </span>
+        </footer>
+      </article>
+    `
+  }
+
+  const pinsOf = thread => {
+    const pins = livePins(thread)
+    return (
+      pins.length > 0 &&
+      html`<section class="pins" aria-label="Pinned posts">${pins.map(one => pin(thread, one))}</section>`
+    )
   }
 
   const step = (other, label) =>
@@ -441,6 +553,7 @@ export function topicViews(forum) {
         ${crumbs(...crumbsTo(thread.section), escape(thread.title))}
         <h2>${solved(thread)}${escape(thread.title)}</h2>
         ${jump}
+        ${pinsOf(thread)}
         ${pagesOf(id, posts.length, POSTS_A_PAGE, 'top')}
         <div data-list="${id}" data-size="${POSTS_A_PAGE}">
           ${posts.map((post, number) => message(thread, post, number + 1))}

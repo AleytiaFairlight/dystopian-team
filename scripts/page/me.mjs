@@ -49,6 +49,10 @@ export const settingsDialog = () => html`
         <p class="small">Changes how you and every agent look, on every board and in the terminal.</p>
         <div class="styles" role="group" aria-labelledby="styles-title"></div>
         <label class="check"><input class="hide-teams" type="checkbox"> Hide team chips</label>
+        <div class="cache-choice" hidden>
+          <label>Agents keep their work in mind for<select></select></label>
+          <p class="small cache-note"></p>
+        </div>
         <p class="me-out"><button type="button" class="button me-phone">Open on your phone</button></p>
         ${sendRow('Save')}
       </div>

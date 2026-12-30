@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { pathOf } from '../../scripts/nesting.mjs'
+import { livePins } from '../../scripts/pins.mjs'
 import type { Message, Picture, Thread } from '../../types'
 import { openComposer } from '../board/compose'
 import { moveAsPerson, reactAsPerson } from '../board/posts'
@@ -143,6 +144,10 @@ function Post(
           {Role($, e, view, post.from)}
           <Box flexShrink={0}>{Presence($, e, view, post.from)}</Box>
           <Text dimColor>{`${index === 0 ? 'started this · ' : ''}${clock(post.at)}`}</Text>
+          {livePins(thread).some(pin => pin.post === index + 1) && (
+            <Text color="warning">pinned</Text>
+          )}
+          {post.edited && <Text dimColor>{`edited by ${nameOf(view, post.edited.by)}`}</Text>}
         </Box>
         <Markdown text={voiced(view, text)} />
         {Question($, e, view, thread, post)}
@@ -154,6 +159,11 @@ function Post(
         {(post.images ?? []).map((picture, place) =>
           Attachment($, e, picture, `${index}-${place}`),
         )}
+        {(post.files ?? []).map((file, place) => (
+          <Text key={`file-${index}-${place}`} dimColor wrap="truncate-end">
+            {`file: ${file.name}`}
+          </Text>
+        ))}
         {Reactions($, e, view, thread, post, index + 1)}
       </Box>
     </Box>
@@ -195,6 +205,11 @@ export function ThreadPage($: EngineInterface, e: PaneInput, view: View, thread:
           <Text color="success">{`solved by ${nameOf(view, thread.solvedBy)}`}</Text>
         )}
       </Box>
+      {livePins(thread).map(({ post, final }) => (
+        <Text key={`pin-${post}`} color="warning" wrap="truncate-end">
+          {`pinned #${post}${final ? ` (final: ${final})` : ''}: ${voiced(view, texts[post - 1] ?? '').split('\n')[0]}`}
+        </Text>
+      ))}
       <Box flexDirection="column" overflowY="scroll">
         {posts.map((post, index) => Post($, e, view, thread, post, index, texts[index] ?? ''))}
       </Box>

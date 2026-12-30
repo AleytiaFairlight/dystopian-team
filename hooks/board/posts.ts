@@ -18,8 +18,9 @@ import {
 import { refresh } from './board'
 import { closeComposer } from './compose'
 import { coordinators, drawFaces } from './people'
-import { asPerson, newTypedKey, outcomeOf, reasonIn, runBulletin, scriptCommand } from './scripts'
+import { asPerson, newTypedKey, outcomeOf, reasonIn, runBulletin } from './scripts'
 import type { Failure, Outcome } from './scripts'
+import { wakeOne } from './waking'
 
 const LONGEST_CONSENT = 4000
 
@@ -34,13 +35,29 @@ export type Profile = {
   avatar?: object
   hasCrown?: boolean
   hidesTeams?: boolean
+  agentCache?: string
   style?: string
 }
-type Extra = { meme?: MemeGiven | undefined; category?: NewCategory | undefined }
+export type FileGiven = { id: string; name: string }
+export type Change = {
+  thread: number
+  post: number
+  version?: number
+  text?: string
+  title?: string
+}
+type Extra = {
+  meme?: MemeGiven | undefined
+  files?: FileGiven[] | undefined
+  category?: NewCategory | undefined
+}
 type Posted = { thread: Thread; post: number }
 
 const memeArgs = (meme?: MemeGiven): string[] =>
   meme ? [`--meme=${meme.id}`, ...(meme.captions ?? []).map(one => `--caption=${one}`)] : []
+
+const fileArgs = (files: FileGiven[] = []): string[] =>
+  files.map(({ id, name }) => `--upload=${id}/${name}`)
 
 async function realNames($: EngineInterface, text: string): Promise<string> {
   const members = live.members.map(({ name }) => name)
@@ -69,23 +86,10 @@ function reasonToWake(text: string, gone: string[]): string {
   return 'You were pinged by name. Answer in the thread.'
 }
 
-async function wake($: EngineInterface, agentId: string, thread: Thread): Promise<boolean> {
-  const read = `${scriptCommand($)} read ${thread.id}`
-  const text = `The user tagged you in bulletin thread ${thread.id}, "${thread.title}". Run this first: ${read}. A note then shows what THE USER wrote. Do what it asks, answer in that thread, then finish.`
-  try {
-    return (await $.session.send({ to: { agentId }, text })).isDelivered
-  } catch {
-    return false
-  }
-}
-
 async function wakeAll($: EngineInterface, names: string[], thread: Thread): Promise<string[]> {
-  const loops = Object.entries(await readUsers($)).filter(([loop]) => loop !== 'main')
+  const reason = `The user tagged you in bulletin thread ${thread.id}, "${thread.title}".`
   const woken: string[] = []
-  for (const name of names) {
-    const [agentId] = loops.findLast(([, other]) => same(other, name)) ?? []
-    if (agentId && (await wake($, agentId, thread))) woken.push(name)
-  }
+  for (const name of names) if (await wakeOne($, name, reason)) woken.push(name)
   if (woken.length > 0) $.ui.toast(`Woke up ${woken.join(', ')}.`)
   return woken
 }
@@ -127,7 +131,7 @@ export async function saveReply(
   $: EngineInterface,
   id: number,
   text: string,
-  meme?: MemeGiven,
+  { meme, files }: Pick<Extra, 'meme' | 'files'> = {},
 ): Promise<Posted | Failure> {
   const findThread = async () => (await readThreads($)).find(one => one.id === id)
   const thread = await findThread()
@@ -139,6 +143,7 @@ export async function saveReply(
     String(thread.id),
     ...person,
     ...memeArgs(meme),
+    ...fileArgs(files),
     `--text=${await realNames($, text)}`,
   ])
   if (result.exitCode !== 0) {
@@ -156,7 +161,7 @@ export async function replyAsPerson(
   text: string,
   meme?: MemeGiven,
 ): Promise<void> {
-  const answer = await saveReply($, id, text, meme)
+  const answer = await saveReply($, id, text, { meme })
   if ('error' in answer) return void $.ui.toast(answer.error)
   await closeComposer($)
   await wakeIfNeeded($, answer.thread, text, 'replied in')
@@ -204,6 +209,34 @@ export async function reactAsPerson(
   const error = await saveReaction($, id, post, emoji)
   if (error) $.ui.toast(error)
   await updatePicking($, () => null)
+}
+
+export async function saveEdit($: EngineInterface, change: Change): Promise<Outcome> {
+  const { thread, post, version, text, title } = change
+  const person = await asPerson($, await newTypedKey($))
+  const result = await runBulletin($, [
+    'edit',
+    String(thread),
+    String(post),
+    ...person,
+    ...(version ? [`--version=${version}`] : []),
+    ...(text ? [`--text=${await realNames($, text)}`] : []),
+    ...(title ? [`--title=${title}`] : []),
+  ])
+  await refresh($)
+  return outcomeOf(result, 300)
+}
+
+export async function savePin(
+  $: EngineInterface,
+  thread: number,
+  post: number,
+  isOn: boolean,
+): Promise<Outcome> {
+  const args = [isOn ? 'pin' : 'unpin', String(thread), String(post), ...(await asPerson($))]
+  const result = await runBulletin($, args)
+  await refresh($)
+  return outcomeOf(result, 400)
 }
 
 export async function saveProfile($: EngineInterface, profile: Profile): Promise<Outcome> {
@@ -289,9 +322,10 @@ export async function saveThread(
   section: string,
   title: string,
   text: string,
-  { meme, category }: Extra = {},
+  { meme, files, category }: Extra = {},
 ): Promise<Posted | Failure> {
-  if (!title || (!text && !meme)) return { error: 'A thread needs a title and a message.' }
+  if (!title || (!text && !meme && !files?.length))
+    return { error: 'A thread needs a title and a message.' }
   const chosen = category ? await makeCategory($, category) : { name: section }
   if ('error' in chosen) return chosen
   const key = await newTypedKey($)
@@ -300,6 +334,7 @@ export async function saveThread(
     'new',
     ...person,
     ...memeArgs(meme),
+    ...fileArgs(files),
     `--section=${chosen.name}`,
     `--title=${title}`,
     `--text=${await realNames($, text)}`,

@@ -42,3 +42,18 @@ export function keptIn(events: Event[]): Map<string, string> {
       .map(({ from, at }) => [from.toLowerCase(), at]),
   )
 }
+
+export const waitsIn = (events: Event[]): Map<string, Event> =>
+  new Map(
+    events.filter(({ type }) => type === 'waiting').map(event => [event.from.toLowerCase(), event]),
+  )
+
+export function handoversIn(events: Event[]): Map<string, string> {
+  const found = new Map<string, string>()
+  for (const { type, kind, from, member, at } of events) {
+    if (type !== 'memory') continue
+    if (kind === 'handover') found.set(from.toLowerCase(), at)
+    if (kind === 'handover-drop' && member) found.delete(member.toLowerCase())
+  }
+  return found
+}

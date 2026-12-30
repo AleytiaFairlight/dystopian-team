@@ -1,11 +1,18 @@
 import type { Member } from '../types'
 import type { Moment } from './lib/moments'
+import type { Event } from './lib/threads'
 
 type Job = () => Promise<void>
 
 export const live = {
   board: '',
   size: -1,
+  lines: 0,
+  told: new Map<string, string>(),
+  advised: new Set<string>(),
+  waits: new Map<string, Event>(),
+  changes: [] as Event[],
+  handovers: new Map<string, string>(),
   people: '',
   members: [] as Member[],
   left: new Set<string>(),

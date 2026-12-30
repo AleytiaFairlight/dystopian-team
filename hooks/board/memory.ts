@@ -18,13 +18,23 @@ const PRIVATE =
   /(?:forum-teams\/[^\s"'\/]+|bulletins)\/members(?:\/[0-9a-f-]{36})?(?:\/([^\s"'\/;|&)]+))?/g
 const OTHERS = /bulletin\.mjs["']?\s+(?:mind\b|memory\s+(?!-)|skills?\b[^\n;|&]*\s--of\b)/
 const OWN =
-  /bulletin\.mjs["']?\s+(?:remember|forget|nothing|memory|skills?|skill-save|skill-drop)\b[^\n]*?--from[= ]+(?:"([^"]+)"|'([^']+)'|([^\s"'`;|&()<>]+))/g
+  /bulletin\.mjs["']?\s+(?:remember|forget|nothing|memory|skills?|skill-save|skill-drop|handover)\b[^\n]*?--from[= ]+(?:"([^"]+)"|'([^']+)'|([^\s"'`;|&()<>]+))/g
 
 const IS_PRIVATE =
   'The memory and skills of others are private. If you need to know something from them, ask the user with: ask, but only when that blocks your work. You can read your own with: memory --from <you>'
 
 export type Mind = {
-  act: 'edit' | 'drop' | 'skill' | 'skill-drop'
+  act:
+    | 'edit'
+    | 'drop'
+    | 'skill'
+    | 'skill-drop'
+    | 'keep'
+    | 'unkeep'
+    | 'kept-edit'
+    | 'kept-drop'
+    | 'handover'
+    | 'handover-drop'
   name: string
   session?: string
   line?: string
@@ -77,7 +87,11 @@ export async function holdBack($: EngineInterface, loop: string): Promise<string
     `- Save what you would want to know next time: ${run} remember --from "${name}" --section lesson|process|win|loss --thread <number> --text "<one line>", or --section coworker|skill --about <name>`,
     `- Save or update a skill, if you will likely do this work again: ${run} skill-save <name> --from "${name}" --about "<when to use it>" --file <file>`,
     `- If nothing is worth saving: ${run} nothing --from "${name}" --text "<why>"`,
-  ].join('\n')
+    !live.handovers.has(name.toLowerCase()) &&
+      `Then save where your work stands, for when you are woken up: ${run} handover --from "${name}" --text "<what you did, what is open, what to do first>"`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 export async function keepOut(

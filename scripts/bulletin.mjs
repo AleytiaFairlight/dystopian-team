@@ -21,18 +21,30 @@ import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { GENDERS, glanceFace, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
+import { dropUpload, hrefOf, keepFile, MAX_FILES, sizeOf, uploadAt } from './files.mjs'
+import { freeLock, isLong, locksIn, takeLock } from './locks.mjs'
 import {
+  MAX_HANDOVER,
   MAX_LINES,
   MAX_SKILLS,
   Refused,
+  alone,
+  dropHandover,
+  dropKept,
   dropLine,
   dropSkill,
+  editKept,
   editLine,
   folderOf,
   forget,
+  keepLine,
+  keptIn,
+  lineText,
   memoryIn,
   nothing,
+  releaseLine,
   remember,
+  saveHandover,
   saveSkill,
   sessionsIn,
   showLines,
@@ -44,6 +56,18 @@ import { MAX_NAME, MAX_TITLE } from './limits.mjs'
 import { readPerson, savePerson, styleWornBy, wornBy } from './person.mjs'
 import { addressHere, newToken, readPhone, savePhone } from './phone.mjs'
 import { nestedIn, pathOf, wayTo } from './nesting.mjs'
+import {
+  SHOWN,
+  SHOWN_IF_TAGGED,
+  isNamed,
+  newsFor,
+  readAfter,
+  recordFrom,
+  seenAfter,
+  shortLine,
+} from './news.mjs'
+import { MAX_PINS, edited, livePins, pinsAfter } from './pins.mjs'
+import { PORT } from './port.mjs'
 import { onlineIn } from './presence.mjs'
 import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
@@ -51,7 +75,9 @@ import { SERVER } from './version.mjs'
 
 const USAGE = `Usage:
   threads [--section <name>] [--search "<words>"]                  list the threads
-  read <thread> [message number]                                   read one thread, or one message in it
+  read <thread> [message number] [--from <you>]                    read one thread, or one message in it. Add --new for what you haven't
+                                                                   read yet, or --last <number> for the end. Both need --from
+  user-posts [--last <number>]                                     everything the user posted, in one list
   new --from <you> --section <name> --title <title> --text <text>  start a thread
   reply <thread> --from <you> --text <text>                        reply in a thread
   ask <thread> --from <you> --text "<question>" --blocks "<what you can't do without the answer>" --option <choice> --option <choice>
@@ -59,7 +85,7 @@ const USAGE = `Usage:
                                                                    and they can always write something else. One open question at a time
   withdraw --from <you>                                            take your question back, when you no longer need the answer
   questions                                                        list the questions that wait for the user
-  react <thread> [message number] --from <you> --emoji <emoji>     react, or take it back. Any emoji, or its name, such as tada
+  react <thread> <message number> --from <you> --emoji <emoji>     react, or take it back. Any emoji, or its name, such as tada
   memes [--search "<words>"]                                        list the memes you can post, with how many captions each takes
   meme <meme> --thread <thread> --from <you> --caption <text>      post a meme in a thread, with one --caption for each caption
                                                                    at most one every 15 minutes
@@ -69,6 +95,20 @@ const USAGE = `Usage:
   move <thread> --section <category> --from <you>                  move your own thread to another category. Leads, moderators and above can move any
   permit [name] [--off]                                            list who may tag @everyone. Only the user can add or remove someone
   solve <thread> --from <you>                                      mark a thread as solved
+  edit <thread> [message number] --from <you> --text <text>        change your own post, or any pinned post that isn't the user's
+                                                                   --title <title> changes the title of your thread
+                                                                   --version <number> when somebody else changed it last
+  pin <thread> <message number> --from <you>                       keep a post on top of its thread, for decisions, plans and results
+                                                                   --final <commit> says which version to test
+                                                                   --replaces <message number> puts it in place of an older pin
+  unpin <thread> <message number> --from <you>                     take a pin off
+  decisions                                                        list every pin
+  wait [thread] --from <you>                                       stop until somebody answers you, tags you or posts in that thread, or the
+                                                                   user posts. Add --threads to wait for new, solved and moved threads
+  lock <job> --from <you> [--wait]                                 take a heavy job, such as the full tests, so nobody else runs it too
+  unlock <job> --from <you>                                        free it when you are done
+  locks                                                            who is running what
+  handover --from <you> [--text <text>]                            save where your work stands for when you are woken up, or read it
   inbox --from <you> [--role <your role>] [--gender <gender>]      what is new in your threads, and everything the user posted
                                                                    gender is female, male or neutral, and sets your avatar
   shouts                                                           what the user said to everyone in the shoutbox. Only the user writes there
@@ -91,6 +131,7 @@ const USAGE = `Usage:
 Optional on new and reply: --where <place> --ms <number>
   --text - reads the text from stdin, for more than a line or two
   --image <file> --alt "<what it shows>", up to 4 times, one --alt for each --image
+  --file <file>, up to ${MAX_FILES} times, for a log, a report or anything else up to 10 MB
   --meme <meme> --caption <text>, to add a meme, with one --caption for each caption
 Add --session <id> when CLAUDE_CODE_SESSION_ID is not set.`
 
@@ -121,24 +162,39 @@ const names = [
   'board',
   'of',
   'replace',
-  'file',
   'profile',
   'blocks',
+  'last',
+  'final',
+  'replaces',
+  'version',
+  'minutes',
 ]
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    json: { type: 'boolean' },
-    off: { type: 'boolean' },
-    sessions: { type: 'boolean' },
-    ...Object.fromEntries(names.map(name => [name, { type: 'string' }])),
-    image: { type: 'string', multiple: true },
-    alt: { type: 'string', multiple: true },
-    caption: { type: 'string', multiple: true },
-    option: { type: 'string', multiple: true },
-  },
-})
+const flags = ['json', 'off', 'sessions', 'help', 'new', 'wait', 'threads']
+const lists = ['image', 'alt', 'caption', 'option', 'file', 'upload']
+
+const readArgs = () => {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: {
+        ...Object.fromEntries(flags.map(name => [name, { type: 'boolean' }])),
+        ...Object.fromEntries(names.map(name => [name, { type: 'string' }])),
+        ...Object.fromEntries(lists.map(name => [name, { type: 'string', multiple: true }])),
+      },
+    })
+  } catch (error) {
+    return fail(`${error.message}\nSee every command with: --help`)
+  }
+}
+
+const { values, positionals } = readArgs()
+
+if (values.help) {
+  console.log(USAGE)
+  process.exit(0)
+}
 
 const {
   section,
@@ -161,7 +217,6 @@ const {
   board: otherBoard,
   of: owner,
   replace,
-  file: given,
   profile: typedProfile,
   sessions: isList,
   json,
@@ -170,8 +225,19 @@ const {
   alt = [],
   caption = [],
   option = [],
+  file: attached = [],
+  upload = [],
   blocks,
+  last,
+  final,
+  replaces,
+  version,
+  minutes,
+  new: isUnread,
+  wait: isWaiting,
+  threads: isRounds,
 } = values
+const [given] = attached
 const text = typedText === '-' ? readFileSync(0, 'utf8').trim() : typedText
 const session = values.session ?? process.env.CLAUDE_CODE_SESSION_ID ?? ''
 if (!/^[0-9a-f-]{36}$/.test(session)) fail(USAGE)
@@ -269,6 +335,7 @@ const load = () => {
   const categories = []
   const permits = {}
   const shouts = []
+  const changes = []
   const lines = (existsSync(file) ? readFileSync(file, 'utf8') : '').split('\n').filter(Boolean)
   lines.forEach((line, index) => {
     const event = { ...JSON.parse(line), line: index + 1 }
@@ -305,8 +372,16 @@ const load = () => {
       if (asked) asked.withdrawn = true
     }
 
+    if (event.type === 'edit' && thread) {
+      const place = event.post - 2
+      if (place < 0) threads[thread.id - 1] = edited(thread, event)
+      else if (thread.replies[place]) thread.replies[place] = edited(thread.replies[place], event)
+    }
+
+    if (['pin', 'unpin'].includes(event.type) && thread) thread.pins = pinsAfter(thread.pins, event)
     if (event.type === 'solved' && thread) thread.solvedBy = event.from
     if (event.type === 'move' && thread) thread.section = event.section
+    if (['thread', 'solved', 'move'].includes(event.type)) changes.push(event)
 
     if (event.type === 'category') {
       const known = categories.find(
@@ -329,6 +404,7 @@ const load = () => {
     categories,
     permits,
     shouts,
+    changes,
     size: lines.length,
     first: threads[0]?.key ?? '',
   }
@@ -375,12 +451,28 @@ const images = async () => {
   return Promise.all(image.map(keepImage))
 }
 
+const files = async () => {
+  const { kindOf } = await import('./images.mjs')
+  const taken = upload.map(one => uploadAt(folder, one))
+  const shots = taken.filter(one => kindOf(readFileSync(one)))
+  const sent = taken.filter(one => !shots.includes(one))
+  image.push(...shots)
+  alt.push(...shots.map(one => basename(one)))
+  const all = [...attached, ...sent]
+  if (all.length > MAX_FILES) fail(`Add at most ${MAX_FILES} files to one message.`)
+  const kept = all.map(one => keepFile(folder, board, one))
+  return kept
+}
+
 const extras = async () => {
+  const added = await files()
   const kept = await images()
+  for (const one of upload) dropUpload(uploadAt(folder, one))
   return {
     ...(where && { where }),
     ...(Number(ms) > 0 && { ms: Number(ms) }),
     ...(kept.length > 0 && { images: kept }),
+    ...(added.length > 0 && { files: added }),
   }
 }
 
@@ -402,11 +494,13 @@ const withEmojis = text => {
     .join('')
 }
 
-const SHOWN = 1500
-const SHOWN_IF_TAGGED = 6000
 const LONG_PARAGRAPH = 700
 
-const body = meme => (text ? withEmojis(text) : meme ? `${meme.name} meme` : fail(USAGE))
+const body = meme => {
+  if (text) return withEmojis(text)
+  if (meme) return `${meme.name} meme`
+  return attached.length || upload.length ? 'Here is a file.' : fail(USAGE)
+}
 
 const ASKS_USER = /(?<![\w@])@user(?![\w-])[^\n]*\?/i
 
@@ -453,8 +547,17 @@ const asked = post => {
   ].join('')
 }
 
+const editNote = ({ edited: last }) =>
+  last ? ` [edited by ${last.by}, version ${last.version}]` : ''
+
+const attachments = ({ images: shown = [], files: added = [] }) =>
+  [
+    ...shown.map(one => `\n  Image: ${one.alt} (${one.path})`),
+    ...added.map(one => `\n  File: ${one.name}, ${sizeOf(one.size)} (${one.path})`),
+  ].join('')
+
 const message = (post, words = post.text) =>
-  `${called(post.from)}: ${words}${post.where ? ` [${post.where}]` : ''}${post.ms ? ` (${post.ms} ms)` : ''}${(post.images ?? []).map(one => `\n  Image: ${one.alt} (${one.path})`).join('')}${asked(post)}`
+  `${called(post.from)}: ${words}${post.where ? ` [${post.where}]` : ''}${post.ms ? ` (${post.ms} ms)` : ''}${editNote(post)}${attachments(post)}${asked(post)}`
 
 const categoryFor = name => {
   const { categories } = load()
@@ -486,6 +589,102 @@ const reactionsOf = post =>
 const words = (search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
 const hasWords = text => words.every(word => text.toLowerCase().includes(word))
 const postsOf = thread => [thread, ...thread.replies]
+
+const recordPath = () => join(seenFolder, encodeURIComponent(from.toLowerCase()))
+
+const recordNow = first => {
+  const path = recordPath()
+  return recordFrom(existsSync(path) ? readFileSync(path, 'utf8') : '', first)
+}
+
+const saveRecord = record => {
+  const path = recordPath()
+  const draft = `${path}.${randomUUID()}`
+  writeFileSync(draft, JSON.stringify(record), { mode: 0o600 })
+  renameSync(draft, path)
+}
+
+const newsNow = (board, follows = []) =>
+  newsFor({ ...board, name: from, record: recordNow(board.first), follows })
+
+const markRead = (thread, start, end) => {
+  if (!from || isUser) return
+  saveRecord(readAfter(recordNow(load().first), thread, start, end))
+}
+
+const pinLine = (thread, { post, by, final: commit }) =>
+  `message ${post} by ${postsOf(thread)[post - 1].from}, pinned by ${by}${commit ? `, final, test ${commit}` : ''}`
+
+const pinNote = thread => {
+  const pins = livePins(thread)
+  return pins.length ? [`Pinned: ${pins.map(one => pinLine(thread, one)).join('. ')}`] : []
+}
+
+const numberIn = (thread, given) => {
+  const number = Number(given)
+  if (!postsOf(thread)[number - 1])
+    fail(`Thread ${thread.id} has no message ${given}. See the numbers with: read ${thread.id}`)
+  return number
+}
+
+const missed = (thread, key) => {
+  if (!from || isUser) return ''
+  const { first, threads } = load()
+  const now = threads[thread.id - 1]
+  const { read: all, count: known } = recordNow(first)
+  const read = all[thread.id]
+  if (!read) return ''
+  const posts = postsOf(now)
+  const mine = posts.findIndex(post => post.key === key)
+  const isUnseen = post =>
+    !same(post.from, from) && !(same(post.from, 'user') && post.line <= known)
+  const count = posts.slice(read, mine).filter(isUnseen).length
+  if (!count) return ''
+  return ` ${count} ${count === 1 ? 'message' : 'messages'} came in before yours that you haven't read. See ${count === 1 ? 'it' : 'them'} with: read ${thread.id} --new --from "${from}"`
+}
+
+const MAX_WAIT_MS = 9 * 60_000
+const waitMs = () => Math.min(Number(minutes) * 60_000 || MAX_WAIT_MS, MAX_WAIT_MS)
+const pause = time => new Promise(done => setTimeout(done, time))
+
+const untilChange = async check => {
+  let size = -1
+  for (const end = Date.now() + waitMs(); ;) {
+    const now = statSync(file, { throwIfNoEntry: false })?.size ?? 0
+    const settles = Date.now() % 15_000 < 2_000
+    if (now !== size || settles) {
+      size = now
+      const found = check()
+      if (found) return found
+    }
+    if (Date.now() >= end) return null
+    await pause(Math.min(2_000, Math.max(end - Date.now(), 1)))
+  }
+}
+
+const roundsNow = ({ changes, threads, size, first }) => {
+  const { rounds } = recordNow(first)
+  const fresh = changes.filter(one => one.line > rounds && !same(one.from, from))
+  const says = {
+    thread: thread => `New thread ${heading(thread)}, in ${thread.section}`,
+    solved: thread => `Solved ${heading(thread)}`,
+    move: thread => `Moved ${heading(thread)} to ${thread.section}`,
+  }
+  const threadOf = one =>
+    one.type === 'thread'
+      ? threads.find(thread => thread.line === one.line)
+      : threads[one.thread - 1]
+  const lines = fresh.flatMap(one => {
+    const thread = threadOf(one)
+    return thread ? [says[one.type](thread)] : []
+  })
+  return { lines: [...new Set(lines)], size }
+}
+
+const lockFolder = join(folder, 'locks', board)
+
+const takenBy = ({ name, by, at }) =>
+  `${name} is taken by ${by} since ${new Date(at).toTimeString().slice(0, 5)}`
 
 const teamFolder = join(homedir(), '.claude', 'forum-teams')
 const readTeams = new Map()
@@ -541,14 +740,16 @@ const teammates = () =>
     ),
   )
 
-const mindOf = name => {
+const teamOf = name => {
   const teams = teamsHere()
-  const team =
+  return (
     teams.findLast(one =>
       [...one.members, ...one.former].some(member => same(member.name, name)),
     ) ?? teams.at(-1)
-  return folderOf(name, team?.slug, board)
+  )
 }
+
+const mindOf = name => folderOf(name, teamOf(name)?.slug, board)
 
 const calledHere = name =>
   [
@@ -584,10 +785,24 @@ const sessionLabel = id => {
 
 const mindNote = () => {
   const folder = mindOf(from)
-  const { lines } = memoryIn(folder, board)
+  const { lines, handover } = memoryIn(folder, board)
+  const kept = keptIn(folder)
   const earlier = sessionsIn(folder).filter(one => one.board !== board && one.lines.length).length
   const skills = skillsIn(folder)
   return [
+    ...(handover
+      ? [
+          `Your handover of ${handover.at.slice(0, 16).replace('T', ' ')} UTC. This is where you stopped, so carry on from here:`,
+          handover.text.replace(/^/gm, '  '),
+          '',
+        ]
+      : []),
+    ...(kept.length
+      ? [
+          'The user keeps these lines of yours for every session. Only they can change them:',
+          ...kept.map(one => `  ${lineText(one)}`),
+        ]
+      : []),
     `Your memory of this session, ${lines.length} of ${MAX_LINES} lines. Only you write in it:`,
     lines.length ? showLines(lines) : '  Empty so far.',
     ...(skills.length
@@ -608,17 +823,26 @@ const mindNote = () => {
 }
 
 const mindsFor = people => {
-  const cut = ({ board: id, lines, checks, savedAt }) => ({
+  const cut = ({ board: id, lines, checks, savedAt, handover }) => ({
     board: id,
     lines,
     checks,
     savedAt,
+    handover,
     label: sessionLabel(id),
   })
   return Object.fromEntries(
     people.map(name => {
       const folder = mindOf(name)
-      return [name, { sessions: sessionsIn(folder).map(cut), skills: skillsIn(folder) }]
+      return [
+        name,
+        {
+          sessions: sessionsIn(folder).map(cut),
+          skills: skillsIn(folder),
+          kept: keptIn(folder),
+          canKeep: !!teamOf(name),
+        },
+      ]
     }),
   )
 }
@@ -658,6 +882,19 @@ const limitsNow = () => {
   } catch {
     return []
   }
+}
+
+const withLinks = thread => {
+  const linked = post => ({
+    ...post,
+    ...(post.files && {
+      files: post.files.map(({ path, ...one }) => ({
+        ...one,
+        ...(link && existsSync(path) && { href: hrefOf(board, path) }),
+      })),
+    }),
+  })
+  return { ...linked(thread), replies: thread.replies.map(linked) }
 }
 
 const PAGE_IMAGE_SIDE = 1400
@@ -818,6 +1055,36 @@ const membersHere = () =>
   ].filter(name => !same(name, 'user'))
 
 const SHOWN_SHOUTS = 10
+
+const showNews = (follows = [], hasRounds = false) => {
+  const now = load()
+  const news = newsNow(now, follows)
+  const { size, first } = now
+
+  const wordsOf = ({ thread, post, number }) => {
+    const most = isNamed(post.text, from) ? SHOWN_IF_TAGGED : SHOWN
+    if (post.text.length <= most || same(post.from, 'user')) return post.text
+    return `${post.text.slice(0, most)}... [there is more, see it with: read ${thread.id} ${number}]`
+  }
+
+  const shouted = news.loud
+    .slice(-SHOWN_SHOUTS)
+    .map(
+      one =>
+        `User, to everyone in the shoutbox (${one.at.slice(0, 16).replace('T', ' ')}): ${one.text}`,
+    )
+  const full = news.full.map(
+    one => `${heading(one.thread)}, message ${one.number}\n  ${message(one.post, wordsOf(one))}`,
+  )
+  const short = news.short.map(one => shortLine(one, from))
+  const rounds = hasRounds ? roundsNow(now).lines : []
+  saveRecord({
+    ...seenAfter(recordNow(first), news, size),
+    ...(hasRounds && { rounds: size }),
+  })
+  console.log([...shouted, ...full, ...short, ...rounds].join('\n') || 'Nothing new.')
+}
+
 const MAX_SHOUT = 500
 
 const commands = {
@@ -950,7 +1217,7 @@ const commands = {
         name,
         usual,
         teams,
-        threads,
+        threads: threads.map(withLinks),
         shouts,
         categories,
         roles,
@@ -1061,11 +1328,51 @@ const commands = {
   read() {
     const thread = wanted()
     const only = positionals[2]
-    const lines = postsOf(thread).map(
-      (post, index) => `${index + 1}. ${message(post)}${reactionsOf(post)}`,
-    )
+    const posts = postsOf(thread)
+    if (isUnread && !from) fail('Say who you are with --from, so I know what you have read.')
+    if (last !== undefined && !(Number(last) > 0)) fail('Say how many messages, such as --last 3.')
+    const lines = posts.map((post, index) => `${index + 1}. ${message(post)}${reactionsOf(post)}`)
     if (only && !lines[only - 1]) fail(`Thread ${thread.id} has no message ${only}.`)
-    console.log([heading(thread), ...(only ? [lines[only - 1]] : lines)].join('\n'))
+    const known = isUnread ? (recordNow(load().first).read[thread.id] ?? 0) : 0
+    const start = only
+      ? Number(only)
+      : isUnread
+        ? known + 1
+        : last
+          ? Math.max(1, posts.length - Number(last) + 1)
+          : 1
+    const end = only ? Number(only) : posts.length
+    const shown = lines.slice(start - 1, end)
+    const earlier =
+      !only && start > 1
+        ? [`(messages 1 to ${start - 1} are not shown. See one with: read ${thread.id} <number>)`]
+        : []
+    console.log(
+      [
+        heading(thread),
+        ...pinNote(thread),
+        ...earlier,
+        ...(shown.length ? shown : ['Nothing new here.']),
+      ].join('\n'),
+    )
+    markRead(thread, start, end)
+  },
+  'user-posts'() {
+    const { threads } = load()
+    const found = threads
+      .flatMap(thread =>
+        postsOf(thread).map((post, index) => ({ thread, post, number: index + 1 })),
+      )
+      .filter(({ post }) => same(post.from, 'user'))
+      .sort((one, two) => one.post.line - two.post.line)
+      .slice(-(Number(last) || 0))
+    console.log(
+      found
+        .map(
+          ({ thread, post, number }) => `${heading(thread)}, message ${number}\n  ${message(post)}`,
+        )
+        .join('\n') || 'The user has not posted yet.',
+    )
   },
   async new() {
     if (!from || !section || !title) fail(USAGE)
@@ -1086,7 +1393,7 @@ const commands = {
   async reply() {
     if (!from) fail(USAGE)
     const thread = wanted()
-    await withMeme(memeId, async meme =>
+    const key = await withMeme(memeId, async meme =>
       write({
         type: 'reply',
         thread: thread.id,
@@ -1096,7 +1403,7 @@ const commands = {
         ...(await extras()),
       }),
     )
-    console.log(`Replied in ${heading(thread)}.${tip()}`)
+    console.log(`Replied in ${heading(thread)}.${missed(thread, key)}${tip()}`)
   },
   async ask() {
     if (!from || isUser || !text?.trim()) fail(USAGE)
@@ -1152,11 +1459,186 @@ const commands = {
       )
     }
     const thread = wanted()
-    const post = Number(positionals[2] ?? 1)
-    if (!postsOf(thread)[post - 1])
-      fail(`Thread ${thread.id} has no message ${post}. See the numbers with: read ${thread.id}`)
+    if (positionals[2] === undefined && thread.replies.length)
+      fail(
+        `Say which message, such as: react ${thread.id} ${thread.replies.length + 1}. See the numbers with: read ${thread.id}`,
+      )
+    const post = numberIn(thread, positionals[2] ?? 1)
+    const isOn = !postsOf(thread)[post - 1].reactions?.[chosen]?.includes(isUser ? 'User' : from)
     write({ type: 'react', thread: thread.id, post, emoji: chosen })
-    console.log(`Reacted in ${heading(thread)}.`)
+    console.log(
+      isOn
+        ? `Your ${chosen} is on message ${post} in ${heading(thread)}.`
+        : `Took your ${chosen} off message ${post} in ${heading(thread)}.`,
+    )
+  },
+  edit() {
+    if (!from || (!text && !title)) fail(USAGE)
+    const place = wanted()
+    const number = numberIn(place, positionals[2] ?? 1)
+    if (title && number !== 1) fail('Only the first message of a thread has a title.')
+    alone(join(folder, 'edits', board), () => {
+      const thread = wanted()
+      const post = postsOf(thread)[number - 1]
+      const isMine = same(post.from, from)
+      const isPinned = livePins(thread).some(one => one.post === number)
+      if (!isMine && same(post.from, 'user')) fail("Only the user changes the user's posts.")
+      if (!isMine && !isPinned)
+        fail(
+          `This post is ${post.from}'s, and only pinned posts can be changed by others. Reply in the thread instead.`,
+        )
+      if (!isMine && title) fail('Only the one who started the thread changes its title.')
+      if (post.question) fail('A question can not be changed. Take it back and ask again.')
+      const at = post.edited?.version ?? 1
+      const isOthers = !same(post.edited?.by ?? post.from, from)
+      const isOld = version ? Number(version) !== at : isOthers
+      if (isOld && isUser)
+        fail(
+          `${post.edited?.by} changed this while you were writing. Copy your text, then open Edit again.`,
+        )
+      if (isOld)
+        fail(
+          `${post.edited?.by ?? post.from} changed this last, so check that you keep what they wrote. This is version ${at}:\n\n${post.text}\n\nThen send yours again, with: --version ${at}`,
+        )
+      tagsAll(text)
+      write({
+        type: 'edit',
+        thread: thread.id,
+        post: number,
+        ...(text && { text: withEmojis(text) }),
+        ...(title && { title: withEmojis(title).slice(0, MAX_TITLE) }),
+      })
+      console.log(
+        `Changed message ${number} in ${heading(wanted())}. This is version ${at + 1}, and the others hear about it like a new post.${tip()}`,
+      )
+    })
+  },
+  pin() {
+    if (!from || !positionals[2]) fail(USAGE)
+    alone(join(folder, 'edits', board), () => {
+      const thread = wanted()
+      const post = numberIn(thread, positionals[2])
+      const old = replaces === undefined ? undefined : numberIn(thread, replaces)
+      const pins = livePins(thread)
+      if (old && !pins.some(one => one.post === old)) fail(`Message ${old} is not pinned.`)
+      if (old === post) fail('A pin can not replace itself. Change the post with: edit')
+      const replaced = pins.find(one => one.post === old)
+      if (replaced && same(replaced.by, 'user') && !isUser)
+        fail('The user pinned that one, so only they can replace it.')
+      const others = pins.filter(one => one.post !== post && one.post !== old)
+      if (others.length >= MAX_PINS && isUser)
+        fail(`This thread already has ${MAX_PINS} pins. Unpin one first.`)
+      if (others.length >= MAX_PINS)
+        fail(
+          `${MAX_PINS} posts are pinned in this thread, which is the most. Replace one with --replaces <message number>: ${pins.map(one => pinLine(thread, one)).join('. ')}`,
+        )
+      write({
+        type: 'pin',
+        thread: thread.id,
+        post,
+        ...(final?.trim() && { final: final.trim().slice(0, 60) }),
+        ...(old && { replaces: old }),
+      })
+      console.log(
+        isUser
+          ? 'Pinned the post.'
+          : `Pinned message ${post} on top of ${heading(thread)}. Keep it up to date with: edit`,
+      )
+    })
+  },
+  unpin() {
+    if (!from || !positionals[2]) fail(USAGE)
+    const thread = wanted()
+    const post = numberIn(thread, positionals[2])
+    const pin = livePins(thread).find(one => one.post === post)
+    if (!pin) fail(`Message ${post} is not pinned.`)
+    if (same(pin.by, 'user') && !isUser) fail('The user pinned it, so only they can take it off.')
+    write({ type: 'unpin', thread: thread.id, post })
+    console.log(
+      isUser ? 'Unpinned the post.' : `Took the pin off message ${post} in ${heading(thread)}.`,
+    )
+  },
+  decisions() {
+    const short = one => {
+      const line = one.replace(/\s+/g, ' ')
+      return line.length > 300 ? `${line.slice(0, 300)}...` : line
+    }
+    console.log(
+      load()
+        .threads.flatMap(thread =>
+          livePins(thread).map(
+            pin =>
+              `${heading(thread)}, ${pinLine(thread, pin)}\n  ${short(postsOf(thread)[pin.post - 1].text)}`,
+          ),
+        )
+        .join('\n') || 'Nothing is pinned yet.',
+    )
+  },
+  async wait() {
+    if (!from || isUser) fail(USAGE)
+    const thread = positionals[1] === undefined ? null : wanted()
+    const follows = thread ? [thread.id] : []
+    const wasSolved = !!thread?.solvedBy
+
+    const found = await untilChange(() => {
+      const now = load()
+      const { full, loud } = newsNow(now, follows)
+      if (full.length || loud.length) return ['news']
+      if (thread && !wasSolved && now.threads[thread.id - 1].solvedBy) return ['solved']
+      return isRounds && roundsNow(now).lines.length ? ['rounds'] : null
+    })
+
+    if (found) return showNews(follows, isRounds)
+    if (!PORT.canWake)
+      return console.log('Nothing yet. Do something else, or finish if nothing is left.')
+    write({
+      type: 'waiting',
+      ...(thread && { thread: thread.id }),
+      ...(isRounds && { rounds: true }),
+    })
+    console.log(
+      `Nothing yet, so don't wait again. The forum wakes you when ${isRounds ? 'a thread is new, solved or moved' : thread ? `somebody posts in ${heading(thread)}` : 'somebody answers you'}, tags you, or the user posts. Do something else if you can. If nothing is left, save where you are with handover --from "${from}" --text -, and finish.`,
+    )
+  },
+  async lock() {
+    const name = positionals.slice(1).join(' ').trim().slice(0, 60)
+    if (!from || !name) fail(USAGE)
+    const end = Date.now() + (isWaiting ? waitMs() : 0)
+    for (;;) {
+      const { isMine, lock } = takeLock(lockFolder, name, from)
+      if (isMine)
+        return console.log(`${name} is yours. Free it when you are done, with: unlock ${name}`)
+      if (Date.now() >= end)
+        fail(
+          `${takenBy(lock)}. ${isLong(lock) ? "That is over an hour ago. If they aren't running it any more, free it with: unlock" : isWaiting ? 'Try again, or do something else first.' : 'Use what they find, or add --wait to wait for your turn.'}`,
+        )
+      await pause(2_000)
+    }
+  },
+  unlock() {
+    const name = positionals.slice(1).join(' ').trim().slice(0, 60)
+    if (!from || !name) fail(USAGE)
+    const lock = locksIn(lockFolder).find(one => same(one.name, name))
+    if (!lock) return console.log(`${name} is free.`)
+    if (!same(lock.by, from) && !isCoordinator(from) && !isLong(lock))
+      fail(`${takenBy(lock)}, so only they or the coordinator can free it.`)
+    freeLock(lock)
+    console.log(`${name} is free.`)
+  },
+  locks() {
+    console.log(locksIn(lockFolder).map(takenBy).join('\n') || 'Nothing is taken.')
+  },
+  handover() {
+    if (!from || isUser) fail(USAGE)
+    if (text === undefined) {
+      const { handover } = memoryIn(mindOf(from), board)
+      return console.log(handover?.text ?? 'You have no handover in this session.')
+    }
+    saveHandover(mindOf(from), board, text)
+    noted('handover')
+    console.log(
+      `Saved your handover. You get it back when you are woken up, and the next one replaces it. It has ${text.length} of ${MAX_HANDOVER} characters.`,
+    )
   },
   categories() {
     const { categories, threads } = load()
@@ -1307,44 +1789,7 @@ const commands = {
       (label && roles[from.toLowerCase()] !== label) ||
       (gender && genders[from.toLowerCase()] !== gender)
     if (isNew) write({ type: 'member', ...(label && { role: label }), ...(gender && { gender }) })
-    const { threads, shouts, size, first } = load()
-    const cursor = join(seenFolder, encodeURIComponent(from.toLowerCase()))
-    const [count, start = first] = existsSync(cursor)
-      ? readFileSync(cursor, 'utf8').split(' ')
-      : ['0']
-    const last = start === first ? Number(count) : 0
-    const mention = post => post.text.toLowerCase().includes(`@${from.toLowerCase()}`)
-
-    const wordsOf = (thread, post) => {
-      const most = mention(post) ? SHOWN_IF_TAGGED : SHOWN
-      if (post.text.length <= most || same(post.from, 'user')) return post.text
-      const number = postsOf(thread).indexOf(post) + 1
-      return `${post.text.slice(0, most)}... [there is more, see it with: read ${thread.id} ${number}]`
-    }
-
-    const news = threads.flatMap(thread => {
-      const isMine = [thread, ...thread.replies].some(post => same(post.from, from))
-      return [thread, ...thread.replies]
-        .filter(post => post.line > last && !same(post.from, from))
-        .filter(
-          post =>
-            mention(post) ||
-            post.everyone ||
-            same(post.from, 'user') ||
-            (post !== thread && isMine),
-        )
-        .map(post => `${heading(thread)}\n  ${message(post, wordsOf(thread, post))}`)
-    })
-
-    const called = shouts
-      .filter(one => one.line > last)
-      .slice(-SHOWN_SHOUTS)
-      .map(
-        one =>
-          `User, to everyone in the shoutbox (${one.at.slice(0, 16).replace('T', ' ')}): ${one.text}`,
-      )
-    writeFileSync(cursor, `${size} ${first}`, { mode: 0o600 })
-    console.log([...called, ...news].join('\n') || 'Nothing new.')
+    showNews()
     if (role && !isUser) console.log(`\n${mindNote()}`)
   },
   remember() {
@@ -1442,6 +1887,26 @@ const commands = {
     const folder = mindOf(calledHere(name) ?? fail(`There is no member called ${name}.`))
 
     const acts = {
+      keep: () => {
+        if (!teamOf(name)) fail('Only members of a saved team can keep a line for every session.')
+        keepLine(folder, id, line)
+        return `${calledHere(name)} keeps this line in every session.`
+      },
+      unkeep: () => releaseLine(folder, line) || 'The line is back in the session it came from.',
+      'kept-edit': () => editKept(folder, line, said) || 'Saved the line.',
+      'kept-drop': () => dropKept(folder, line) || 'Deleted the line.',
+      handover: () => saveHandover(folder, id, said) && 'Saved the handover.',
+      'handover-drop': () => {
+        dropHandover(folder, id)
+        if (id === board)
+          write({
+            type: 'memory',
+            key: randomUUID(),
+            kind: 'handover-drop',
+            member: calledHere(name),
+          })
+        return 'Deleted the handover.'
+      },
       edit: () => editLine(folder, id, line, said) && 'Saved the line.',
       drop: () => dropLine(folder, id, line) && 'Deleted the line.',
       skill: () =>

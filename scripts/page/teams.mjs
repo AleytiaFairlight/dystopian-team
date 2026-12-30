@@ -27,7 +27,9 @@ export const unledIn = team =>
   team.members.filter(one => !bossIn(team, one) && !reportsIn(team, one).length)
 
 export const worksOn = ({ model, effort }) =>
-  [model && capital(model), effort && `${effort} effort`].filter(Boolean).join(', ')
+  [model && (/^[a-z]+$/.test(model) ? capital(model) : model), effort && `${effort} effort`]
+    .filter(Boolean)
+    .join(', ')
 
 function crewsIn(team) {
   const crews = team.members

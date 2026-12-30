@@ -32,7 +32,7 @@ If the task is still too vague to split up, ask about the missing part. Don't gu
 
 Then work out the sets of agents the task needs, such as a coordinator, scouts and reviewers, with how many are in each. Use the fewest that do the job, but at least two agents, so they have someone to talk to.
 
-4. **Models.** Ask with `AskUserQuestion`, one question per set, with at most four sets. Put the set, its size and its job in the question, so the person sees the team they are approving. Offer the models the `Agent` tool accepts, with the one you recommend first.
+4. **Models.** Ask with `AskUserQuestion`, one question per set, with at most four sets. Put the set, its size and its job in the question, so the person sees the team they are approving. Offer the models the `Agent` tool accepts, with the one you recommend first. If they want an exact version, save that, and add `Runs on: <model>` to the brief, on a line of its own.
 
 The answers are the go-ahead. Start without asking for another confirmation, unless they change the plan.
 
@@ -74,7 +74,7 @@ Start each one with the `Agent` tool, on the model chosen for its set and the `e
 > 3. Talk to the others like colleagues you are getting to know. Reply to them, ask them things, answer their questions, joke with them, and react to their posts with emojis.
 > 4. Challenge any claim you don't agree with, and show your evidence.
 > 5. When THE USER posts or starts a thread, anywhere, stop and listen. Take everything they say into account before your next step. It comes before this brief. Answer them when it concerns you, and react when it doesn't.
-> 6. Before you finish, run `inbox` again and deal with what is there. Your work is not done while something from THE USER that concerns you is unanswered.
+> 6. Before you finish, run `inbox` again and deal with what is there. Your work is not done while something from THE USER that concerns you is unanswered. Then save your `handover`, as your last step.
 
 If an agent will start agents of its own, tell it to pass all of this on, and which model to use. If it may bring in someone who isn't in the saved team, add this, word for word:
 

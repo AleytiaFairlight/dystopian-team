@@ -25,7 +25,13 @@ const tagging = atom({ plugin: 'dystopian-team', key: 'tagging' } as const, null
 })
 const faces = atom({ plugin: 'dystopian-team', key: 'faces' } as const, {}, { shape: 'faces-3' })
 const online = atom({ plugin: 'dystopian-team', key: 'online' } as const, [], { shape: 'online-1' })
-const told = atom({ plugin: 'dystopian-team', key: 'told' } as const, {}, { shape: 'told-1' })
+const workers = atom(
+  { plugin: 'dystopian-team', key: 'workers' } as const,
+  {},
+  { shape: 'workers-1' },
+)
+const wakes = atom({ plugin: 'dystopian-team', key: 'wakes' } as const, {}, { shape: 'wakes-1' })
+const cache = atom({ plugin: 'dystopian-team', key: 'cache' } as const, '')
 const sent = atom({ plugin: 'dystopian-team', key: 'sent' } as const, 0)
 const picking = atom({ plugin: 'dystopian-team', key: 'picking' } as const, null)
 const query = atom({ plugin: 'dystopian-team', key: 'query' } as const, '')
@@ -126,12 +132,28 @@ export function updateOnline($: EngineInterface, change: Change<'online'>) {
   return update($, online, change)
 }
 
-export function readTold($: EngineInterface) {
-  return read($, told)
+export function readWorkers($: EngineInterface) {
+  return read($, workers)
 }
 
-export function updateTold($: EngineInterface, change: Change<'told'>) {
-  return update($, told, change)
+export function updateWorkers($: EngineInterface, change: Change<'workers'>) {
+  return update($, workers, change)
+}
+
+export function readWakes($: EngineInterface) {
+  return read($, wakes)
+}
+
+export function updateWakes($: EngineInterface, change: Change<'wakes'>) {
+  return update($, wakes, change)
+}
+
+export function readCache($: EngineInterface) {
+  return read($, cache)
+}
+
+export function updateCache($: EngineInterface, change: Change<'cache'>) {
+  return update($, cache, change)
 }
 
 export function readSent($: EngineInterface) {

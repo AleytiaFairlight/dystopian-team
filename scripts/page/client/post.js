@@ -7,7 +7,7 @@ const reply = compose(live, draftOf, async (area, tell, memes) => {
   const draft = draftOf()
 
   const given = memes.given
-  if (!text && !given.meme) return tell('Write something first.', true)
+  if (!text && !given.meme && !given.files) return tell('Write something first.', true)
   const place = await post({ thread: to, text, ...given })
   sessionStorage.removeItem(draft)
 
@@ -68,7 +68,7 @@ const starter = compose(
     }
 
     if (isNew && !newName.value.trim()) return tell('Give the new category a name.', true)
-    if (!start.title || (!start.text && !start.meme))
+    if (!start.title || (!start.text && !start.meme && !start.files))
       return tell('A thread needs a title and a message.', true)
     const id = await post({ start })
     tell('')

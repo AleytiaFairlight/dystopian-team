@@ -5,7 +5,7 @@ import { counted, dateOf, escape, html, show } from './html.mjs'
 import { favicon, logo } from './logo.mjs'
 import { meButton, meDialog, phoneDialog, settingsButton, settingsDialog } from './me.mjs'
 import { BELL, PENCIL, QUESTION } from './parts.mjs'
-import { moveDialog, renameDialog } from './forms.mjs'
+import { editDialog, fileDialog, moveDialog, renameDialog } from './forms.mjs'
 import { labelDialog } from './teams.mjs'
 import { iconStyles } from './text.mjs'
 
@@ -30,11 +30,13 @@ const LIVE = [
   'connection',
   'memes',
   'emojis',
+  'files',
   'compose',
   'post',
   'staff',
   'categories',
   'rename',
+  'edits',
   'labels',
   'shouts',
   'memory',
@@ -170,6 +172,8 @@ ${iconStyles(forum.icons).join('\n')}</style></head>`,
     download ? labelDialog() : '',
     download ? moveDialog() : '',
     download ? renameDialog() : '',
+    download ? editDialog() : '',
+    download ? fileDialog() : '',
     download ? '<div class="popups" role="status"></div>' : '',
     `<script>${scripts(!!download)}</script></body></html>`,
   ]

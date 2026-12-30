@@ -1,6 +1,5 @@
 const hireView = document.querySelector('#hire')
 const leaveView = document.querySelector('#leave')
-const MODELS = ['opus', 'sonnet', 'haiku', 'fable']
 
 const teamsNow = () => JSON.parse(hireView.dataset.teams)
 const fieldOf = (root, name) => root.querySelector(`[data-field=${name}]`)
@@ -46,19 +45,23 @@ const jobIn = root => {
         ]),
       ].filter(one => one !== skip)
 
-      const models = [...new Set([...MODELS, ...(team?.members || []).map(one => one.model)])]
-
-      options(
-        field('model'),
-        models.map(one => [one, one[0].toUpperCase() + one.slice(1)]),
-        job.model,
+      const used = (team?.members || []).map(one => one.model).filter(Boolean)
+      const models = [...new Set([...used, ...hireView.dataset.models.split(' ')])]
+      field('model').placeholder = `${models[0]}, or an exact version`
+      field('model').dataset.usual = models[0]
+      field('model').list.replaceChildren(
+        ...models.map(one => {
+          const option = make('option')
+          option.value = one
+          return option
+        }),
       )
       options(
         field('reportsTo'),
         [['', 'Not set'], ...bosses.map(one => [one, calledIn(team, one)])],
         job.reportsTo,
       )
-      for (const name of ['role', 'speciality', 'level', 'effort'])
+      for (const name of ['role', 'speciality', 'level', 'effort', 'model'])
         if (name in job) field(name).value = job[name] || ''
     },
     read: () => {
@@ -76,6 +79,7 @@ const jobIn = root => {
         names.map(name => [name, field(name).value.trim()]).filter(([, value]) => value),
       )
 
+      job.model ??= field('model').dataset.usual
       if (!job.role) throw new Error('Give the job a title.')
       if (!field('auto').checked && !job.name)
         throw new Error('Give them a name, or let the coordinator choose.')
@@ -85,6 +89,7 @@ const jobIn = root => {
       for (const name of [
         'role',
         'speciality',
+        'model',
         'level',
         'effort',
         'reportsTo',

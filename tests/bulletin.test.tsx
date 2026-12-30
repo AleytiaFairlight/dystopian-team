@@ -855,6 +855,21 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   for (let tries = 0; tries < 20 && !doneOf('unnamed'); tries++) await clock.advance(1_600)
   expect(runs.at(-2)).toEqual(expect.arrayContaining(['rename', '--title=Search work']))
   expect(runs.at(-1)).toEqual(expect.arrayContaining(['rename', '--title=']))
+  letters = [
+    await letterFor('pinned', secret, { pin: { thread: 1, post: 2, isOn: true } }),
+    await letterFor('edited', secret, { edit: { thread: 1, post: 2, version: 3, text: 'Better' } }),
+    await letterFor('filed', secret, {
+      thread: 1,
+      text: '',
+      files: [{ id: 'abc', name: '-my log.txt' }],
+    }),
+  ]
+  for (let tries = 0; tries < 20 && !doneOf('filed'); tries++) await clock.advance(1_600)
+  expect(runs.at(-3)).toEqual(expect.arrayContaining(['pin', '1', '2', 'User']))
+  expect(runs.at(-2)).toEqual(
+    expect.arrayContaining(['edit', '1', '2', '--version=3', '--text=Better']),
+  )
+  expect(runs.at(-1)).toEqual(expect.arrayContaining(['reply', '--upload=abc/-my log.txt']))
   const presence = () =>
     JSON.parse(
       String(writes['/home/me/.claude/bulletins/presence/earlier-session/session-one.json']),

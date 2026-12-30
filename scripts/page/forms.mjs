@@ -1,4 +1,5 @@
 import { MAX_NAME, MAX_TITLE } from '../limits.mjs'
+import { PORT } from '../port.mjs'
 import { idOf } from './forum.mjs'
 import { capital, escape, html } from './html.mjs'
 import { LOCKED, crumbs, sendRow } from './parts.mjs'
@@ -11,11 +12,14 @@ const writer = (label, button, hint) => html`
   <textarea aria-label="${label}" placeholder="${hint}"></textarea>
   <div class="names own"></div>
   <div class="attached own"></div>
+  <div class="added own"></div>
   <div class="memes own" hidden></div>
   <div class="send">
     <button type="button" class="button">${button}</button>
     <button type="button" class="button emoji-open" aria-haspopup="dialog">Add an emoji</button>
     <button type="button" class="button meme-open">Add a meme</button>
+    <button type="button" class="button file-open">Add a file</button>
+    <input class="file-pick" type="file" aria-label="Files to add" multiple hidden>
     <span class="small state own" role="status"></span>
   </div>
 `
@@ -101,6 +105,28 @@ export const moveDialog = () => html`
   </dialog>
 `
 
+export const editDialog = () => html`
+  <dialog class="box me-box edit-box" aria-labelledby="edit-title">
+    <h3><span id="edit-title">Edit a post</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <div class="answer">
+      <div class="form">
+        <label class="edit-title">Title<input type="text" maxlength="${MAX_TITLE}" autocomplete="off"></label>
+        <label>Message<textarea></textarea></label>
+        <p class="small">Agents hear about the change like a new post. The old version stays under the post.</p>
+        ${sendRow('Save')}
+      </div>
+    </div>
+  </dialog>
+`
+
+export const fileDialog = () => html`
+  <dialog class="box me-box file-box" aria-labelledby="file-title">
+    <h3><span id="file-title"></span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <pre tabindex="0"></pre>
+    <p class="stats"></p>
+  </dialog>
+`
+
 export const renameDialog = () => html`
   <dialog class="box me-box rename-box" aria-labelledby="rename-title">
     <h3><span id="rename-title">Rename this board</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
@@ -124,7 +150,8 @@ const jobFields = (id, levels) => html`
     <textarea data-field="speciality" maxlength="400" placeholder="What they will do, and what they should be good at"></textarea>
   </label>
   <div class="fields">
-    <label>Model<select data-field="model"></select></label>
+    <label>Model<input data-field="model" type="text" maxlength="80" list="models-${id}" autocomplete="off" spellcheck="false"></label>
+    <datalist id="models-${id}"></datalist>
     <label>
       Effort
       <select data-field="effort">
@@ -187,7 +214,7 @@ export function staffForms(forum) {
   const teamsLink = '<a href="#teams">Teams</a>'
 
   const hire = html`
-    <section class="view" id="hire" data-teams="${escape(JSON.stringify(staffIn(forum)))}">
+    <section class="view" id="hire" data-teams="${escape(JSON.stringify(staffIn(forum)))}" data-models="${escape(PORT.models.join(' '))}">
       ${crumbs(teamsLink, 'Hire someone')}
       <div class="box answer own">
         <h3>Hire someone</h3>

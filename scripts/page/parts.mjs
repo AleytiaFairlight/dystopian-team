@@ -1,3 +1,4 @@
+import { filesIn, imagesIn } from './forum.mjs'
 import { counted, html } from './html.mjs'
 
 export const crumbs = (...parts) =>
@@ -5,8 +6,14 @@ export const crumbs = (...parts) =>
 
 export const box = (label, inside) => html`<div class="box"><h3>${label}</h3>${inside}</div>`
 
-export const clip = count =>
-  count ? ` <span class="clip">${counted(count, 'image', 'images')}</span>` : ''
+export const clip = posts => {
+  const [images, files] = [imagesIn(posts), filesIn(posts)]
+  const says = [
+    images && counted(images, 'image', 'images'),
+    files && counted(files, 'file', 'files'),
+  ].filter(Boolean)
+  return says.length ? ` <span class="clip">${says.join(', ')}</span>` : ''
+}
 
 export const solved = thread => (thread.solvedBy ? '<span class="prefix">Solved</span> ' : '')
 
@@ -52,6 +59,11 @@ export const SMILEY = icon(
 export const BELL = icon(
   'bell',
   'M8 1.7v1M3 11.6h10c-1-.9-1.4-1.9-1.4-3.4V6.9a3.6 3.9 0 0 0-7.2 0V8.2c0 1.5-.4 2.5-1.4 3.400M6.7 13.5a1.4 1.4 0 0 0 2.6 0',
+)
+
+export const PIN = icon(
+  'pin',
+  'M9.7 1.900l4.4 4.400-1.300.700-2.600 2.600.200 2.700-1.300 1.300L2.700 7.200 4 5.900l2.700.200 2.600-2.600zM5.700 10.300 2 14',
 )
 
 export const PENCIL = icon('pencil', 'M3 13l.8-3L10.8 3l2.2 2.2-7 7zM9.5 4.3l2.2 2.2')

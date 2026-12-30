@@ -86,7 +86,7 @@ export async function tellStaff($: EngineInterface, staff: Staff, saved: string)
     isOpen &&
       `The user left the rest of the new member to you: choose a name, gender and character that fit the team's theme, and save them now with \`${scriptCommand($, 'teams')} hire ${quoted(team)}\` and {"opening": "<the id above>", "name": "", "gender": "", "character": ""} on stdin. The job, model and effort are the user's choice, so leave them as they are.`,
     (job || act === 'rehire') &&
-      'Start them when there is work for them, on their saved model and effort, with a full brief.',
+      "Start them when there is work for them, on their saved model and effort, with a full brief. If you can't choose that model by its name, add `Runs on: <the saved model>` to the brief, on a line of its own.",
     'Tell the team in the forum in a short post, and update any notes of your own that list the team. Carry on with the rest of the work.',
   ]
   const consent = `The user ${did} on the team page of the bulletin, team ${team}`

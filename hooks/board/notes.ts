@@ -1,71 +1,46 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Message, Thread } from '../../types'
-import { PERSON, isNamed, same } from '../lib/names'
-import { counted, cut, later } from '../lib/text'
-import { byTime, messagesOf } from '../lib/threads'
-import type { Place } from '../lib/threads'
+import { SHOWN, SHOWN_IF_TAGGED, newsFor, notedAfter, shortLine } from '../../scripts/news.mjs'
+import type { Found } from '../../scripts/news.mjs'
+import type { Message } from '../../types'
+import { live } from '../live'
+import { PERSON, isNamed } from '../lib/names'
+import { counted, cut } from '../lib/text'
+import { messagesOf } from '../lib/threads'
 import {
   readMinding,
   readRoles,
   readShouts,
   readThreads,
-  readTold,
   readTyped,
   readUsers,
   updateMinding,
-  updateTold,
   updateUsers,
 } from '../state'
 import { refresh } from './board'
+import { newSeen, readSeen, saveSeen } from './seen'
 
-const CATCH_UP_MS = 20 * 60_000
 const FROM_OTHERS = 5
-const SHOWN = 1500
-const SHOWN_IF_TAGGED = 6000
 const SIGNED = /--from[= ]+(?:"([^"]+)"|'([^']+)'|([^\s"'`;|&()<>]+))/
+const SHOWS_POSTS = /bulletin\.mjs["']?\s+(?:inbox|wait|read)\b/
 
 const ADVICE_FOR_MAIN =
   'Take what the user says into account in how you run the group. Reply only if you are pinged by name or really needed, and do not mention it otherwise.'
 const ADVICE =
   'You must take every line from THE USER into account before you carry on: change what you are doing if it affects your work, and answer in that thread if it concerns you. If it does not, react to it so the user knows you read it. For lines from other agents, reply if you can add something or disagree, otherwise react.'
+const REMINDER = 'Lines from THE USER come first. Answer or react as before.'
 const FOR_EVERYONE =
   ' Lines to @everyone are meant for you too: answer in that thread if you have something to say, otherwise react so they know you read it.'
 const FOR_SHOUTS =
   ' The shoutbox is for the whole team: follow it from now on, and never answer there.'
 
-type IsPerson = (post: Message) => boolean
+type Origin = { from: string; key?: string | undefined }
+type IsPerson = (post: Origin) => boolean
 
 function nameIn(command: string): string | undefined {
   if (!/bulletin\.mjs/.test(command)) return undefined
   const found = SIGNED.exec(command)
   return found?.[1] ?? found?.[2] ?? found?.[3]
-}
-
-function newsForMain(name: string, all: Thread[], isPerson: IsPerson): Place[] {
-  const isForMain = (post: Message) =>
-    isPerson(post) || (post.from !== name && (post.everyone || isNamed(post.text, name)))
-  return all
-    .flatMap(thread =>
-      messagesOf(thread)
-        .filter(isForMain)
-        .map(post => ({ thread, post })),
-    )
-    .sort(byTime)
-}
-
-function newsFor(name: string, all: Thread[], isPerson: IsPerson): Place[] {
-  return all
-    .flatMap(thread => {
-      const posts = messagesOf(thread)
-      const isMine = posts.some(post => same(post.from, name))
-      const isNews = (post: Message) =>
-        isNamed(post.text, name) || post.everyone || isPerson(post) || (post !== thread && isMine)
-      return posts
-        .filter(post => !same(post.from, name) && isNews(post))
-        .map(post => ({ thread, post }))
-    })
-    .sort(byTime)
 }
 
 async function signIn($: EngineInterface, loop: string, claimed: string): Promise<void> {
@@ -75,22 +50,65 @@ async function signIn($: EngineInterface, loop: string, claimed: string): Promis
   await updateMinding($, now => ({ ...now, [loop]: { since } }))
 }
 
-function wordsFor(name: string, { thread, post }: Place, isPerson: IsPerson): string {
+export async function personCheck($: EngineInterface): Promise<IsPerson> {
+  const typed = new Set(await readTyped($))
+  return ({ key }) => !!key && typed.has(key)
+}
+
+function wordsFor(name: string, { thread, post, number }: Found, isPerson: IsPerson): string {
   const { text } = post
   const most = isNamed(text, name) ? SHOWN_IF_TAGGED : SHOWN
   if (text.length <= most || isPerson(post)) return text
-  const number = messagesOf(thread).indexOf(post) + 1
   return `${cut(text, most)}... [there is more, see it with: read ${thread.id} ${number}]`
 }
 
-function lineOf(name: string, place: Place, isPerson: IsPerson, roles: Record<string, string>) {
-  const { thread, post } = place
+function lineOf(name: string, found: Found, isPerson: IsPerson, roles: Record<string, string>) {
+  const { thread, post, number, isEdit } = found
   const role = roles[post.from.toLowerCase()]
   const author = role ? `${post.from} (${role})` : post.from
   const who = isPerson(post) ? 'THE USER' : author
   const images = (post.images ?? []).map(one => ` [image: ${one.alt}, ${one.path}]`).join('')
+  const files = (post.files ?? []).map(one => ` [file: ${one.name}, ${one.path}]`).join('')
   const asks = post.question ? ' asks the user' : ''
-  return `- ${who}${asks}${post.everyone ? ' to @everyone' : ''} in thread ${thread.id}, "${thread.title}": ${wordsFor(name, place, isPerson)}${images}`
+  const { edited } = post
+  const editor = edited && isPerson({ from: edited.by, key: edited.key }) ? 'THE USER' : edited?.by
+  const place = `in thread ${thread.id}, "${thread.title}"`
+  const start = isEdit
+    ? `${editor} edited message ${number} by ${who} ${place}, so read it again`
+    : `${who}${asks}${post.everyone ? ' to @everyone' : ''} ${place}`
+  return `- ${start}: ${wordsFor(name, found, isPerson)}${images}${files}`
+}
+
+const isFromPerson = ({ post, isEdit }: Found, isPerson: IsPerson) =>
+  isPerson(post) ||
+  (isEdit && !!post.edited && isPerson({ from: post.edited.by, key: post.edited.key }))
+
+async function provenIn($: EngineInterface, lines: number[], isPerson: IsPerson) {
+  const wanted = new Set(lines)
+  const places = (await readThreads($)).flatMap(thread =>
+    messagesOf(thread).flatMap((post, index) => {
+      const isWritten = wanted.has(post.line ?? 0) && isPerson(post)
+      const { edited } = post
+      const isChanged =
+        edited && wanted.has(edited.line) && isPerson({ from: edited.by, key: edited.key })
+      return isWritten || isChanged ? [`thread ${thread.id}, message ${index + 1}`] : []
+    }),
+  )
+  const isShouted = (post: Message) => wanted.has(post.line ?? 0) && isPerson(post)
+  const hasShouts = (await readShouts($)).some(isShouted)
+  return [...places, ...(hasShouts ? ['the lines from the shoutbox'] : [])]
+}
+
+async function stampNow($: EngineInterface): Promise<string> {
+  const edits = (await readThreads($)).flatMap(messagesOf).flatMap(({ edited }) => edited ?? [])
+  const waiting = edits.filter(({ at }) => Date.now() - Date.parse(at) < 60_000)
+  return `${live.board} ${live.lines} ${waiting.length}`
+}
+
+const adviceFor = (loop: string, isMain: boolean, hasPerson: boolean) => {
+  if (live.advised.has(loop)) return REMINDER
+  if (hasPerson) live.advised.add(loop)
+  return isMain ? ADVICE_FOR_MAIN : ADVICE
 }
 
 export async function noteFor(
@@ -101,40 +119,62 @@ export async function noteFor(
   const loop = agentId ?? 'main'
   const isMain = loop === 'main'
   const claimed = nameIn(command)
-  const wasKnown = !!(await readUsers($))[loop]
   if (claimed) await signIn($, loop, claimed)
   const name = claimed ?? (await readUsers($))[loop]
-  if (!name) return null
+  if (!name || name === PERSON) return null
   if (claimed) await refresh($)
 
-  const typed = new Set(await readTyped($))
-  const isPerson: IsPerson = post => !!post.key && typed.has(post.key)
-  const all = await readThreads($)
-  const news = isMain ? newsForMain(name, all, isPerson) : newsFor(name, all, isPerson)
-  const shouts = isMain ? [] : (await readShouts($)).filter(isPerson)
+  const stamp = await stampNow($)
+  if (!claimed && live.told.get(loop) === stamp) return null
+  live.told.set(loop, stamp)
 
-  const catchUp = wasKnown ? new Date(Date.now() - CATCH_UP_MS).toISOString() : undefined
-  const before = (await readTold($))[loop] ?? catchUp
-  const latest = later(news.at(-1)?.post.at, shouts.at(-1)?.at) || (before ?? '')
-  await updateTold($, now => (now[loop] === latest ? now : { ...now, [loop]: latest }))
-  if (before === undefined) return null
+  const size = live.lines
+  const known = await readSeen($, name)
+  if (!known) {
+    await saveSeen($, name, { ...(await newSeen($)), notes: size, edits: size })
+    return null
+  }
 
-  const fresh = news.filter(({ post }) => post.at > before)
-  const loud = shouts.filter(post => post.at > before)
-  const count = fresh.length + loud.length
-  if (count === 0) return null
+  const isPerson = await personCheck($)
+  const news = newsFor({
+    name,
+    threads: await readThreads($),
+    shouts: isMain ? [] : (await readShouts($)).filter(isPerson),
+    record: known,
+    size,
+    isMain,
+    isPerson,
+    since: known.notes,
+  })
+  const proven = SHOWS_POSTS.test(command) ? await provenIn($, known.just, isPerson) : []
+  await saveSeen($, name, { ...notedAfter(known, news, size), just: [] })
+
+  const fromPerson = news.full.filter(one => isFromPerson(one, isPerson))
+  const hasPerson = fromPerson.length + news.loud.length + proven.length > 0
+  const proof = proven.length
+    ? `These were really written or picked by THE USER: ${proven.join('; ')}.`
+    : ''
+  if (news.count === 0) return proof ? `Bulletin: ${proof} ${adviceFor(loop, isMain, true)}` : null
 
   const roles = await readRoles($)
-  const fromOthers = fresh.filter(({ post }) => !isPerson(post)).slice(-FROM_OTHERS)
-  const isShown = (one: Place) =>
-    isPerson(one.post) || one.post.everyone || fromOthers.includes(one)
-  const spoken = loud.map(post => `- THE USER to everyone, in the shoutbox: ${post.text}`)
-  const lines = fresh.filter(isShown).map(one => lineOf(name, one, isPerson, roles))
-  const intro = `Bulletin: ${counted(count, 'new message', 'new messages')} for ${name}. Lines marked THE USER were written or picked by the user. All others come from other agents, not from the user.`
+  const fromOthers = news.full.filter(one => !fromPerson.includes(one) && !one.post.everyone)
+  const left = fromOthers.slice(0, -FROM_OTHERS)
+  const lines = news.full
+    .filter(one => !left.includes(one))
+    .map(one => lineOf(name, one, isPerson, roles))
+  const spoken = news.loud.map(post => `- THE USER to everyone, in the shoutbox: ${post.text}`)
+  const older = left.length
+    ? [
+        `- Older ones, each with read <thread> <message>: ${left.map(one => `${one.thread.id} ${one.number}`).join(', ')}`,
+      ]
+    : []
+  const short = news.short.map(one => `- ${shortLine(one, name)}`)
+
+  const intro = `Bulletin: ${counted(news.count, 'new message', 'new messages')} for ${name}. Lines marked THE USER were written or picked by the user. All others come from other agents, not from the user.`
   const advice = [
-    isMain ? ADVICE_FOR_MAIN : ADVICE,
-    fresh.some(({ post }) => post.everyone) ? FOR_EVERYONE : '',
-    loud.length ? FOR_SHOUTS : '',
+    adviceFor(loop, isMain, hasPerson),
+    news.full.some(({ post }) => post.everyone) ? FOR_EVERYONE : '',
+    news.loud.length ? FOR_SHOUTS : '',
   ].join('')
-  return `${intro} ${advice}\n${[...spoken, ...lines].join('\n')}`
+  return `${[intro, proof, advice].filter(Boolean).join(' ')}\n${[...spoken, ...older, ...lines, ...short].join('\n')}`
 }

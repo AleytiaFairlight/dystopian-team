@@ -1844,7 +1844,7 @@ button:disabled {
   margin-right: 12px;
 }
 
-.bar :is(.to, .move) {
+.bar :is(.to, .move, .edit, .pin-it) {
   padding: 0;
   border: 0;
   background: none;
@@ -1857,7 +1857,7 @@ button:disabled {
   display: inline;
 }
 
-.bar :is(.to, .move):hover {
+.bar :is(.to, .move, .edit, .pin-it):hover {
   text-decoration: underline;
 }
 
@@ -2733,9 +2733,225 @@ td .staff {
   margin: 0;
 }
 
+.has-pin {
+  color: var(--accent);
+}
+
+.has-pin .icon,
+.pin-mark .icon {
+  vertical-align: -3px;
+}
+
+.pins {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.pinned {
+  overflow: hidden;
+  border: 1px solid var(--lead-line);
+  border-left: 5px solid var(--accent);
+  border-radius: 5px;
+  background: var(--lead);
+  box-shadow: 0 1px 4px var(--shadow-soft);
+}
+
+.pinned header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--lead-line);
+}
+
+.pinned header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pinned .face {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+
+.pinned header b {
+  font-size: 14px;
+}
+
+.final {
+  margin-left: auto;
+  padding: 2px 9px;
+  border: 1px solid var(--done-line);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.pin-mark {
+  margin-left: auto;
+  color: var(--accent);
+}
+
+.final + .pin-mark {
+  margin-left: 0;
+}
+
+.pin-mark .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.pinned > .text {
+  max-height: 340px;
+  padding: 12px 14px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.pinned > .text:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.pinned footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 13px;
+  border-top: 1px solid var(--lead-line);
+}
+
+.pin-tools {
+  margin-left: auto;
+}
+
+.pin-tools :is(.edit, .pin-it) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-size: inherit;
+}
+
+.pin-tools :is(.edit, .pin-it):hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
+.files {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+td > .files {
+  margin: 0 0 4px;
+}
+
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.file b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.file .button {
+  line-height: 1.55;
+}
+
+.file .small {
+  margin-right: auto;
+}
+
+.versions {
+  margin-top: 12px;
+}
+
+.versions summary {
+  cursor: pointer;
+}
+
+.versions ol {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versions li {
+  padding: 8px 10px;
+  border-left: 3px solid var(--line);
+}
+
+.versions .text {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.added {
+  font-size: 12px;
+}
+
+.added > div {
+  margin-top: 7px;
+}
+
+.added button {
+  margin-left: 8px;
+}
+
+.edit-box textarea {
+  min-height: 260px;
+}
+
+.file-box pre {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 70vh;
+  overflow: auto;
+  background: var(--code-block);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.handover {
+  align-items: flex-start;
+}
+
+.handover .text {
+  font-size: 13px;
+}
+
 @media (max-width: 680px) {
   body {
     padding: 4px;
+  }
+
+  .post > .bar {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+
+  .post > .bar > span {
+    white-space: nowrap;
+  }
+
+  .post > .bar > span:last-child {
+    margin-left: auto;
   }
 
   main {
@@ -3253,7 +3469,7 @@ td .staff {
     line-height: 34px;
   }
 
-  .bar :is(.to, .move) {
+  .bar :is(.to, .move, .edit, .pin-it) {
     padding: 0 5px;
     font-size: 12px;
     line-height: 34px;

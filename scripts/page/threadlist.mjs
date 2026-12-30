@@ -1,3 +1,4 @@
+import { livePins } from '../pins.mjs'
 import { idOf, lastOf, postsOf } from './forum.mjs'
 import { escape, html } from './html.mjs'
 import { FUNNEL, ORDER, crumbs, listMenu, pagesOf } from './parts.mjs'
@@ -26,6 +27,7 @@ const FILTERS = [
   ['open', 'Not solved'],
   ['done', 'Solved'],
   ['hot', 'Busy'],
+  ['pinned', 'With pinned posts'],
 ]
 
 export function threadsView(forum) {
@@ -56,7 +58,11 @@ export function threadsView(forum) {
   const row = thread => {
     const posts = postsOf(thread)
     const people = new Set(posts.map(({ from }) => idOf(from))).size
-    const is = [...looksOf(thread), ...(thread.solvedBy ? [] : ['open'])].join(' ')
+    const is = [
+      ...looksOf(thread),
+      ...(thread.solvedBy ? [] : ['open']),
+      ...(livePins(thread).length ? ['pinned'] : []),
+    ].join(' ')
     const data = Object.entries({
       is,
       active: lastOf(thread).at,

@@ -600,3 +600,123 @@ test('a category with subcategories moves into another one, and takes them along
   assert.match(view('category'), /<option value="Old">Archive \/ Shelf \/ Old<\/option>/)
   assert.equal(page.match(/ data-home/g).length, 1)
 })
+
+test('a post can be edited and pinned, and the old version stays under it', () => {
+  const folder = home()
+  const board = randomUUID()
+  const say = (...args) => run(folder, board, 'bulletin.mjs', args)
+  const asUser = () => ['--from', 'User', '--key', randomUUID()]
+  say('new', '--from', 'Ann', '--section', 'x', '--title', 'Plan', '--text', 'We use blue')
+  say('reply', '1', ...asUser(), '--text', 'Mine')
+  say('pin', '1', '1', '--from', 'Ann', '--final', 'abc1234')
+  const change = ['edit', '1', '1', '--from', 'Bo', '--text', 'We use <green>']
+  assert.throws(() => say(...change), /We use blue/)
+  say(...change, '--version', '1')
+  assert.throws(() => say('edit', '1', '1', '--from', 'Ann', '--text', 'Red'), /version/)
+  say('pin', '1', '2', ...asUser())
+  assert.throws(() => say('edit', '1', '2', '--from', 'Ann', '--text', 'Not yours'))
+  assert.match(say('decisions'), /We use <green>/)
+
+  for (const link of [[], ['--link', `/${board}/download`]]) {
+    const page = say('html', ...link)
+    assert.equal(page.match(/<article class="pinned">/g).length, 2)
+    assert.match(page, /We use &lt;green&gt;/)
+    assert.match(page, /Edited by Bo/)
+    assert.match(page, /<b>Version 1<\/b>.*We use blue/)
+    assert.match(page, /class="has-pin"/)
+    assert.equal(page.includes('class="pin-it"'), link.length > 0)
+    assert.equal(page.includes('class="edit"'), link.length > 0)
+  }
+})
+
+test('files are kept, downloaded and never served as a page', async t => {
+  const folder = home()
+  const board = randomUUID()
+  const say = (...args) => run(folder, board, 'bulletin.mjs', args)
+  const path = join(folder, 'my notes.html')
+  writeFileSync(path, '<script>alert(1)</script>')
+  const post = ['new', '--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hi']
+  say(...post, '--file', path)
+  writeFileSync(join(folder, 'env.txt'), `key=ghp_${'a1B2'.repeat(9)}`)
+  assert.throws(() => say(...post, '--file', join(folder, 'env.txt')), /key|token/)
+
+  const copy = say('html')
+  assert.match(copy, /my notes\.html/)
+  assert.doesNotMatch(copy, new RegExp(`/${board}/file/`))
+  assert.ok(!copy.includes(folder))
+  const [href] = say('html', '--link', `/${board}/download`).match(
+    new RegExp(`/${board}/file/[^"]+`),
+  )
+
+  const port = await new Promise(resolve => {
+    const probe = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address()
+      probe.close(() => resolve(port))
+    })
+  })
+  const server = spawn(process.execPath, [join(root, 'scripts', 'serve.mjs'), String(port)], {
+    env: { ...process.env, HOME: folder, USERPROFILE: folder },
+    stdio: 'ignore',
+  })
+  t.after(() => server.kill())
+  const site = `http://127.0.0.1:${port}`
+  for (let tries = 0; tries < 50; tries++) {
+    if (await fetch(`${site}/health`).catch(() => null)) break
+    await new Promise(done => setTimeout(done, 100))
+  }
+
+  const file = await fetch(site + href)
+  assert.equal(await file.text(), '<script>alert(1)</script>')
+  assert.equal(file.headers.get('content-type'), 'application/octet-stream')
+  assert.equal(file.headers.get('x-content-type-options'), 'nosniff')
+  assert.match(file.headers.get('content-disposition'), /^attachment;/)
+  const parent = `${site}/${board}/file/${href.split('/')[3]}/..%2F..%2F${board}.jsonl`
+  assert.equal((await fetch(parent)).status, 404)
+
+  const upload = headers =>
+    fetch(`${site}/${board}/upload?name=${encodeURIComponent('../a log.txt')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream', ...headers },
+      body: 'hello',
+    })
+  assert.equal((await upload({ origin: 'http://elsewhere.test' })).status, 403)
+  const { id, name } = await (await upload({ origin: site })).json()
+  assert.doesNotMatch(name, /[/\\]/)
+  const mine = ['--from', 'User', '--key', randomUUID(), '--upload', `${id}/${name}`]
+  say('reply', '1', ...mine)
+  assert.match(say('read', '1'), /a log\.txt/)
+})
+
+test('a line the user keeps shows on every board, and a handover only on its own', () => {
+  const folder = home()
+  const [before, now] = [randomUUID(), randomUUID()]
+  const members = [{ name: 'Ann', model: 'claude-opus-5-5', role: 'reviewer' }]
+  const team = { name: 'Review', theme: 'Rome', task: 'Read', members }
+  run(folder, before, 'teams.mjs', ['start'], JSON.stringify(team))
+  const say = (session, ...args) => run(folder, session, 'bulletin.mjs', args)
+  const post = ['new', '--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hi']
+  say(before, ...post)
+  const line = ['--section', 'lesson', '--thread', '1', '--text', 'Check the cache first']
+  say(before, 'remember', '--from', 'Ann', ...line)
+  say(before, 'handover', '--from', 'Ann', '--text', 'The parser is half done')
+
+  const [, data] = say(before, 'html', '--link', `/${before}/download`).match(
+    /class="button mind-act"[^>]*data-mind="([^"]+)"/,
+  )
+  const { line: id } = JSON.parse(data.replaceAll('&quot;', '"'))
+  const keep = JSON.stringify({ act: 'keep', name: 'Ann', session: before, line: id })
+  const mind = (...as) => run(folder, before, 'bulletin.mjs', ['mind', '--from', ...as], keep)
+  assert.throws(() => mind('Ann'), /Only the user/)
+  mind('User', '--key', randomUUID())
+
+  run(folder, now, 'teams.mjs', ['start'], JSON.stringify({ ...team, members: ['Ann'] }))
+  const inbox = say(now, 'inbox', '--from', 'Ann', '--role', 'reviewer')
+  assert.match(inbox, /Check the cache first/)
+  assert.doesNotMatch(inbox, /The parser is half done/)
+  const live = say(before, 'html', '--link', `/${before}/download`)
+  assert.match(live, /Kept for every session \(1/)
+  assert.match(live, /The parser is half done/)
+  const copy = say(before, 'html')
+  assert.doesNotMatch(copy, /Check the cache first|The parser is half done/)
+  assert.match(live, /Claude-opus|claude-opus-5-5/)
+})
