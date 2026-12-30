@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
   appendFileSync,
@@ -54,7 +53,7 @@ import {
 import { allEmojis, closeTo, emojiFor } from './emojis.mjs'
 import { MAX_NAME, MAX_TITLE } from './limits.mjs'
 import { readPerson, savePerson, styleWornBy, wornBy } from './person.mjs'
-import { addressHere, newToken, readPhone, savePhone } from './phone.mjs'
+import { addressHere, readPhone, savePhone } from './phone.mjs'
 import { nestedIn, pathOf, wayTo } from './nesting.mjs'
 import {
   SHOWN,
@@ -71,7 +70,8 @@ import { PORT } from './port.mjs'
 import { onlineIn } from './presence.mjs'
 import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
-import { SERVER } from './version.mjs'
+import { phonePort, serverPort } from './servers.mjs'
+import { VERSION } from './version.mjs'
 
 const USAGE = `Usage:
   threads [--section <name>] [--search "<words>"]                  list the threads
@@ -930,64 +930,6 @@ const embedded = async paths => {
   return Object.fromEntries(all)
 }
 
-const PORTS = Array.from({ length: 20 }, (_, index) => 7337 + index)
-
-const PHONE_PORTS = Array.from({ length: 20 }, (_, index) => 7357 + index)
-
-const answerOn = async (port, run) => {
-  try {
-    const health = `http://127.0.0.1:${port}/health${run ? `/${run}` : ''}`
-    return await (await fetch(health, { signal: AbortSignal.timeout(500) })).text()
-  } catch (error) {
-    return error.cause?.code === 'ECONNREFUSED' ? null : ''
-  }
-}
-
-const isServed = async (port, run) => {
-  const args = [join(import.meta.dirname, 'serve.mjs'), String(port), ...(run ? [run] : [])]
-  spawn(process.execPath, args, { detached: true, stdio: 'ignore', cwd: homedir() }).unref()
-
-  for (let tries = 0; tries < 15; tries++) {
-    await new Promise(done => setTimeout(done, 100))
-    if ((await answerOn(port, run)) === SERVER) return true
-  }
-
-  return false
-}
-
-const serverPort = async () => {
-  const answers = await Promise.all(PORTS.map(answerOn))
-  const running = PORTS[answers.indexOf(SERVER)]
-  if (running) return running
-
-  for (const port of PORTS.filter((_, index) => answers[index] === null))
-    if (await isServed(port)) return port
-
-  return fail('The page could not be served.')
-}
-
-const phonePort = async () => {
-  const { port: last, run: old, boards } = readPhone()
-  const kept = { ...boards, [board]: boards[board] ?? newToken() }
-  if (last && (await answerOn(last, old)) === SERVER) {
-    savePhone({ port: last, run: old, boards: kept })
-    return last
-  }
-
-  const run = newToken()
-  savePhone({ port: last, run, boards: kept })
-  for (let tries = 0; last && tries < 20 && (await answerOn(last)) !== null; tries++)
-    await new Promise(done => setTimeout(done, 100))
-
-  for (const port of new Set([last ?? PHONE_PORTS[0], ...PHONE_PORTS])) {
-    if ((await answerOn(port)) !== null || !(await isServed(port, run))) continue
-    savePhone({ port, run, boards: kept })
-    return port
-  }
-
-  return fail("Couldn't open the forum to your phone.")
-}
-
 const SENIOR = /\b(lead|moderator|coordinator|head|manager|director|owner|chief|cto|ceo)\b/i
 
 const isSenior = name => {
@@ -1178,7 +1120,8 @@ const commands = {
     console.log(`Posted ${chosen.name} in ${heading(thread)}.`)
   },
   async page() {
-    console.log(`http://127.0.0.1:${await serverPort()}/${board}`)
+    const port = (await serverPort()) ?? fail('The page could not be served.')
+    console.log(`http://127.0.0.1:${port}/${board}`)
   },
   async phone() {
     if (!isUser) fail('Only the user opens the forum to their phone.')
@@ -1189,7 +1132,7 @@ const commands = {
       return console.log('Your phone can no longer open this forum.')
     }
 
-    const port = await phonePort()
+    const port = (await phonePort(board)) ?? fail("Couldn't open the forum to your phone.")
     const address = addressHere()
     console.log(
       JSON.stringify({
@@ -1213,6 +1156,7 @@ const commands = {
     ]
     console.log(
       pageOf({
+        version: VERSION,
         title: name || usual,
         name,
         usual,

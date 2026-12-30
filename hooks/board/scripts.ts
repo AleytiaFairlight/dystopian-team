@@ -26,6 +26,10 @@ export async function runBulletin($: EngineInterface, args: string[], stdin?: st
   return stdin === undefined ? $.process.run(command) : $.process.run(command, { stdin })
 }
 
+export async function updateServers($: EngineInterface) {
+  return $.process.run(['node', scriptPath($, 'update')])
+}
+
 export async function openOutside($: EngineInterface, target: string) {
   return $.process.run(['node', scriptPath($, 'open'), target])
 }

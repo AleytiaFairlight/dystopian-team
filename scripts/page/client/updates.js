@@ -45,6 +45,9 @@ const morph = (old, now) => {
     old.value = picked
 }
 
+const isBusy = () =>
+  !!document.querySelector('dialog[open]') || document.activeElement.matches('input, textarea')
+
 let running = null
 let again = false
 
@@ -53,6 +56,10 @@ const update = async () => {
   if (!response.ok) throw new Error("Couldn't load the page.")
 
   const now = new DOMParser().parseFromString(await response.text(), 'text/html')
+  if (now.documentElement.dataset.version !== document.documentElement.dataset.version) {
+    if (!isBusy()) return location.reload()
+    return void setTimeout(() => refresh().catch(() => {}), 3000)
+  }
   const before = new Set(alerts().map(row => row.dataset.alert))
   const asked = new Set(asks().map(row => row.id))
 

@@ -8,6 +8,7 @@ import { applyCache } from './board/cache'
 import { pickTag } from './board/suggest'
 import { saveLimits } from './board/usage'
 import { effortFor, wakeSleepers, wasAsked } from './board/waking'
+import { updateServers } from './board/scripts'
 import { readWeb } from './board/web'
 import { saveBrief } from './board/workers'
 import { DESCRIPTION, runCommand, sendOutbox } from './command'
@@ -37,6 +38,7 @@ export const register: Register = on => {
     await applyCache($).catch(() => undefined)
     await join($).catch(() => undefined)
     void refresh($)
+    void updateServers($).catch(() => undefined)
     void measure().catch(() => undefined)
     $.clock.every(POLL_MS, () => void poll().catch(() => undefined))
     return next(e)

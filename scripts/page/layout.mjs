@@ -152,11 +152,11 @@ function footer({ madeAt, download }) {
 }
 
 export function layout(forum, { views, answer }) {
-  const { title, download } = forum
+  const { title, version, download } = forum
 
   const parts = [
     '<!DOCTYPE html>',
-    '<html lang="en"><head><meta charset="utf-8">',
+    `<html lang="en"${download ? ` data-version="${escape(version)}"` : ''}><head><meta charset="utf-8">`,
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     `<title>${escape(title)} - Bulletin forum</title><link rel="icon" href="${favicon()}">`,
     `<script>${read(join('client', 'head.js'))}</script>`,

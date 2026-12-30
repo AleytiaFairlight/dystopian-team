@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import { runInNewContext } from 'node:vm'
+
+import { SERVER, isNewer } from '../scripts/version.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const home = () => {
@@ -642,6 +645,53 @@ test('a post can be edited and pinned, and the old version stays under it', () =
     assert.equal(page.includes('class="pin-it"'), link.length > 0)
     assert.equal(page.includes('class="edit"'), link.length > 0)
   }
+})
+
+test('the page keeps its server, and an update takes over the port', async t => {
+  const folder = home()
+  const wanted = join(folder, '.claude', 'bulletins', 'page.json')
+  const listen = async (answer, canLeave) => {
+    const server = createServer((request, response) =>
+      response
+        .setHeader('connection', 'close')
+        .end(request.url === '/health' ? answer : 'Not found'),
+    )
+    await new Promise(done => server.listen(0, '127.0.0.1', done))
+    const watch = setInterval(() => canLeave && existsSync(wanted) && server.close(), 50)
+    t.after(() => (clearInterval(watch), server.close()))
+    return server.address().port
+  }
+  const portFor = async options => {
+    const code = `
+      const { serverPort } = await import(${JSON.stringify(pathToFileURL(join(root, 'scripts', 'servers.mjs')))})
+      const started = []
+      const start = async port => !!started.push(port)
+      const port = await serverPort({ ...${JSON.stringify(options)}, start })
+      console.log(JSON.stringify({ port, started }))`
+    const args = ['--input-type=module', '-e', code]
+    const env = { ...process.env, HOME: folder, USERPROFILE: folder }
+    const { stdout } = await promisify(execFile)(process.execPath, args, { env })
+    return JSON.parse(stdout)
+  }
+
+  const other = await listen('Something else')
+  const stuck = await listen('bulletin-0.1.0')
+  const ours = await listen(SERVER)
+  const newer = await listen('bulletin-999.0.0')
+  assert.deepEqual(await portFor({ ports: [other, stuck, ours] }), { port: ours, started: [] })
+  assert.deepEqual(await portFor({ ports: [stuck, newer] }), { port: newer, started: [] })
+  assert.deepEqual(await portFor({ ports: [other], isUpdate: true }), { port: null, started: [] })
+  assert.equal(existsSync(wanted), false)
+
+  const old = await listen('bulletin-0.1.0', true)
+  assert.deepEqual(await portFor({ ports: [other, stuck, old], isUpdate: true }), {
+    port: old,
+    started: [old],
+  })
+  assert.deepEqual(JSON.parse(readFileSync(wanted, 'utf8')), {
+    version: SERVER.replace('bulletin-', ''),
+  })
+  assert.ok(isNewer('0.49.10', '0.49.9') && !isNewer('0.49.9', '0.49.9'))
 })
 
 test('files are kept, downloaded and never served as a page', async t => {

@@ -19,6 +19,7 @@ import { memesIn, pictureOf } from './memes.mjs'
 import { avatarsFor, personStamp, stylesFor } from './person.mjs'
 import { boardFor, boardsIn, cookieFor, readPhone } from './phone.mjs'
 import { onlineIn } from './presence.mjs'
+import { PORTS, isOutdated } from './servers.mjs'
 import { MANIFEST, SERVER } from './version.mjs'
 
 const port = Number(process.argv[2])
@@ -373,6 +374,7 @@ const CODE = [
     'person.mjs',
     'faces.mjs',
     'port.mjs',
+    'servers.mjs',
   ].map(name => join(import.meta.dirname, name)),
   MANIFEST,
 ]
@@ -401,5 +403,7 @@ if (run)
     if (wanted !== run) process.exit(0)
     for (const [socket, { board }] of sockets) if (!boards[board]) socket.destroy()
   }, 500)
+if (!run && PORTS.includes(port))
+  setInterval(() => !waiting.size && isOutdated() && process.exit(0), 500)
 server.on('error', () => process.exit(1))
 server.listen(port, run ? '0.0.0.0' : '127.0.0.1')

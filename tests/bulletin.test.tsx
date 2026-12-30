@@ -165,6 +165,17 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
           isStderrTruncated: false,
         },
       }
+    if (argv[1]?.endsWith('/update.mjs')) {
+      return {
+        value: {
+          exitCode: 0,
+          stdout: '',
+          stderr: '',
+          isStdoutTruncated: false,
+          isStderrTruncated: false,
+        },
+      }
+    }
     runs.push(argv)
     if (argv[1]?.endsWith('/teams.mjs')) {
       inputs.push(
