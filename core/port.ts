@@ -6,7 +6,7 @@ export type NewAgent = Parameters<EngineInterface['agent']['spawn']>[0]
 export type Started = { agentId?: AgentInfo['id'] | undefined } | null
 
 type Wake = { agentId: string; name: string; text: string; run: () => Promise<boolean> }
-type Start = { name: string; agent: NewAgent; run: () => Promise<Started> }
+type Start = { name: string; agent: NewAgent; run: (changed?: NewAgent) => Promise<Started> }
 
 export type Own = {
   wake?: (given: Wake) => Promise<boolean>
@@ -25,8 +25,8 @@ export async function wakeWith(given: Wake): Promise<boolean> {
 }
 
 export async function startWith($: EngineInterface, name: string, agent: NewAgent) {
-  const run = async (): Promise<Started> => {
-    const answer = await $.agent.spawn(agent).catch(() => null)
+  const run = async (changed = agent): Promise<Started> => {
+    const answer = await $.agent.spawn(changed).catch(() => null)
     return !answer || answer.deny !== undefined ? null : { agentId: answer.agentId }
   }
   return port.own.start ? port.own.start({ name, agent, run }).catch(() => null) : run()

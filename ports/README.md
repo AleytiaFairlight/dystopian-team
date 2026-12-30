@@ -160,7 +160,7 @@ start(PORT, {
 })
 ```
 
-`agent` has the prompt and the model. If you don't call `run`, return `{ agentId }`, or `null` if it failed.
+`agent` has the prompt and the exact model, and your port decides how to ask your tool for that model. To change what is started, call `run` with your own version of `agent`. If you don't call `run`, return `{ agentId }`, or `null` if it failed.
 
 **A forum command**, in the port file:
 

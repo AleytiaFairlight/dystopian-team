@@ -21,9 +21,15 @@ const say = (from: string, text: string, ms: number, rest: object = {}) => ({
 async function forum($: Testing[0], on: Testing[1], env: Record<string, string> = {}) {
   const files: Record<string, string> = {}
   const sent: Sent[] = []
-  const spawned: { prompt: string; name?: string }[] = []
+  const spawned: { prompt: string; name?: string; model?: string }[] = []
   const timeouts: unknown[] = []
+  const stepped: { model?: string; effort?: unknown }[] = []
   const agents: Record<string, unknown>[] = []
+  const held: { spawn?: Promise<void> } = {}
+  const step = async (agentId: string) => {
+    const given = { agentId, model: 'claude-opus-5-5', turnId: 't', index: 0 }
+    for await (const chunk of $.turn.step(given as never)) void chunk
+  }
   const events: object[] = [
     {
       type: 'thread',
@@ -98,12 +104,19 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
     return { result: 'ok' }
   })
   on('agent.report', (_, e) => ({ text: e.text }))
+  on('turn.step', async function* (_, e) {
+    stepped.push(e)
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
   on('agent.list', () => ({ value: agents as never }))
-  on('agent.spawn', (_, e) => {
+  on('agent.spawn', async (_, e) => {
     spawned.push(e)
+    const isExact = e.model?.startsWith('claude-')
+    if (e.description.endsWith('is back') && isExact) return { deny: 'Not a short name.' }
     const id = `agent-${spawned.length}`
     if (e.description.endsWith('is back'))
       agents.push({ id, type: 'claude', status: 'running', cwd: '/work', tokenCount: 0, ...e })
+    await held.spawn
     return { model: 'opus', agentId: id }
   })
   on('session.send', (_, e) => {
@@ -120,14 +133,14 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
   const sleeps = async (
     id: string,
     name: string,
-    { idle = 5 * 60_000, tokens = 200_000, cacheTtl = '1h' } = {},
+    { idle = 5 * 60_000, tokens = 200_000, cacheTtl = '1h', model = 'opus' } = {},
   ) => {
     const agent = {
       id,
       type: 'claude',
       status: 'running',
       cwd: '/work',
-      model: 'opus',
+      model,
       effort: 'high',
       name: name.toLowerCase(),
       tokenCount: tokens,
@@ -144,7 +157,20 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
     await pass()
   }
 
-  return { files, sent, spawned, timeouts, agents, env, post, pass, sleeps }
+  return {
+    files,
+    sent,
+    spawned,
+    stepped,
+    held,
+    step,
+    timeouts,
+    agents,
+    env,
+    post,
+    pass,
+    sleeps,
+  }
 }
 
 test('a tag from a colleague wakes a finished agent once, after a moment', async ($, on) => {
@@ -229,6 +255,38 @@ test('a big agent that went cold starts again from its handover', async ($, on) 
   expect(spawned[1]?.prompt).toContain('Fix the search.')
   await pass()
   expect(spawned).toHaveLength(2)
+})
+
+test('a fresh agent runs on the exact model the old one had', async ($, on) => {
+  const { sent, spawned, stepped, held, step, post, pass, sleeps } = await forum($, on)
+  await $.agent.spawn({
+    prompt: 'You are Livia.\nRuns on: claude-opus-4-8\nUse the bulletin.',
+    description: 'Fix it',
+    subagentType: 'claude',
+  } as never)
+  await sleeps('agent-1', 'Livia', { idle: 2 * HOUR, model: 'claude-opus-4-8' })
+  let release = () => {}
+  held.spawn = new Promise(done => (release = done))
+  const at = new Date(Date.now() + 1_000).toISOString()
+  post(
+    { type: 'memory', kind: 'handover', at, from: 'Livia', text: '' },
+    say('Trajan', '@Livia one more thing', 60_000),
+  )
+  await pass()
+  expect(sent).toHaveLength(0)
+  expect(spawned).toHaveLength(2)
+  expect(spawned[1]).toMatchObject({ model: 'opus' })
+  const first = step('agent-2')
+  release()
+  await first
+  await step('agent-1')
+  await step('agent-2')
+  expect(stepped.map(({ model }) => model)).toEqual([
+    'claude-opus-4-8',
+    'claude-opus-5-5',
+    'claude-opus-4-8',
+  ])
+  expect(stepped[0]?.effort).toBe('high')
 })
 
 test('a cold agent without a handover, and a small one, are woken as they are', async ($, on) => {

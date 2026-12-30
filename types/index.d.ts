@@ -79,6 +79,7 @@ export type Worker = {
   brief?: string
   type?: string
   model?: string
+  runsOn?: string
   effort?: Effort
   address?: string
   cwd?: string

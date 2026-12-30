@@ -5,7 +5,7 @@ import { holdBack } from '../../../core/board/memory'
 import { updateServers } from '../../../core/board/scripts'
 import { pickTag } from '../../../core/board/suggest'
 import { saveLimits } from '../../../core/board/usage'
-import { effortFor, wasAsked } from '../../../core/board/waking'
+import { settingsFor, wasAsked } from '../../../core/board/waking'
 import { saveBrief } from '../../../core/board/workers'
 import { DESCRIPTION, runCommand } from '../../../core/command'
 import { POLL_MS, afterTool, beforeTool, pollForAgents, pollForPerson } from '../../../core/events'
@@ -14,11 +14,12 @@ import { readTagging, updateTagging } from '../../../core/state'
 import { PORT } from '../port.mjs'
 import { applyCache } from './cache'
 import { Pane } from './pane/pane'
+import { startByShortName } from './start'
 
 const ON_BOARD = /bulletin/i
 const RUNS_ON = /^Runs on: (\S+)$/m
 
-start(PORT)
+start(PORT, { start: startByShortName })
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -75,8 +76,8 @@ export const register: Register = on => {
   )
 
   on('turn.step', async function* ($, e, next) {
-    const effort = await effortFor($, e.agentId).catch(() => undefined)
-    return yield* next(effort === undefined ? e : { ...e, effort })
+    const settings = await settingsFor($, e.agentId).catch(() => ({}))
+    return yield* next({ ...e, ...settings })
   })
 
   on('classic.SubagentStop', async ($, e, next) => {
