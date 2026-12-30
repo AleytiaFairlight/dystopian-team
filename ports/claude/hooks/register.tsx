@@ -2,7 +2,7 @@ import type { Register } from 'claude-code'
 
 import { join, refresh } from '../../../core/board/board'
 import { holdBack } from '../../../core/board/memory'
-import { sendToLatest } from '../../../core/board/messages'
+import { passReportOn, sendToLatest } from '../../../core/board/messages'
 import { updateServers } from '../../../core/board/scripts'
 import { pickTag } from '../../../core/board/suggest'
 import { saveLimits } from '../../../core/board/usage'
@@ -76,7 +76,9 @@ export const register: Register = on => {
   on('session.send', ($, e, next) => sendToLatest($, e, to => next({ ...e, to })))
 
   on('agent.report', async ($, e, next) =>
-    wasAsked(e.agentId) ? { consumed: 'It only saved its handover.' } : next(e),
+    wasAsked(e.agentId)
+      ? { consumed: 'It only saved its handover.' }
+      : passReportOn($, e, await next(e)),
   )
 
   on('turn.step', async function* ($, e, next) {

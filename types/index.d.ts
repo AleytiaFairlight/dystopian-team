@@ -91,6 +91,8 @@ export type Worker = {
   keepsMs?: number
   askedAt?: number
   replacedBy?: string
+  report?: string
+  owesReport?: boolean
 }
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | number
