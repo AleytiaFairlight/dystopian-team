@@ -2,6 +2,7 @@ import type { AgentInfo, EngineInterface } from 'claude-code'
 
 import { refresh } from './board/board'
 import { keepOut, nudgeFor, skillNudgeFor } from './board/memory'
+import { sentNote } from './board/messages'
 import { noteFor } from './board/notes'
 import { drawFaces, showPresence } from './board/people'
 import { wakeSleepers } from './board/waking'
@@ -20,7 +21,7 @@ const LONG_RUNS =
 
 export const POLL_MS = 1_500
 
-type Used = { agentId?: string | undefined; command: string }
+type Used = { agentId?: string | undefined; command: string; to?: string | undefined }
 
 export async function beforeTool(
   $: EngineInterface,
@@ -33,13 +34,17 @@ export async function beforeTool(
   return RUNS_SCRIPT.test(command) && LONG_RUNS.test(command) ? { timeout: LONGEST_MS } : {}
 }
 
-export async function afterTool($: EngineInterface, { agentId, command }: Used): Promise<string[]> {
+export async function afterTool(
+  $: EngineInterface,
+  { agentId, command, to }: Used,
+): Promise<string[]> {
   const note = await noteFor($, agentId, command).catch(() => null)
   const loop = agentId ?? 'main'
   const name = (await readUsers($))[loop]
   const nudge = name ? await nudgeFor($, loop, name).catch(() => null) : null
   const skillNudge = await skillNudgeFor($, loop, command).catch(() => null)
-  return [note, nudge, skillNudge].filter(one => one !== null)
+  const sent = to ? sentNote({ to, agentId }) : null
+  return [sent, note, nudge, skillNudge].filter(one => one !== null)
 }
 
 export async function pollForPerson($: EngineInterface): Promise<void> {

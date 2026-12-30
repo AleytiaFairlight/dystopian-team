@@ -90,6 +90,7 @@ export type Worker = {
   lastAt?: number
   keepsMs?: number
   askedAt?: number
+  replacedBy?: string
 }
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | number

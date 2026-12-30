@@ -26,6 +26,7 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
   const stepped: { model?: string; effort?: unknown }[] = []
   const agents: Record<string, unknown>[] = []
   const held: { spawn?: Promise<void> } = {}
+  const unreachable = new Set<string>()
   const step = async (agentId: string) => {
     const given = { agentId, model: 'claude-opus-5-5', turnId: 't', index: 0 }
     for await (const chunk of $.turn.step(given as never)) void chunk
@@ -120,6 +121,7 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
     return { model: 'opus', agentId: id }
   })
   on('session.send', (_, e) => {
+    if (unreachable.has(e.to)) return { isDelivered: false, reason: 'Gone.' }
     sent.push(e as unknown as Sent)
     return { isDelivered: true } as never
   })
@@ -163,6 +165,7 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
     spawned,
     stepped,
     held,
+    unreachable,
     step,
     timeouts,
     agents,
@@ -409,4 +412,91 @@ test('an exact model in the brief is the one an agent starts on', async ($, on) 
   await start('You are Bo. This runs on: nothing special.')
   await pass()
   expect(spawned).toMatchObject([{ model: 'claude-opus-5-5' }, { model: 'opus' }])
+})
+
+const handover = (from: string) => ({
+  type: 'memory',
+  kind: 'handover',
+  at: new Date(Date.now() + 1_000).toISOString(),
+  from,
+  text: '',
+})
+
+async function replacedTwice($: Testing[0], on: Testing[1]) {
+  const board = await forum($, on)
+  const { agents, post, pass, sleeps, sent } = board
+  await $.agent.spawn({
+    prompt: 'You are Livia. Use the bulletin.',
+    description: 'Fix it',
+    subagentType: 'claude',
+  } as never)
+  await sleeps('agent-1', 'Livia', { idle: 2 * HOUR })
+  for (const id of ['agent-2', 'agent-3']) {
+    post(handover('Livia'), say('Trajan', `@Livia before ${id}`, 60_000))
+    await pass()
+    const agent = agents.find(one => one.id === id)!
+    if (id === 'agent-3') break
+    const lastRequest = { at: Date.now() - 2 * HOUR, model: 'opus', cacheTtl: '1h' }
+    Object.assign(agent, { status: 'completed', tokenCount: 200_000, lastRequest })
+    await pass()
+  }
+  sent.length = 0
+  const write = async (to: string, agentId?: string) => {
+    const from = agentId ? { agentId } : {}
+    await $.session.send({ to, text: 'Hello', ...from } as never)
+    const call = { tool: 'SendMessage', to, message: 'Hello', ...from }
+    return ((await $.tool.call(call as never)).context ?? []).join()
+  }
+  return { ...board, write }
+}
+
+test('a message to a replaced agent goes to the latest one, and the sender hears it', async ($, on) => {
+  const { sent, spawned, write } = await replacedTwice($, on)
+  expect(spawned).toHaveLength(3)
+  for (const old of ['agent-1', 'agent-2'])
+    expect(await write(old)).toContain('Livia started again as a new agent')
+  expect(await write('agent-3')).not.toContain('started again')
+  expect(await write('livia')).not.toContain('started again')
+  expect(sent.map(({ to }) => to)).toEqual(['agent-3', 'agent-3', 'agent-3', 'livia'])
+  expect(await write('agent-1')).toContain('Its id is agent-3')
+})
+
+test('the old agent gets the message when the new one cannot be reached', async ($, on) => {
+  const { sent, unreachable, write } = await replacedTwice($, on)
+  await write('agent-1')
+  unreachable.add('agent-3')
+  expect(await write('agent-1')).not.toContain('started again')
+  expect(sent.map(({ to }) => to)).toEqual(['agent-3', 'agent-1'])
+})
+
+test('an agent that writes to the one it replaced does not write to itself', async ($, on) => {
+  const { sent, write } = await replacedTwice($, on)
+  await write('agent-1', 'agent-3')
+  expect(sent.map(({ to }) => to)).toEqual(['agent-1'])
+})
+
+test('a fresh agent is asked for a handover too, although the old one was', async ($, on) => {
+  const { sent, agents, post, pass, sleeps } = await forum($, on)
+  await $.agent.spawn({
+    prompt: 'You are Livia. Use the bulletin.',
+    description: 'Fix it',
+    subagentType: 'claude',
+  } as never)
+  await sleeps('agent-1', 'Livia', { idle: 52 * 60_000 })
+  expect(sent.map(({ to }) => to)).toEqual(['agent-1'])
+  const old = agents[0]!
+  Object.assign(old, { status: 'running' })
+  await pass()
+  const cold = { at: Date.now() - 2 * HOUR, model: 'opus', cacheTtl: '1h' }
+  Object.assign(old, { status: 'completed', lastRequest: cold })
+  await pass()
+  post(handover('Livia'), say('Trajan', '@Livia more', 60_000))
+  await pass()
+  post({ ...handover('Livia'), at: ago(3 * HOUR) })
+  const fresh = agents.find(({ id }) => id === 'agent-2')!
+  const lastRequest = { at: Date.now() - 52 * 60_000, model: 'opus', cacheTtl: '1h' }
+  Object.assign(fresh, { status: 'completed', tokenCount: 200_000, lastRequest })
+  await pass()
+  expect(sent.map(({ to }) => to)).toEqual(['agent-1', 'agent-2'])
+  expect(sent[1]?.text).toContain('You finished without a handover')
 })
