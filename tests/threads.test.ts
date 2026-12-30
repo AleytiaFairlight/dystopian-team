@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { nestedIn, pathOf } from '../scripts/nesting.mjs'
 import { build, categoriesOf, placesOf } from '../hooks/lib/threads'
 
 const base = { at: '2026-12-22T14:00:00Z', from: 'Claude', text: '' }
@@ -25,4 +26,25 @@ test('puts categories in the order the user chose, and new ones last', () => {
   ]
   const names = placesOf(categoriesOf(events), build(events)).map(({ name }) => name)
   expect(names).toEqual(['Plans', 'Bugs', 'Broken', 'Slow', 'Reports', 'loose'])
+})
+
+test('nests categories to any depth, in order', () => {
+  const categories = categoriesOf([
+    category('Archive'),
+    category('Oldest', 'Shelf'),
+    category('Shelf', 'Archive'),
+    category('Closed', 'Archive'),
+    category('Dusty', 'Oldest'),
+    category('Bugs'),
+  ])
+  expect(placesOf(categories, []).map(({ name }) => name)).toEqual([
+    'Archive',
+    'Shelf',
+    'Oldest',
+    'Dusty',
+    'Closed',
+    'Bugs',
+  ])
+  expect(nestedIn(categories, 'Shelf').map(({ name }) => name)).toEqual(['Oldest', 'Dusty'])
+  expect(pathOf(categories, 'Dusty')).toBe('Archive / Shelf / Oldest / Dusty')
 })

@@ -75,6 +75,14 @@ const shiftCategory = async ({ name, step }, parent) => {
   }
 }
 
+const drawOrder = () => {
+  const isOn = document.body.classList.contains('ordering')
+  for (const mode of document.querySelectorAll('.order-mode')) {
+    mode.setAttribute('aria-pressed', String(isOn))
+    mode.querySelector('span').textContent = isOn ? 'Done' : 'Reorder'
+  }
+}
+
 const moveBox = document.querySelector('.move-box')
 const moveTo = moveBox.querySelector('select')
 const moveSave = moveBox.querySelector('.send button')
@@ -121,10 +129,8 @@ moveBox.addEventListener('click', event => {
 document.addEventListener('click', event => {
   const mode = event.target.closest('.order-mode')
   if (mode) {
-    const isOn = document.body.classList.toggle('ordering')
-    mode.setAttribute('aria-pressed', String(isOn))
-    mode.querySelector('span').textContent = isOn ? 'Done' : 'Reorder'
-    return
+    document.body.classList.toggle('ordering')
+    return drawOrder()
   }
   const button = event.target.closest('.shifts button')
   if (button) return void shiftCategory(button.dataset, button.parentNode.dataset.parent)

@@ -651,6 +651,39 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect((await ui.find({ type: 'Text', text: /^No threads here yet/ }))?.text).toBe(
     'No threads here yet.',
   )
+  events = [
+    ...events,
+    {
+      type: 'category',
+      at: '2026-12-22T14:04:04Z',
+      from: 'Claude',
+      section: 'Bugs',
+      about: 'What is broken',
+      parent: 'Archive',
+    },
+    {
+      type: 'category',
+      at: '2026-12-22T14:04:05Z',
+      from: 'Claude',
+      section: 'Archive',
+      about: 'Finished work',
+    },
+  ]
+  await bulletin()
+  await ui.select({ key: 'category', value: 'Archive' })
+  expect((await ui.findAll({ type: 'Text', text: /^▸ / })).map(one => one.text)).toEqual([
+    '▸ All threads (2)',
+    '▸ Bugs (2)',
+  ])
+  await ui.press({ key: 'folder-Bugs' })
+  await ui.press({ key: 'folder-notes' })
+  expect(await titles()).toEqual(['Search is slow'])
+  await ui.press({ key: 'up' })
+  await ui.press({ key: 'up' })
+  expect((await ui.findAll({ type: 'Text', text: /^▸ / })).map(one => one.text)).toEqual([
+    '▸ All threads (2)',
+    '▸ Bugs (2)',
+  ])
   await ui.select({ key: 'category', value: '*' })
   expect((await titles()).length).toBe(2)
   events = plain

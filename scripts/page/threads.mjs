@@ -1,3 +1,4 @@
+import { nestedIn, pathOf, wayTo } from '../nesting.mjs'
 import { openQuestions } from '../questions.mjs'
 import { byActivity, imagesIn, isPerson, lastOf, postsOf } from './forum.mjs'
 import { counted, dateOf, escape, html } from './html.mjs'
@@ -60,23 +61,36 @@ export function placesIn({ threads, categories }) {
   const categoryOf = name => categories.find(one => one.name === name)
   const parentOf = name => categoryOf(name)?.parent
   const subsOf = name => categories.filter(({ parent }) => parent === name).map(one => one.name)
-  const within = name =>
-    recent.filter(({ section }) => section === name || parentOf(section) === name)
+  const under = name => [name, ...nestedIn(categories, name).map(one => one.name)]
+  const within = name => {
+    const inside = new Set(under(name))
+    return recent.filter(({ section }) => inside.has(section))
+  }
   const isFolder = name => subsOf(name).length > 0 || within(name).length > THREADS_A_PAGE
   const names = [...categories.map(({ name }) => name), ...Object.keys(inSections)]
+  const tops = [...new Set(names)].filter(name => !parentOf(name))
+  const linkTo = name => {
+    if (parentOf(name)) return `#in-${slug(name)}`
+    return `#${isFolder(name) ? 'all' : 'box-in'}-${slug(name)}`
+  }
   return {
     recent,
     parentOf,
     inSections,
     subsOf,
     aboutOf: name => categoryOf(name)?.about,
-    linkTo: name => {
-      if (parentOf(name)) return `#in-${slug(name)}`
-      return `#${isFolder(name) ? 'all' : 'box-in'}-${slug(name)}`
-    },
+    linkTo,
+    pathOf: name => pathOf(categories, name),
+    crumbsTo: name =>
+      wayTo(categories, name).map(one =>
+        parentOf(one) || isFolder(one)
+          ? `<a href="${linkTo(one)}">${escape(one)}</a>`
+          : escape(one),
+      ),
     within,
     isFolder,
-    tops: [...new Set(names)].filter(name => !parentOf(name)),
+    tops,
+    inOrder: tops.flatMap(under),
   }
 }
 
@@ -156,7 +170,7 @@ export function threadParts({ threads, user, download }) {
 export function forumViews(forum) {
   const { threads, all, people, shouts, download } = forum
   const { user, inline, lastPost, listing, folderOf, legend } = forum
-  const { parentOf, inSections, aboutOf, subsOf, within, isFolder, tops } = forum.places
+  const { parentOf, inSections, aboutOf, subsOf, within, isFolder, tops, crumbsTo } = forum.places
   const used = download ? tops : tops.filter(name => within(name).length)
   const canOrder = used.length > 1 || used.some(name => subsOf(name).length > 1)
   const reorder = html`
@@ -171,8 +185,8 @@ export function forumViews(forum) {
       </div>
     </details>
   `
-  const startsIn = (parent = '') =>
-    download && html`<div class="starts">${!parent && canOrder && reorder}${newMenu(parent)}</div>`
+  const startsIn = (parent, hasOrder) =>
+    download && html`<div class="starts">${hasOrder && reorder}${newMenu(parent)}</div>`
 
   const folderRow = (id, label, inside, about, tools) => html`
     <tr ${holds(inside)}>
@@ -186,9 +200,9 @@ export function forumViews(forum) {
     </tr>
   `
 
-  const folder = name => html`
+  const folder = (name, tools) => html`
     <table class="box" id="box-in-${slug(name)}">
-      ${caption(name, aboutOf(name), download && shifts(name, used))}
+      ${caption(name, aboutOf(name), tools)}
       <thead>
         <tr>
           <th scope="col" colspan="2">Subcategory</th>
@@ -215,25 +229,36 @@ export function forumViews(forum) {
     </section>
   `
 
+  const folderView = name => html`
+    <section class="view" id="in-${slug(name)}">
+      ${crumbs(...crumbsTo(parentOf(name)), escape(name))}
+      ${startsIn(name, subsOf(name).length > 1)}
+      ${folder(name)}
+    </section>
+  `
+
+  const viewOf = name =>
+    sectionView({
+      id: `in-${slug(name)}`,
+      path: [...crumbsTo(parentOf(name)), escape(name)],
+      label: name,
+      inside: within(name),
+      about: aboutOf(name),
+      parent: name,
+    })
+
   const viewsIn = name => [
     sectionView({
       id: `all-${slug(name)}`,
-      path: [escape(name), 'All threads'],
+      path: [...(parentOf(name) ? crumbsTo(name) : [escape(name)]), 'All threads'],
       label: `All threads in ${name}`,
       inside: within(name),
       about: aboutOf(name),
-      isHome: true,
+      isHome: !parentOf(name),
       parent: name,
     }),
-    ...subsOf(name).map(sub =>
-      sectionView({
-        id: `in-${slug(sub)}`,
-        path: [`<a href="#all-${slug(parentOf(sub))}">${escape(parentOf(sub))}</a>`, escape(sub)],
-        label: sub,
-        inside: within(sub),
-        about: aboutOf(sub),
-        parent: name,
-      }),
+    ...subsOf(name).flatMap(sub =>
+      subsOf(sub).length ? [folderView(sub), ...viewsIn(sub)] : [viewOf(sub)],
     ),
   ]
 
@@ -276,7 +301,7 @@ export function forumViews(forum) {
 
   const section = name =>
     isFolder(name)
-      ? folder(name)
+      ? folder(name, download && shifts(name, used))
       : listing(
           `in-${slug(name)}`,
           name,
@@ -289,7 +314,7 @@ export function forumViews(forum) {
   const index = html`
     <section class="view index">
       ${(download || shouts.length > 0) && shoutbox}
-      ${startsIn()}
+      ${startsIn('', canOrder)}
       ${used.length ? used.map(section) : '<p>There are no threads yet.</p>'}
       ${threads.length > 0 && legend}
       ${box('Forum statistics', statistics)}
@@ -302,14 +327,7 @@ export function forumViews(forum) {
 export function topicViews(forum) {
   const { threads, pictures, download } = forum
   const { user, face, status, pips, facts, format, question } = forum
-  const { parentOf, isFolder } = forum.places
-
-  const wayTo = name => {
-    const parent = parentOf(name)
-    const all = place => `<a href="#all-${slug(place)}">${escape(place)}</a>`
-    if (parent) return [all(parent), `<a href="#in-${slug(name)}">${escape(name)}</a>`]
-    return [isFolder(name) ? all(name) : escape(name)]
-  }
+  const { crumbsTo } = forum.places
 
   const picture = (id, { path, alt }) =>
     pictures[path]
@@ -420,7 +438,7 @@ export function topicViews(forum) {
 
     return html`
       <section class="view" id="${id}" data-section="${escape(thread.section)}">
-        ${crumbs(...wayTo(thread.section), escape(thread.title))}
+        ${crumbs(...crumbsTo(thread.section), escape(thread.title))}
         <h2>${solved(thread)}${escape(thread.title)}</h2>
         ${jump}
         ${pagesOf(id, posts.length, POSTS_A_PAGE, 'top')}

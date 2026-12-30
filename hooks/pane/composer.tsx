@@ -1,12 +1,14 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Category, Meme, Writing } from '../../types'
+import { pathOf, wayTo } from '../../scripts/nesting.mjs'
+import type { Meme, Writing } from '../../types'
 import { changeComposer, closeComposer, openComposer, removeMeme, writeKey } from '../board/compose'
 import { searchMemes } from '../board/memes'
 import { replyAsPerson, startAsPerson } from '../board/posts'
 import { suggest } from '../board/suggest'
 import { colorOf } from '../lib/looks'
 import { PLACE_FOR_USER } from '../lib/names'
+import { placesOf } from '../lib/threads'
 import { live } from '../live'
 import { readCategories, readSection, readTagging, readThreads, updateWriting } from '../state'
 import { Tags } from './parts'
@@ -26,20 +28,15 @@ function BackToMessage($: EngineInterface, e: PaneInput) {
 async function PickPlace($: EngineInterface, e: PaneInput, place: string) {
   const { Box, Text, Button } = $.ui.resolve(e)
   const categories = await readCategories($)
-  const used = [...new Set((await readThreads($)).map(thread => thread.section))]
-  const loose = used.filter(name => !categories.some(one => one.name === name))
-  const tops: Category[] = [
-    ...categories.filter(one => !one.parent),
-    ...loose.map(name => ({ name })),
-  ]
-  const Choice = (name: string, isSub: boolean) => (
+  const places = placesOf(categories, await readThreads($))
+  const Choice = (name: string) => (
     <Button
       key={`place-${name}`}
       plain
       onPress={() => changeComposer($, { stage: 'write', section: name, isNew: false })}
     >
       <Text bold={name === place} color={colorOf(name)}>
-        {`${isSub ? '    ' : ''}▪ ${name}`}
+        {`${'    '.repeat(wayTo(categories, name).length - 1)}▪ ${name}`}
       </Text>
     </Button>
   )
@@ -48,19 +45,16 @@ async function PickPlace($: EngineInterface, e: PaneInput, place: string) {
       {BackToMessage($, e)}
       <Text bold>Where should it go?</Text>
       <Box flexDirection="column" overflowY="scroll">
-        {tops.map(({ name }) => (
-          <Box key={`places-${name}`} flexDirection="column">
-            <Box gap={2}>
-              {Choice(name, false)}
-              <Button
-                key={`place-in-${name}`}
-                plain
-                onPress={() => changeComposer($, { stage: 'name', parent: name })}
-              >
-                <Text dimColor>+ subcategory</Text>
-              </Button>
-            </Box>
-            {categories.filter(one => one.parent === name).map(one => Choice(one.name, true))}
+        {places.map(({ name }) => (
+          <Box key={`places-${name}`} gap={2}>
+            {Choice(name)}
+            <Button
+              key={`place-in-${name}`}
+              plain
+              onPress={() => changeComposer($, { stage: 'name', parent: name })}
+            >
+              <Text dimColor>+ subcategory</Text>
+            </Button>
           </Box>
         ))}
       </Box>
@@ -163,9 +157,9 @@ function CaptionMeme($: EngineInterface, e: PaneInput, meme: Meme) {
   )
 }
 
-function Place($: EngineInterface, e: PaneInput, { isNew, parent }: Writing, place: string) {
+async function Place($: EngineInterface, e: PaneInput, { isNew, parent }: Writing, place: string) {
   const { Box, Text, Button } = $.ui.resolve(e)
-  const path = isNew && parent ? `${parent} / ${place}` : place
+  const path = isNew && parent ? `${pathOf(await readCategories($), parent)} / ${place}` : place
   return (
     <Box gap={2}>
       <Text dimColor wrap="wrap">{`Category: ${path}${isNew ? ' (new)' : ''}`}</Text>
@@ -281,7 +275,7 @@ async function WriteMessage($: EngineInterface, e: PaneInput, writing: Writing, 
           {last}
         </Text>
       )}
-      {isNewThread && Place($, e, writing, place)}
+      {isNewThread && (await Place($, e, writing, place))}
       {isFilling ? <Text>{draft}</Text> : Field()}
       {!isTitle && !meme && AddMeme($, e)}
       {!isTitle && meme && ChosenMeme($, e, meme, () => send(live.draft.trim()))}

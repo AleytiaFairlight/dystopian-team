@@ -43,6 +43,7 @@ import { allEmojis, closeTo, emojiFor } from './emojis.mjs'
 import { MAX_NAME, MAX_TITLE } from './limits.mjs'
 import { readPerson, savePerson, styleWornBy, wornBy } from './person.mjs'
 import { addressHere, newToken, readPhone, savePhone } from './phone.mjs'
+import { nestedIn, pathOf, wayTo } from './nesting.mjs'
 import { onlineIn } from './presence.mjs'
 import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
@@ -462,7 +463,7 @@ const categoryFor = name => {
   return (
     known?.name ??
     fail(
-      `There is no category "${name}". Use one of these with --section, or ask a lead for a new one:\n${categories.map(one => `  ${one.name}${one.parent ? ` (in ${one.parent})` : ''}: ${one.about}`).join('\n')}`,
+      `There is no category "${name}". Use one of these with --section, or ask a lead for a new one:\n${categories.map(one => `  ${one.name}${one.parent ? ` (in ${pathOf(categories, one.parent)})` : ''}: ${one.about}`).join('\n')}`,
     )
   )
 }
@@ -1016,13 +1017,11 @@ const commands = {
   },
   threads() {
     const { threads: all, categories } = load()
+    const known = categories.find(one => same(one.name, section ?? ''))
     const inside = new Set(
-      [
-        section,
-        ...categories
-          .filter(one => one.parent && same(one.parent, section ?? ''))
-          .map(one => one.name),
-      ].map(name => name?.toLowerCase()),
+      [section, ...(known ? nestedIn(categories, known.name) : []).map(one => one.name)].map(name =>
+        name?.toLowerCase(),
+      ),
     )
 
     const found = all
@@ -1165,14 +1164,13 @@ const commands = {
     const others = [...new Set(threads.map(thread => thread.section))].filter(
       name => !categories.some(one => same(one.name, name)),
     )
-    const lineOf = ({ name, about }) => `${name} (${countIn(name)} threads): ${about}`
+    const lineOf = ({ name, about }) =>
+      `${'  '.repeat(wayTo(categories, name).length - 1)}${name} (${countIn(name)} threads): ${about}`
     const lines = [
       ...categories
         .filter(one => !one.parent)
-        .flatMap(one => [
-          lineOf(one),
-          ...categories.filter(({ parent }) => parent === one.name).map(sub => `  ${lineOf(sub)}`),
-        ]),
+        .flatMap(one => [one, ...nestedIn(categories, one.name)])
+        .map(lineOf),
       ...others.map(name => `${name} (${countIn(name)} threads), not a category`),
     ]
     console.log(lines.join('\n') || 'No categories yet.')
@@ -1195,12 +1193,8 @@ const commands = {
         fail(`There is no category "${target}". Create it first.`))
       : null
     if (parent && same(parent.name, name)) fail('A category cannot be inside itself.')
-    if (parent?.parent)
-      fail(
-        `${parent.name} is a subcategory of ${parent.parent}, and there is only one level of subcategories.`,
-      )
-    if (parent && known && categories.some(one => one.parent === known.name))
-      fail(`${known.name} has subcategories of its own, so it cannot become one.`)
+    if (parent && known && nestedIn(categories, known.name).includes(parent))
+      fail(`${parent.name} is inside ${known.name}, so ${known.name} cannot go in it.`)
     const home = inside === undefined ? known?.parent : parent?.name
     write({
       type: 'category',
@@ -1209,7 +1203,7 @@ const commands = {
       ...(home && { parent: home }),
     })
     console.log(
-      `${known ? 'Changed' : 'Created'} the category ${known?.name ?? name}${home ? `, in ${home}` : ''}.`,
+      `${known ? 'Changed' : 'Created'} the category ${known?.name ?? name}${home ? `, in ${pathOf(categories, home)}` : ''}.`,
     )
   },
   rename() {

@@ -1,4 +1,5 @@
 import type { Category, Member, Message, Thread } from '../../types'
+import { nestedIn } from '../../scripts/nesting.mjs'
 import { placeIn } from '../../scripts/order.mjs'
 import { MAIN, PERSON } from './names'
 
@@ -89,10 +90,8 @@ export function placesOf(categories: Category[], threads: Thread[]): Category[] 
     ...categories.filter(({ parent }) => !parent),
     ...loose.sort().map(name => ({ name })),
   ]
-  return tops.flatMap(top => [top, ...categories.filter(({ parent }) => parent === top.name)])
+  return tops.flatMap(top => [top, ...nestedIn(categories, top.name)])
 }
-
-export const pathOf = ({ name, parent }: Category) => (parent ? `${parent} / ${name}` : name)
 
 export function membersOf(events: Event[]): Member[] {
   const found = new Map<string, Member>([[MAIN.toLowerCase(), { name: MAIN }]])

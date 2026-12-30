@@ -63,6 +63,7 @@ const update = async () => {
   drawMinds()
   drawPanes()
   drawMembers()
+  drawOrder()
   drawWeb()
   paginate()
   collect()

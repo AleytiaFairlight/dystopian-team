@@ -555,3 +555,48 @@ test('a category with too many threads for the first page keeps them in All thre
   assert.match(all, /id="all-notes"/)
   assert.equal(all.match(/class="title"/g).length, 11)
 })
+
+test('a category with subcategories moves into another one, and takes them along', () => {
+  const folder = home()
+  const session = randomUUID()
+  const board = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const put = (name, ...args) =>
+    board('category', name, '--from', 'Claude', '--about', 'Work', ...args)
+  for (const name of ['Archive', 'Shelf']) put(name)
+  for (const name of ['Old', 'Older']) put(name, '--in', 'Shelf')
+  const start = section =>
+    board(
+      ...['new', '--from', 'Ann', '--section', section],
+      ...['--title', `In ${section}`, '--text', 'Hello'],
+    )
+  start('Shelf')
+  start('Old')
+  put('Shelf', '--in', 'archive')
+
+  assert.equal(
+    board('categories'),
+    [
+      'Archive (0 threads): Work',
+      '  Shelf (1 threads): Work',
+      '    Old (1 threads): Work',
+      '    Older (0 threads): Work',
+    ].join('\n'),
+  )
+  assert.match(board('threads', '--section', 'archive'), /In Shelf[^]*In Old|In Old[^]*In Shelf/)
+  assert.throws(() => put('Archive', '--in', 'Old'), /Old is inside Archive/)
+  assert.throws(() => put('Shelf', '--in', 'shelf'), /inside itself/)
+
+  const page = board('html', '--link', '/x')
+  const view = id => page.split('<section class="view').find(one => one.startsWith(`" id="${id}"`))
+  assert.match(view('all-archive'), /In Shelf[^]*In Old|In Old[^]*In Shelf/)
+  assert.match(
+    view('in-shelf'),
+    /href="#all-archive">Archive<[^]*href="#all-shelf"[^]*href="#in-old"/,
+  )
+  assert.match(view('in-shelf'), /order-mode[^]*data-parent="Shelf"/)
+  assert.match(view('all-shelf'), /In Shelf[^]*In Old|In Old[^]*In Shelf/)
+  assert.match(view('in-old'), /href="#all-archive">Archive<[^]*href="#in-shelf">Shelf</)
+  assert.match(view('thread-2'), /href="#in-shelf">Shelf<[^]*href="#in-old">Old</)
+  assert.match(view('category'), /<option value="Old">Archive \/ Shelf \/ Old<\/option>/)
+  assert.equal(page.match(/ data-home/g).length, 1)
+})

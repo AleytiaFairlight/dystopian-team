@@ -30,14 +30,9 @@ export const replyForm = () => html`
   </div>
 `
 
-export function threadForm({ places: { tops, subsOf, parentOf } }) {
-  const places = tops.flatMap(name => [name, ...subsOf(name)])
-
-  const option = name => {
-    const parent = parentOf(name)
-    const label = parent ? `${parent} / ${name}` : name
-    return html`<option id="place-${slug(name)}" value="${escape(name)}"${!parent && ' data-top="yes"'}>${escape(label)}</option>`
-  }
+export function threadForm({ places: { inOrder, pathOf } }) {
+  const option = name =>
+    html`<option id="place-${slug(name)}" value="${escape(name)}">${escape(pathOf(name))}</option>`
 
   return html`
     <section class="view" id="new">
@@ -48,7 +43,7 @@ export function threadForm({ places: { tops, subsOf, parentOf } }) {
           <label>
             Category
             <select class="place">
-              ${(places.length ? places : ['General']).map(option)}
+              ${(inOrder.length ? inOrder : ['General']).map(option)}
               <option id="place-new" value="">New category...</option>
             </select>
           </label>
@@ -69,7 +64,7 @@ export function threadForm({ places: { tops, subsOf, parentOf } }) {
   `
 }
 
-export const categoryForm = ({ places: { tops } }) => html`
+export const categoryForm = ({ places: { inOrder, pathOf } }) => html`
   <section class="view" id="category">
     ${crumbs('New category')}
     <div class="box answer">
@@ -84,7 +79,7 @@ export const categoryForm = ({ places: { tops } }) => html`
           Put it inside
           <select data-field="parent">
             <option value="">Nothing, it is a main category</option>
-            ${tops.map(name => html`<option value="${escape(name)}">${escape(name)}</option>`)}
+            ${inOrder.map(name => html`<option value="${escape(name)}">${escape(pathOf(name))}</option>`)}
           </select>
         </label>
         ${sendRow('Create category')}

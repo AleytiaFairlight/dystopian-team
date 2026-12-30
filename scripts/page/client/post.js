@@ -42,8 +42,8 @@ const choosePlace = () => {
   newHome.replaceChildren(
     optionOf('', 'Nothing, it is a main category'),
     ...[...places.options]
-      .filter(one => one.dataset.top)
-      .map(one => optionOf(one.value, one.value)),
+      .filter(one => one.value)
+      .map(one => optionOf(one.value, one.textContent)),
   )
   newName.focus()
 }

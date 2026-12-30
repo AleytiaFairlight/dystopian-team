@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { pathOf } from '../../scripts/nesting.mjs'
 import type { Message, Picture, Thread } from '../../types'
 import { openComposer } from '../board/compose'
 import { moveAsPerson, reactAsPerson } from '../board/posts'
@@ -7,7 +8,7 @@ import { openOutside } from '../board/scripts'
 import { colorOf, fit } from '../lib/looks'
 import { PERSON } from '../lib/names'
 import { clock, counted, took } from '../lib/text'
-import { lastOf, messagesOf, pathOf, placesOf } from '../lib/threads'
+import { lastOf, messagesOf, placesOf } from '../lib/threads'
 import { updateOpened, updatePicking } from '../state'
 import { Author, Avatar, Presence, Role } from './people'
 import { Question } from './questions'
@@ -210,7 +211,10 @@ export function ThreadPage($: EngineInterface, e: PaneInput, view: View, thread:
             key="move-to"
             label="Move to"
             value={thread.section}
-            options={places.map(one => ({ value: one.name, label: pathOf(one) }))}
+            options={places.map(one => ({
+              value: one.name,
+              label: pathOf(view.categories, one.name),
+            }))}
             onSelect={move}
           />
         )}

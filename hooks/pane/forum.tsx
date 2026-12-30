@@ -1,19 +1,12 @@
 import type { EngineInterface } from 'claude-code'
 
+import { nestedIn, pathOf } from '../../scripts/nesting.mjs'
 import type { Category, Thread } from '../../types'
 import { openPage } from '../board/web'
 import { colorOf } from '../lib/looks'
 import { wordsOf } from '../lib/search'
 import { clock, counted, oneLine } from '../lib/text'
-import {
-  ORDERS,
-  imagesOf,
-  messagesOf,
-  newestFirst,
-  pathOf,
-  placesOf,
-  summaryOf,
-} from '../lib/threads'
+import { ORDERS, imagesOf, messagesOf, newestFirst, placesOf, summaryOf } from '../lib/threads'
 import {
   readIsWhole,
   readOrder,
@@ -37,7 +30,7 @@ const EVERYTHING = '*'
 
 type Place = {
   chosen: string | null
-  top: string | null
+  up: string | null
   places: Category[]
   subs: Category[]
   about: string | undefined
@@ -48,22 +41,25 @@ type Place = {
 }
 
 function placeOf({ threads, categories }: View, wanted: string | null, isWhole: boolean): Place {
-  const parentOf = (name: string) => categories.find(one => one.name === name)?.parent
-  const isIn = (thread: Thread, name: string | null) =>
-    !name || thread.section === name || parentOf(thread.section) === name
+  const threadsIn = (name: string | null) => {
+    if (!name) return threads
+    const inside = new Set([name, ...nestedIn(categories, name).map(one => one.name)])
+    return threads.filter(({ section }) => inside.has(section))
+  }
   const places = placesOf(categories, threads)
   const chosen = places.find(({ name }) => name === wanted)?.name ?? null
+  const known = categories.find(({ name }) => name === chosen)
   const subs = categories.filter(({ parent }) => chosen !== null && parent === chosen)
   return {
     chosen,
-    top: chosen && (parentOf(chosen) ?? chosen),
+    up: (isWhole && subs.length > 0 ? chosen : known?.parent) ?? null,
     places,
     subs,
-    about: categories.find(({ name }) => name === chosen)?.about,
+    about: known?.about,
     isWhole,
     isFolder: subs.length > 0 && !isWhole,
-    countIn: name => threads.filter(thread => isIn(thread, name)).length,
-    threads: threads.filter(thread => isIn(thread, chosen)),
+    countIn: name => threadsIn(name).length,
+    threads: threadsIn(chosen),
   }
 }
 
@@ -88,29 +84,32 @@ function Header($: EngineInterface, e: PaneInput, { threads, online }: View) {
   )
 }
 
-function Path($: EngineInterface, e: PaneInput, { chosen, top, subs, isWhole }: Place) {
+function Path($: EngineInterface, e: PaneInput, { chosen, up }: Place) {
   const { Box, Text, Button } = $.ui.resolve(e)
-  const isInside = chosen !== top || (subs.length > 0 && isWhole)
   return (
-    chosen &&
-    top &&
-    isInside && (
+    up && (
       <Box gap={1}>
-        <Button key="up" plain onPress={() => goTo($, top)}>
-          <Text color="suggestion">{`‹ ${top}`}</Text>
+        <Button key="up" plain onPress={() => goTo($, up)}>
+          <Text color="suggestion">{`‹ ${up}`}</Text>
         </Button>
-        <Text bold>{chosen === top ? 'All threads' : chosen}</Text>
+        <Text bold>{chosen === up ? 'All threads' : chosen}</Text>
       </Box>
     )
   )
 }
 
-function Filters($: EngineInterface, e: PaneInput, place: Place, order: string) {
+function Filters(
+  $: EngineInterface,
+  e: PaneInput,
+  { categories }: View,
+  place: Place,
+  order: string,
+) {
   const { Box, Select } = $.ui.resolve(e)
   const { chosen, places, countIn, isFolder } = place
   const options = places.map(one => ({
     value: one.name,
-    label: `${pathOf(one)} (${countIn(one.name)})`,
+    label: `${pathOf(categories, one.name)} (${countIn(one.name)})`,
   }))
   return (
     <Box flexWrap="wrap" columnGap={2} marginBottom={1}>
@@ -134,9 +133,8 @@ function Filters($: EngineInterface, e: PaneInput, place: Place, order: string) 
   )
 }
 
-function Folders($: EngineInterface, e: PaneInput, view: View, { chosen, threads, subs }: Place) {
+function Folders($: EngineInterface, e: PaneInput, { chosen, threads, subs, countIn }: Place) {
   const { Box, Text, Button } = $.ui.resolve(e)
-  const countOf = (name: string) => view.threads.filter(thread => thread.section === name).length
   return (
     <Box flexDirection="column" overflowY="scroll">
       <Button key="folder-*" plain onPress={() => goTo($, chosen, true)}>
@@ -145,7 +143,7 @@ function Folders($: EngineInterface, e: PaneInput, view: View, { chosen, threads
       {subs.map(({ name, about }) => (
         <Box key={`folder-row-${name}`} flexDirection="column" marginTop={1}>
           <Button key={`folder-${name}`} plain onPress={() => goTo($, name)}>
-            <Text bold color={colorOf(name)}>{`▸ ${name} (${countOf(name)})`}</Text>
+            <Text bold color={colorOf(name)}>{`▸ ${name} (${countIn(name)})`}</Text>
           </Button>
           {about && <Text dimColor wrap="wrap">{`  ${about}`}</Text>}
         </Box>
@@ -239,7 +237,7 @@ export async function Forum($: EngineInterface, e: PaneInput, view: View) {
   const isSearching = words.length > 0
   const Content = () => {
     if (isSearching) return Results($, e, view, place.threads, words)
-    if (place.isFolder) return Folders($, e, view, place)
+    if (place.isFolder) return Folders($, e, place)
     return ThreadList($, e, view, place.threads, order)
   }
   return (
@@ -255,7 +253,7 @@ export async function Forum($: EngineInterface, e: PaneInput, view: View) {
           {place.about}
         </Text>
       )}
-      {Filters($, e, place, order)}
+      {Filters($, e, view, place, order)}
       {await Content()}
     </Box>
   )
