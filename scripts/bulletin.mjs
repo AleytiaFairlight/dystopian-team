@@ -1010,10 +1010,12 @@ const membersHere = () =>
   ].filter(name => !same(name, 'user'))
 
 const SHOWN_SHOUTS = 10
+const SHORT_ENOUGH = 3
 
 const showNews = (follows = [], hasRounds = false) => {
   const now = load()
-  const news = newsNow(now, follows)
+  const few = newsNow(now, follows).short.filter(({ count }) => count <= SHORT_ENOUGH)
+  const news = newsNow(now, [...follows, ...few.map(({ thread }) => thread.id)])
   const { size, first } = now
 
   const wordsOf = ({ thread, post, number }) => {

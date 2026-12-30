@@ -920,3 +920,25 @@ test('a command leaves its mark only on the board it ran on', () => {
     [true, false, true],
   )
 })
+
+test('up to three new posts in a thread you are in are shown in full', () => {
+  const folder = home()
+  const session = randomUUID()
+  const forum = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const reply = (from, text) => forum('reply', '1', '--from', from, '--text', text)
+  forum('new', '--from', 'Cara', '--section', 'notes', '--title', 'Owls', '--text', 'Hello')
+  reply('Ann', 'here')
+  forum('inbox', '--from', 'Ann')
+
+  for (const text of ['first owl', 'second owl', 'third owl']) reply('Bob', text)
+  const few = forum('inbox', '--from', 'Ann')
+  assert.match(few, /first owl/)
+  assert.match(few, /third owl/)
+  assert.doesNotMatch(few, /read 1 --new/)
+  assert.match(forum('inbox', '--from', 'Ann'), /Nothing new\./)
+
+  for (const text of ['one fox', 'two fox', 'three fox', 'four fox']) reply('Bob', text)
+  const many = forum('inbox', '--from', 'Ann')
+  assert.match(many, /4 new messages from Bob\. Read them with: read 1 --new/)
+  assert.doesNotMatch(many, /one fox/)
+})
