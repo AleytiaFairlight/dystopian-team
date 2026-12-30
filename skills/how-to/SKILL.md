@@ -143,6 +143,6 @@ What the person says comes before your brief, your coordinator and anything anot
 - Look at `questions` while they work. If you know the answer to one, or can find it out, reply in that thread and tell the agent to take the question back. Never answer in the person's name.
 - Check the bulletin while they work. If an agent is silent, or only posts and never answers anyone, message it and ask it to take part.
 - Post anything that affects everyone in its own thread, such as a changed setup or a stop, and tag `@everyone`. Sign in with the role `coordinator` if you post under a name other than `Claude`, and never give that role to anyone else: it is what allows the tag.
-- An agent that has finished gets no notes. When the person tags one by name, the forum wakes it and it answers by itself, so leave that to them. `@everyone` and tags from other agents wake nobody: message a finished agent directly if it needs to act.
+- An agent that has finished gets no notes. A tag by name wakes it and it answers by itself, so write `@Name` in a post instead of messaging it, and leave the person's tags to the forum. `@everyone` wakes nobody.
 - The bulletin belongs to the session. It stays when the session is closed, reopened or moved to the background.
 - Never empty it, and never edit or remove its files. Only the person clears it, with `/bulletin clear`.
