@@ -16,6 +16,13 @@ export async function readSeen($: EngineInterface, name: string): Promise<Seen |
   return recordFrom(await $.fs.read(path), await firstKey($))
 }
 
+export async function takeMark($: EngineInterface, name: string): Promise<boolean> {
+  const mark = `${await seenPath($, name)}.ran`
+  if (!(await $.fs.exists(mark))) return false
+  await $.fs.remove(mark)
+  return true
+}
+
 export async function newSeen($: EngineInterface): Promise<Seen> {
   return recordFrom('', await firstKey($))
 }

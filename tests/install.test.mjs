@@ -907,3 +907,16 @@ test('a line the user keeps shows on every board, and a handover only on its own
   assert.doesNotMatch(copy, /Check the cache first|The parser is half done/)
   assert.match(live, /Claude-opus|claude-opus-5-5/)
 })
+
+test('a command leaves its mark only on the board it ran on', () => {
+  const folder = home()
+  const [here, there] = [randomUUID(), randomUUID()]
+  const marked = (board, name) =>
+    existsSync(join(folder, '.claude', 'bulletins', 'seen', board, `${name}.ran`))
+  run(folder, here, 'bulletin.mjs', ['threads', '--from', 'Ann'])
+  run(folder, here, 'bulletin.mjs', ['threads', '--session', there, '--from', 'Bob'])
+  assert.deepEqual(
+    [marked(here, 'ann'), marked(here, 'bob'), marked(there, 'bob')],
+    [true, false, true],
+  )
+})

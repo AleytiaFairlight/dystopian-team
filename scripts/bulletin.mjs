@@ -305,6 +305,11 @@ const file = join(folder, `${board}.jsonl`)
 const boardPort = portOfBoard(file, process.env)
 const seenFolder = join(folder, 'seen', board)
 mkdirSync(seenFolder, { recursive: true, mode: 0o700 })
+if (from)
+  process.on('exit', () => {
+    const mark = join(seenFolder, `${encodeURIComponent(from.toLowerCase())}.ran`)
+    writeFileSync(mark, '', { mode: 0o600 })
+  })
 
 const titleIn = path => {
   const titles = endOf(path)

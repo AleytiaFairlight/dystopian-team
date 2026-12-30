@@ -70,7 +70,10 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
     return { value: {} }
   })
   on('fs.exists', (_, e) => ({
-    value: e.path in files || Object.keys(files).some(path => path.startsWith(`${e.path}/`)),
+    value:
+      e.path.endsWith('.ran') ||
+      e.path in files ||
+      Object.keys(files).some(path => path.startsWith(`${e.path}/`)),
   }))
   on('fs.read', (_, e) => ({ value: files[e.path] ?? '' }))
   on('fs.write', (_, e) => {

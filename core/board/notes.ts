@@ -18,10 +18,10 @@ import {
   updateUsers,
 } from '../state'
 import { refresh } from './board'
-import { newSeen, readSeen, saveSeen } from './seen'
+import { newSeen, readSeen, saveSeen, takeMark } from './seen'
 
 const FROM_OTHERS = 5
-const SIGNED = /--from[= ]+(?:"([^"]+)"|'([^']+)'|([^\s"'`;|&()<>]+))/
+const SIGNED = /--from[= ]+(?:"([^"]+)"|'([^']+)'|([^\s"'`;|&()<>]+))/g
 
 const ADVICE_FOR_MAIN =
   'Take what the user says into account in how you run the group. Reply only if you are pinged by name or really needed, and do not mention it otherwise.'
@@ -36,10 +36,13 @@ const FOR_SHOUTS =
 type Origin = { from: string; key?: string | undefined; line?: number | undefined }
 type IsPerson = (post: Origin) => boolean
 
-function nameIn(command: string): string | undefined {
+async function nameIn($: EngineInterface, command: string): Promise<string | undefined> {
   if (!RUNS_SCRIPT.test(command)) return undefined
-  const found = SIGNED.exec(command)
-  return found?.[1] ?? found?.[2] ?? found?.[3]
+  for (const [, ...found] of command.matchAll(SIGNED)) {
+    const name = found.find(Boolean)
+    if (name && (await takeMark($, name))) return name
+  }
+  return undefined
 }
 
 async function signIn($: EngineInterface, loop: string, claimed: string): Promise<void> {
@@ -124,7 +127,7 @@ export async function noteFor(
 ): Promise<string | null> {
   const loop = agentId ?? 'main'
   const isMain = loop === 'main'
-  const claimed = nameIn(command)
+  const claimed = await nameIn($, command)
   if (claimed) await signIn($, loop, claimed)
   const name = claimed ?? (await readUsers($))[loop]
   if (!name || name === PERSON) return null
