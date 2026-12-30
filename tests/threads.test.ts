@@ -59,3 +59,21 @@ test('the line that names the port is no post, and the lines after it keep their
   expect(membersOf(events, 'Lantern').map(({ name }) => name)).toEqual(['Ann', 'Lantern'])
   expect(build(events)).toHaveLength(1)
 })
+
+test('an old board is read without its control characters, and keeps its keys', () => {
+  const question = { blocks: 'the\u001b[2J release', options: ['Yes\u202e', 'No'] }
+  const old = {
+    ...thread('Bugs'),
+    key: 'k\u0007',
+    title: 'Ow\u001bls',
+    text: 'one\r\ntwo',
+    question,
+  }
+  const [event] = parse(JSON.stringify(old), 0)
+  expect(event!.key).toBe('k\u0007')
+  expect(build([event!])[0]).toMatchObject({
+    title: 'Owls',
+    text: 'one\ntwo',
+    question: { blocks: 'the[2J release', options: ['Yes', 'No'] },
+  })
+})

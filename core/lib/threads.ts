@@ -1,4 +1,5 @@
 import type { Category, Member, Message, Thread } from '../../types'
+import { readClean } from '../../scripts/clean.mjs'
 import { nestedIn } from '../../scripts/nesting.mjs'
 import { placeIn } from '../../scripts/order.mjs'
 import { edited, pinsAfter } from '../../scripts/pins.mjs'
@@ -28,7 +29,7 @@ export type Place = { thread: Thread; post: Message }
 
 export function parse(line: string, index: number): Event[] {
   try {
-    const event = JSON.parse(line) as Event
+    const event = readClean(line) as Event
     return event.type === 'port' ? [] : [{ ...event, line: index + 1 }]
   } catch {
     return []

@@ -1,3 +1,4 @@
+import { clean } from '../../scripts/clean.mjs'
 import { allEmojis } from '../../scripts/emojis.mjs'
 import { MAX_TITLE } from '../../scripts/limits.mjs'
 import { isForAll } from '../../core/lib/names'
@@ -18,7 +19,7 @@ const WORDS: Record<string, string> = {
 
 const plain = (value: unknown) => {
   const emojis: Record<string, string> = allEmojis()
-  return String(value ?? '').replace(/:([a-z0-9_+-]+):/g, (code, name) =>
+  return clean(String(value ?? '')).replace(/:([a-z0-9_+-]+):/g, (code, name) =>
     Object.hasOwn(emojis, name) ? emojis[name]! : code,
   )
 }
@@ -37,7 +38,7 @@ export const hasWords = (command: string[]) => Object.hasOwn(WORDS, command[2] ?
 export function isWhatWasTyped(command: string[], line: Line): boolean {
   const [, , action = '', first, second] = command
   const all = (flag: string) =>
-    command.flatMap(one => (one.startsWith(`${flag}=`) ? [one.slice(flag.length + 1)] : []))
+    command.flatMap(one => (one.startsWith(`${flag}=`) ? [clean(one.slice(flag.length + 1))] : []))
   const [text = ''] = all('--text')
   const [title] = all('--title')
   const [section] = all('--section')
@@ -75,7 +76,7 @@ export function isWhatWasTyped(command: string[], line: Line): boolean {
         hasCaptions(line, all('--caption'))) &&
     (action !== 'reply' || line.thread === Number(first)) &&
     (action !== 'edit' || (line.thread === Number(first) && line.post === Number(second))) &&
-    (action !== 'new' || String(line.section).toLowerCase() === section?.toLowerCase()) &&
+    (action !== 'new' || clean(String(line.section)).toLowerCase() === section?.toLowerCase()) &&
     (action === 'shout' || isSameTitle) &&
     isSameText()
   )

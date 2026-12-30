@@ -1002,3 +1002,24 @@ test('what the mod kept in memory before there were ports still works', async ()
   )
   assert.match(sent[0].text, /Bo tagged you/)
 })
+
+test('control characters are left out of new posts and of what an old board shows', () => {
+  const folder = home()
+  const session = randomUUID()
+  const bulletin = (args, input) => run(folder, session, 'bulletin.mjs', args, input)
+  const file = join(folder, '.claude', 'bulletins', `${session}.jsonl`)
+  const events = () => readFileSync(file, 'utf8').trim().split('\n').map(JSON.parse)
+  const post = ['--from', 'A\u001bnn', '--section', 'no\u202etes', '--title', 'Ow\u0007ls']
+  bulletin(['new', ...post, '--text', '-'], 'caf\u00e9\u001b\r\n\ttwo 👩\u200d💻')
+  const [written] = events()
+  assert.deepEqual(
+    [written.from, written.section, written.title, written.text],
+    ['Ann', 'notes', 'Owls', 'caf\u00e9\n\ttwo 👩\u200d💻'],
+  )
+
+  const old = { type: 'thread', key: 'old', at: written.at, from: 'Bob', section: 'notes' }
+  const line = `${JSON.stringify({ ...old, title: 'Fo\u001bxes', text: 'red\u202e fox' })}\n`
+  writeFileSync(file, line)
+  assert.match(bulletin(['read', '1']), /#1 Foxes\n1\. Bob: red fox/)
+  assert.equal(readFileSync(file, 'utf8'), line)
+})
