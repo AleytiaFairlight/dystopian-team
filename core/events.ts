@@ -11,6 +11,10 @@ import { RUNS_SCRIPT } from './lib/names'
 import { readUsers } from './state'
 
 const LONGEST_MS = 600_000
+const SETTINGS =
+  /forum-teams["']?\/?["']?\.settings|\.settings["']?\/["']?coordinator|(?=[\s\S]*\bcoordinator-text\b)[\s\S]*--(?:from|key)\b/
+const IS_THEIRS =
+  'Only the user changes how their teams are run, on the settings page: /bulletin settings. To read it, run teams.mjs list.'
 const LONG_RUNS =
   /(?:bulletin\.mjs["']?|\$\{?\w+\}?["']?|(?<![\w-])([\w-]+)\s*\(\)\s*\{[\s\S]*\s\1)\s+(?:wait\b|lock\b[^\n]*--wait\b)/
 
@@ -23,6 +27,7 @@ export async function beforeTool(
   { agentId, command, reads }: Used & { reads: unknown[] },
 ): Promise<{ refused?: string; timeout?: number }> {
   const given = reads.filter(one => typeof one === 'string').join('\n')
+  if (SETTINGS.test(given)) return { refused: IS_THEIRS }
   const refused = agentId ? await keepOut($, agentId, given).catch(() => null) : null
   if (refused) return { refused }
   return RUNS_SCRIPT.test(command) && LONG_RUNS.test(command) ? { timeout: LONGEST_MS } : {}

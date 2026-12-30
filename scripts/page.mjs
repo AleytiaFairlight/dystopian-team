@@ -7,6 +7,7 @@ import { memoryParts, memoryView, mindForm } from './page/memory.mjs'
 import { peopleParts } from './page/people.mjs'
 import { profileViews } from './page/profiles.mjs'
 import { questionParts } from './page/questions.mjs'
+import { settingsViews } from './page/settings.mjs'
 import { membersView, teamParts, teamsView } from './page/teams.mjs'
 import { textParts } from './page/text.mjs'
 import { threadsView } from './page/threadlist.mjs'
@@ -21,6 +22,7 @@ const liveViews = forum => [
   ...staffForms(forum),
   memoryView(forum),
   mindForm(),
+  ...settingsViews(forum),
 ]
 
 export function pageOf(given) {

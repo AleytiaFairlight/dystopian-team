@@ -3,22 +3,15 @@ import { join } from 'node:path'
 
 import { counted, dateOf, escape, html, show } from './html.mjs'
 import { favicon, logo } from './logo.mjs'
-import { meButton, meDialog, phoneDialog, settingsButton, settingsDialog } from './me.mjs'
+import { meButton, meDialog } from './me.mjs'
 import { BELL, PENCIL, QUESTION } from './parts.mjs'
 import { editDialog, fileDialog, moveDialog, renameDialog } from './forms.mjs'
+import { THEMES, settingsButton } from './settings.mjs'
 import { labelDialog } from './teams.mjs'
 import { iconStyles } from './text.mjs'
 
 const LIMITS = { five_hour: '5 hours', seven_day: 'Week' }
 const LOW = 25
-const THEMES = [
-  ['', 'Classic'],
-  ['paper', 'Paper'],
-  ['midnight', 'Midnight'],
-  ['dystopia', 'Dystopia'],
-  ['terminal', 'Terminal'],
-]
-
 const read = name => readFileSync(join(import.meta.dirname, name), 'utf8')
 
 const styles = () => ['style.css', 'themes.css'].map(read).join('\n')
@@ -167,8 +160,6 @@ ${iconStyles(forum.icons).join('\n')}</style></head>`,
     answer,
     `${footer(forum)}</div>`,
     download ? meDialog() : '',
-    download ? settingsDialog(forum) : '',
-    download ? phoneDialog() : '',
     download ? labelDialog() : '',
     download ? moveDialog() : '',
     download ? renameDialog() : '',

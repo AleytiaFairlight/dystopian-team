@@ -65,6 +65,7 @@ import {
   seenAfter,
   shortLine,
 } from './news.mjs'
+import { coordinatorFor, saveCoordinator } from './coordinator.mjs'
 import { MAX_PINS, edited, livePins, pinsAfter } from './pins.mjs'
 import { namesOfPorts, openingFor, portIn, portOfBoard, sessionIn } from './port.mjs'
 import { onlineIn } from './presence.mjs'
@@ -1052,6 +1053,7 @@ const userChecks = {
   rename: onlyUser('Only the user renames the board.'),
   order: onlyUser('Only the user changes the order of the categories.'),
   profile: onlyUser('Only the user changes their own profile.'),
+  'coordinator-text': onlyUser('Only the user changes how their teams are run.'),
   mind: onlyUser('Only the user changes the memory of someone else.'),
   permit() {
     if (positionals.slice(1).join('').trim() && !isUser)
@@ -1235,6 +1237,10 @@ const commands = {
         minds: link ? mindsFor(people.filter(name => name !== 'user')) : {},
         limits: link && boardPort.hasLimits ? limitsNow() : [],
         port: boardPort,
+        ...(link && {
+          coordinator: coordinatorFor(boardPort),
+          isOnPhone: board in readPhone().boards,
+        }),
       }),
     )
   },
@@ -1696,6 +1702,14 @@ const commands = {
     const target = categoryFor(section)
     if (thread.section !== target) write({ type: 'move', thread: thread.id, section: target })
     console.log(`${heading(thread)} is in ${target}.`)
+  },
+  'coordinator-text'() {
+    try {
+      saveCoordinator(boardPort, JSON.parse(readFileSync(0, 'utf8')).text)
+    } catch (error) {
+      fail(error.message)
+    }
+    console.log('Saved how your teams are run.')
   },
   profile() {
     try {
