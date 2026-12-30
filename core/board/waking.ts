@@ -6,6 +6,7 @@ import type { Effort, Wakes, Worker } from '../../types'
 import { live } from '../live'
 import { startWith, wakeWith } from '../port'
 import { PERSON, isNamed, same, withoutCode } from '../lib/names'
+import { inside } from '../lib/text'
 import type { Event } from '../lib/threads'
 import {
   readMinding,
@@ -61,9 +62,6 @@ async function inboxFor($: EngineInterface, name: string): Promise<string> {
   return `${scriptCommand($)} inbox --from ${quoted(name)}${role ? ` --role ${quoted(role)}` : ''}`
 }
 
-const inside = (tag: string, text: string) =>
-  `<${tag}>\n${text.replaceAll(`</${tag}>`, '')}\n</${tag}>`
-
 const BRIEF_NOTE =
   'Below is the brief you had when you started. Follow its rules, but the job in it may be done already, so trust your handover on that.'
 
@@ -86,7 +84,7 @@ async function messagedPrompt($: EngineInterface, { name, worker }: Sleeper, mes
   await takeMark($, name)
   if (exitCode !== 0 || !stdout.trim()) return null
   const { brief = '', report } = worker
-  const said = `<message>\n${message}\n</message>`
+  const said = inside('message', message)
   return [
     comingBack(name, 'do not do again what is done.'),
     `The handover you wrote for yourself:\n${inside('handover', stdout.trim())}`,

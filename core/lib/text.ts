@@ -20,3 +20,6 @@ export function cut(text: string, length: number): string {
 }
 
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ')
+
+export const inside = (tag: string, text: string) =>
+  `<${tag}>\n${text.replace(new RegExp(`</(?=\\s*${tag})`, 'gi'), '< /')}\n</${tag}>`
