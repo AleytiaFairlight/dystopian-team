@@ -13,6 +13,8 @@ import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
 
 import { MAX_FILE_BYTES, fileAt, saveUpload } from './files.mjs'
 import { memesIn, pictureOf } from './memes.mjs'
@@ -58,6 +60,13 @@ const say = (response, status, text) =>
 const isHost = host => (run ? HOST.test(host ?? '') : HOSTS.includes(host))
 const isOrigin = ({ origin, host }) =>
   origin === `http://${host}` || (!!run && origin === `https://${host}`)
+const zipped = promisify(gzip)
+const takesGzip = ({ headers }) =>
+  (headers['accept-encoding'] ?? '').split(',').some(one => {
+    const [name, weight = 'q=1'] = one.split(';').map(part => part.trim())
+    return name === 'gzip' && Number(weight.slice(2)) > 0
+  })
+
 const mayOpen = ({ url, headers }) => {
   if (!run) return true
   const boards = boardsIn(headers.cookie)
@@ -319,7 +328,9 @@ const server = createServer((request, response) => {
   if (!board || !existsSync(join(FOLDER, `${board}.jsonl`)))
     return say(response, 404, "There's no bulletin here.")
   make([board, ...(isDownload ? [] : ['--link', `/${board}/download`])])
-    .then(stdout => {
+    .then(async stdout => {
+      const isPacked = !!run && takesGzip(request)
+      const body = isPacked ? await zipped(stdout, { level: 1 }) : stdout
       const name = `${
         /<title>([^<]*?) - /
           .exec(stdout)?.[1]
@@ -330,9 +341,11 @@ const server = createServer((request, response) => {
         .writeHead(200, {
           ...HEADERS,
           'content-type': 'text/html; charset=utf-8',
+          ...(run && { vary: 'accept-encoding' }),
+          ...(isPacked && { 'content-encoding': 'gzip' }),
           ...(isDownload && { 'content-disposition': `attachment; filename="${name}"` }),
         })
-        .end(stdout)
+        .end(body)
     })
     .catch(
       () =>
