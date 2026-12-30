@@ -1,10 +1,11 @@
 import { rmSync } from 'node:fs'
 
 import { refresh } from '../claude/hooks/board/board'
+import { drawFaces } from '../claude/hooks/board/people'
 import { readWeb } from '../claude/hooks/board/web'
 import { runCommand, sendOutbox } from '../claude/hooks/command'
 import { PERSON } from '../claude/hooks/lib/names'
-import { readWebKey, updateUsers } from '../claude/hooks/state'
+import { readFaces, readRoles, readWebKey, updateUsers } from '../claude/hooks/state'
 import { boardIdFor } from '../../scripts/ids.mjs'
 import { engineFor, forumFor, turn } from './engine'
 import type { Forum, Host } from './engine'
@@ -104,6 +105,11 @@ export function makePerson(context: Terminal) {
     isTaken: () => isTaken,
     isYours: (board: string) => new Set(trustedKeys(board, [publicKey, ...trusted])),
     stop: () => clearInterval(timer),
+    look: (root: string) =>
+      asForum(root, async $ => {
+        await drawFaces($)
+        return { faces: await readFaces($), roles: await readRoles($) }
+      }),
     async command(root: string, input: string) {
       const words = input.trim()
       const [, code] = /^allow\s+(\S+)$/.exec(words) ?? []

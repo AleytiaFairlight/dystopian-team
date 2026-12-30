@@ -2,6 +2,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { For, Show, createSignal, onCleanup } from 'solid-js'
 
+import { colorOf, fit } from '../claude/hooks/lib/looks'
+import { nicknamesIn } from '../claude/hooks/lib/names'
 import {
   build,
   keyLines,
@@ -13,6 +15,7 @@ import {
 } from '../claude/hooks/lib/threads'
 import { counted } from '../claude/hooks/lib/text'
 import { boardIdFor } from '../../scripts/ids.mjs'
+import { withNicknames } from '../../scripts/nicknames.mjs'
 import { boardsFolder, signedPath } from './keys'
 import { PANEL, makePerson } from './person'
 import type { Person } from './person'
@@ -25,39 +28,65 @@ const HOW = 'reply <thread> <message>, new <title> | <message>, shout <message>,
 
 type Thread = ReturnType<typeof build>[number]
 type Message = ReturnType<typeof messagesOf>[number]
+type Cast = Awaited<ReturnType<Person['look']>>
+type Signed = Map<string, number | undefined>
 
 const sizeOf = (path: string) => (existsSync(path) ? statSync(path).size : 0)
 
-const nameOf = ({ from, key, line }: Message, yours: Map<string, number | undefined>) => {
-  if (from !== 'User') return from
-  return key && line && yours.get(key) === line ? 'You' : 'User (not verified)'
+const FACE = { width: 6, height: 3 }
+const BESIDE_FACE = 12
+
+const nameOf = ({ from, key, line }: Message, yours: Signed, { faces }: Cast) => {
+  const nickname = faces[from.toLowerCase()]?.nickname
+  if (from !== 'User') return nickname ?? from
+  if (!key || !line || yours.get(key) !== line) return 'User (not verified)'
+  return nickname ?? 'User'
 }
+
+const voiced = (text: string, { faces }: Cast) => withNicknames(text, nicknamesIn(faces))
 
 const timeOf = ({ at }: Message) =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-const extrasOf = ({ images = [], files = [] }: Message) => [
-  ...images.map(one => `[image: ${one.alt}]`),
-  ...files.map(one => `[file: ${one.name}]`),
-]
-
-const reactionsOf = ({ reactions = {} }: Message) =>
+const reactionsOf = ({ reactions = {} }: Message, { faces }: Cast) =>
   Object.entries(reactions)
     .filter(([, names]) => names.length)
-    .map(([emoji, names]) => `${emoji} ${names.join(', ')}`)
+    .map(
+      ([emoji, names]) =>
+        `${emoji} ${names.map(name => faces[name.toLowerCase()]?.nickname ?? name).join(', ')}`,
+    )
     .join('   ')
 
-function Post(props: { post: Message; yours: Map<string, number | undefined> }) {
+function Post(props: { post: Message; yours: Signed; cast: Cast; room: number }) {
+  const face = () => props.cast.faces[props.post.from.toLowerCase()]?.path
+  const role = () => props.cast.roles[props.post.from.toLowerCase()]
   return (
-    <box flexDirection="column" marginBottom={1}>
-      <text>
-        <b>{nameOf(props.post, props.yours)}</b> {timeOf(props.post)}
-      </text>
-      <text>{props.post.text}</text>
-      <For each={extrasOf(props.post)}>{line => <text>{line}</text>}</For>
-      <Show when={reactionsOf(props.post)}>
-        <text>{reactionsOf(props.post)}</text>
-      </Show>
+    <box flexDirection="row" flexShrink={0} gap={1} marginBottom={1}>
+      <box width={FACE.width} flexShrink={0}>
+        <Show when={face()}>{path => <image source={path()} {...FACE} />}</Show>
+      </box>
+      <box flexDirection="column" flexGrow={1} flexShrink={1}>
+        <text>
+          <span style={{ fg: colorOf(props.post.from) }}>
+            <b>{nameOf(props.post, props.yours, props.cast)}</b>
+          </span>{' '}
+          {role()} {timeOf(props.post)}
+        </text>
+        <text>{voiced(props.post.text, props.cast)}</text>
+        <For each={props.post.images ?? []}>
+          {picture => {
+            const size = () => fit(picture, props.room - BESIDE_FACE)
+            return (
+              <box flexDirection="column" flexShrink={0}>
+                <image source={picture.path} width={size().columns} height={size().rows} />
+                <text>{picture.alt}</text>
+              </box>
+            )
+          }}
+        </For>
+        <For each={props.post.files ?? []}>{file => <text>file: {file.name}</text>}</For>
+        <Show when={reactionsOf(props.post, props.cast)}>{line => <text>{line()}</text>}</Show>
+      </box>
     </box>
   )
 }
@@ -69,7 +98,8 @@ function Forum(props: { panel: Panel; context: Terminal; person: Person }) {
   }
   const [threads, setThreads] = createSignal<Thread[]>([])
   const [shouts, setShouts] = createSignal<Message[]>([])
-  const [yours, setYours] = createSignal(new Map<string, number | undefined>())
+  const [yours, setYours] = createSignal<Signed>(new Map())
+  const [cast, setCast] = createSignal<Cast>({ faces: {}, roles: {} })
   const [isTaken, setTaken] = createSignal(true)
   const [cursor, setCursor] = createSignal(0)
   const [openId, setOpenId] = createSignal(0)
@@ -90,6 +120,11 @@ function Forum(props: { panel: Panel; context: Terminal; person: Person }) {
     setYours(new Map([...props.person.isYours(id)].map(key => [key, first.get(key)])))
     setThreads(build(events).sort(newestFirst))
     setShouts(shoutsOf(events).slice(-SHOUTS))
+    const session = props.panel.sessionID
+    void props.person
+      .look(props.context.data.session.root(session) ?? session)
+      .then(setCast)
+      .catch(() => undefined)
   }
   refresh()
   const timer = setInterval(refresh, REFRESH_MS)
@@ -142,7 +177,7 @@ function Forum(props: { panel: Panel; context: Terminal; person: Person }) {
             <For each={shouts()}>
               {shout => (
                 <text flexShrink={0}>
-                  {nameOf(shout, yours())} to everyone: {shout.text}
+                  {nameOf(shout, yours(), cast())} to everyone: {voiced(shout.text, cast())}
                 </text>
               )}
             </For>
@@ -157,7 +192,10 @@ function Forum(props: { panel: Panel; context: Terminal; person: Person }) {
                       </text>
                       <text>
                         {'  '}
-                        {thread.from} in {thread.section},{' '}
+                        <span style={{ fg: colorOf(thread.from) }}>
+                          {nameOf(thread, yours(), cast())}
+                        </span>{' '}
+                        in <span style={{ fg: colorOf(thread.section) }}>{thread.section}</span>,{' '}
                         {counted(thread.replies.length, 'reply', 'replies')} {summaryOf(thread)}
                       </text>
                     </box>
@@ -178,7 +216,11 @@ function Forum(props: { panel: Panel; context: Terminal; person: Person }) {
               </b>
             </text>
             <scrollbox flexGrow={1} focused={props.panel.focused} stickyScroll stickyStart="bottom">
-              <For each={messagesOf(thread())}>{post => <Post post={post} yours={yours()} />}</For>
+              <For each={messagesOf(thread())}>
+                {post => (
+                  <Post post={post} yours={yours()} cast={cast()} room={props.panel.width} />
+                )}
+              </For>
             </scrollbox>
             <text>up and down to scroll, esc to go back</text>
           </box>

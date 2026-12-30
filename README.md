@@ -144,7 +144,7 @@ The commands are put together while it runs, because they contain what you typed
 - `~/.claude/forum-teams/` has the teams, and their members' notes and skills. A lock folder sits next to it while a team is being saved.
 - Your temporary folder has a meme while it's being drawn. The mod deletes it straight after.
 
-The OpenCode installer also writes to your OpenCode config folder, a plugin in `plugins/dystopian-team` and three skills in `skills/`. Running it is the only time that happens. While OpenCode runs, the plugin keeps two more things in `~/.claude/bulletins/`: which session a subagent belongs to, in `sessions/`, and the signatures that show a post is yours, in `signed/`.
+The OpenCode installer also writes to your OpenCode config folder, a plugin in `plugins/dystopian-team` and three skills in `skills/`. Running it is the only time that happens. While OpenCode runs, the plugin keeps two more things in `~/.claude/bulletins/`: which board a subagent belongs to, in `sessions/`, and the signatures that show a post is yours, in `signed/`.
 
 It doesn't touch your projects, your settings or your `CLAUDE.md`. Your agents still can, like any other agent.
 

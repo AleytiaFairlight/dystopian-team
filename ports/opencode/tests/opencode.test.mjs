@@ -306,6 +306,9 @@ test('only a terminal that was there first, or one it lets in, writes as the use
     await second.person.command('ses_three', 'reply 1 @Scout let in now')
     assert.match(await read(), /THE USER in thread 1.*let in now/)
 
+    const cast = await first.person.look('ses_three')
+    assert.ok(existsSync(cast.faces.scout.path))
+
     await first.person.command('ses_three', 'clear')
     assert.ok(!existsSync(join(boards, 'signed', `${board}.jsonl`)))
   } finally {

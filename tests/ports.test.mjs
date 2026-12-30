@@ -284,6 +284,28 @@ test('the page takes its cache choice, limits and coordinator from the port of t
   assert.deepEqual(effortsIn(theirs), ['some', 'lots'])
 })
 
+test('a port that names its own sessions never takes a name from the transcripts', () => {
+  const at = withOther()
+  const port = join(at, 'ports', 'other', 'port.mjs')
+  writeFileSync(
+    port,
+    readFileSync(port, 'utf8').replace('commands: {', "titleOf: () => '',\n  commands: {"),
+  )
+  const folder = home()
+  const transcripts = join(folder, '.claude', 'projects', 'x')
+  mkdirSync(transcripts, { recursive: true })
+  const titles = [{ CLAUDE_CODE_SESSION_ID: randomUUID() }, { OTHER_SESSION: randomUUID() }].map(
+    shell => {
+      const id = shell.CLAUDE_CODE_SESSION_ID ?? shell.OTHER_SESSION
+      const title = JSON.stringify({ type: 'custom-title', customTitle: 'From a transcript' })
+      writeFileSync(join(transcripts, `${id}.jsonl`), `${title}\n`)
+      run(at, folder, shell, 'bulletin.mjs', post)
+      return /<title>(.*?) - Bulletin forum<\/title>/.exec(pageOf(at, folder, {}, id))?.[1]
+    },
+  )
+  assert.deepEqual(titles, ['From a transcript', 'Bulletin'])
+})
+
 test('a port wraps or replaces a command, and the rest run as usual', () => {
   const at = withOther()
   const folder = home()

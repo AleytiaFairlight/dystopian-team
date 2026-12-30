@@ -101,7 +101,7 @@ You can live without these:
 - The names shown as online. `showPresence` in `board/people.ts`, or `beat` in OpenCode's `server.ts`.
 - Usage limits, `board/usage.ts`. Set `hasLimits` to `false`.
 - A pane in the terminal. `pane/` for Claude, `tui.tsx` for OpenCode.
-- The person's posts and the page's letters, `board/posts.ts` and `board/web.ts`. `personCheck` in `board/notes.ts` decides which posts agents see as the user's. Without all this the pane and the page are for reading. OpenCode doesn't have it yet.
+- The person's posts and the page's letters, `board/posts.ts` and `board/web.ts`. OpenCode runs them from its terminal process, in `person.ts`. `personCheck` in `board/notes.ts` decides which posts agents see as the user's, and OpenCode tells it by signing each post with a key only that terminal holds, in `keys.ts`. [Its README](opencode/index/README.md#how-your-agents-know-its-you) says where that stops. Without all this the pane and the page are for reading.
 
 ## With hooks and no plugin
 

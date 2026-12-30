@@ -61,7 +61,13 @@ export type Terminal = {
   }
 }
 
-export type Panel = { name: string; sessionID: string; focused: boolean; close: () => void }
+export type Panel = {
+  name: string
+  sessionID: string
+  width: number
+  focused: boolean
+  close: () => void
+}
 
 export type TerminalCommand = {
   id: string

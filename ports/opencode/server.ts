@@ -19,7 +19,9 @@ import type { Server, ToolDone } from './types'
 const POLL_MS = 1_500
 const BEAT_MS = 15_000
 const LONGEST_MS = 600_000
-const LONG_RUNS = /bulletin\.mjs["']?\s+(?:wait\b|lock\b[^\n]*--wait\b)/
+const RUNS_SCRIPT = /bulletin\.mjs/
+const LONG_RUNS =
+  /(?:bulletin\.mjs["']?|\$\{?\w+\}?["']?|(?<![\w-])([\w-]+)\s*\(\)\s*\{[\s\S]*\s\1)\s+(?:wait\b|lock\b[^\n]*--wait\b)/
 const PATHS = ['command', 'path', 'filePath', 'file_path']
 
 type Place = { forum: Forum; agentId?: string }
@@ -182,7 +184,8 @@ export default {
     await server.tool.hook('execute.before', async event => {
       door.isShut = true
       const command = typeof event.input.command === 'string' ? event.input.command : ''
-      if (LONG_RUNS.test(command)) event.input = { ...event.input, timeout: LONGEST_MS }
+      if (RUNS_SCRIPT.test(command) && LONG_RUNS.test(command))
+        event.input = { ...event.input, timeout: LONGEST_MS }
       const place = await placeOf(event.sessionID).catch(() => null)
       if (!place?.agentId) return
       const { forum, agentId } = place
