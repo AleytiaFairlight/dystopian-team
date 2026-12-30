@@ -10,16 +10,14 @@ const saveRead = () => localStorage.setItem(READ, JSON.stringify(readUpTo))
 
 const unreadPosts = () => {
   const { until, threads: read } = readUpTo
-  const others = [...document.querySelectorAll('.post:not([data-own])')].map(node => ({
-    node,
-    thread: node.closest('.view').id,
-  }))
+  const threadOf = node => node.closest('.view').id
+  const others = [...document.querySelectorAll('.post:not([data-own])')]
   return Map.groupBy(
-    others.filter(({ node, thread }) => {
+    others.filter(node => {
       const { at } = node.dataset
-      return at > until && at > (read[thread] ?? '')
+      return at > until && at > (read[threadOf(node)] ?? '')
     }),
-    ({ thread }) => thread,
+    threadOf,
   )
 }
 
@@ -27,13 +25,10 @@ const drawUnread = () => {
   const unread = unreadPosts()
 
   for (const one of document.querySelectorAll('[data-holds]')) {
-    const inside = one.dataset.holds.split(' ').flatMap(id => unread.get(`thread-${id}`) ?? [])
-    const badge = one.querySelector('.new-posts')
-    one.classList.toggle('unread', inside.length > 0)
-    one.dataset.unread = inside.length
-    badge.hidden = !inside.length
-    badge.textContent = `${inside.length} new`
-    if (badge.nodeName === 'A' && inside.length) badge.href = `#${inside[0].node.id}`
+    const ids = one.dataset.holds.split(' ')
+    const count = ids.reduce((sum, id) => sum + (unread.get(`thread-${id}`)?.length ?? 0), 0)
+    one.classList.toggle('unread', count > 0)
+    one.dataset.unread = count
   }
 
   newThreads.hidden = !unread.size

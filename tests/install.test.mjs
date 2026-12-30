@@ -530,7 +530,6 @@ test('the page lists every thread, and folders know which threads they hold', ()
       ['2', 'done'],
     ],
   )
-  assert.match(live, /<caption data-holds="1 2">/)
   assert.match(live, /data-posts="2" data-people="2" data-title="First"/)
   assert.match(live, /<a href="#members">Show all members<\/a>/)
   assert.match(live, /<button[^>]*data-show="unread"/)

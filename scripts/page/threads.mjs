@@ -16,10 +16,8 @@ const MARKS = {
 
 export const holds = inside => `data-holds="${inside.map(({ id }) => id).join(' ')}"`
 
-const NEW_POSTS = '<b class="new-posts" hidden></b>'
-
-const caption = (label, inside, about, tools) =>
-  html`<caption ${holds(inside)}>${tools}${escape(label)} ${NEW_POSTS}${about && html`<span>${escape(about)}</span>`}</caption>`
+const caption = (label, about, tools) =>
+  html`<caption>${tools}${escape(label)}${about && html`<span>${escape(about)}</span>`}</caption>`
 
 const folderIcon = (look = '') => {
   const [label, mark] = MARKS[look] ?? []
@@ -106,8 +104,7 @@ export function threadParts({ threads, user, download }) {
     <td class="icon">${folderIcon(looksOf(thread)[0])}</td>
     <td>
       ${solved(thread)}
-      <a class="title" href="#thread-${thread.id}">${escape(thread.title)}</a> 
-      <a class="new-posts" title="Go to the first one you haven't read" hidden></a>
+      <a class="title" href="#thread-${thread.id}">${escape(thread.title)}</a>
       <div class="small">
         Started by ${user(thread.from)}, ${dateOf(thread.at)}${place}${clip(imagesIn(postsOf(thread)))}
       </div>
@@ -124,7 +121,7 @@ export function threadParts({ threads, user, download }) {
 
   const listing = (id, name, inside, about, isHome, tools) => html`
     <table class="box" id="box-${id}">
-      ${caption(name, inside, about, tools)}
+      ${caption(name, about, tools)}
       <thead>
         <tr>
           <th scope="col" colspan="2">Thread / Thread starter</th>
@@ -147,10 +144,14 @@ export function forumViews(forum) {
   const { user, inline, lastPost, listing, folderOf, legend } = forum
   const { parentOf, inSections, aboutOf, subsOf, within, isFolder, tops } = forum.places
   const used = download ? tops : tops.filter(name => within(name).length)
+  const canOrder = used.length > 1 || used.some(name => subsOf(name).length > 1)
+  const orderButton =
+    '<button type="button" class="button order-mode own" aria-pressed="false">Change order</button>'
   const startsIn = (parent = '') =>
     download &&
     html`
       <p class="starts">
+        ${!parent && canOrder && orderButton}
         <a class="button" href="#category" data-parent="${escape(parent)}">New category</a>
         <a class="button" href="#new">New thread</a>
       </p>
@@ -158,10 +159,9 @@ export function forumViews(forum) {
 
   const folderRow = (id, label, inside, about, tools) => html`
     <tr ${holds(inside)}>
-      <td class="icon">${folderOf(inside)}</td>
+      <td class="icon">${folderOf(inside)}${tools}</td>
       <td>
-        ${tools}
-        <a class="title" href="#${id}">${escape(label)}</a> ${NEW_POSTS}
+        <a class="title" href="#${id}">${escape(label)}</a>
         ${about && html`<div class="small">${escape(about)}</div>`}
       </td>
       <td class="number">${inside.length}</td>
@@ -171,7 +171,7 @@ export function forumViews(forum) {
 
   const folder = name => html`
     <table class="box" id="box-in-${slug(name)}">
-      ${caption(name, within(name), aboutOf(name), download && shifts(name, used))}
+      ${caption(name, aboutOf(name), download && shifts(name, used))}
       <thead>
         <tr>
           <th scope="col" colspan="2">Subcategory</th>
