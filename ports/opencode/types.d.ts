@@ -42,7 +42,23 @@ type Forums = {
   people: (given: { board: string }) => Promise<People>
 }
 
+type Colour = object | string
+
+export type Theme = {
+  text: {
+    base: Colour
+    muted: Colour
+    feedback: Record<'info' | 'success' | 'warning' | 'error', { base: Colour }>
+  }
+  background: {
+    raised: { high: Colour; max: Colour }
+    action: { primary: { focused: Colour; hovered: Colour } }
+  }
+}
+
 export type Terminal = {
+  theme: Theme
+  renderer: { nativeScene: object }
   client: {
     rpc: (definition: object) => Forums
     session: {
@@ -76,7 +92,7 @@ export type TerminalCommand = {
   title: string
   bind?: string
   slash?: { name: string; arguments?: boolean }
-  run: (input?: string) => void | false
+  run: (input?: string) => unknown
 }
 
 export type Server = {

@@ -16,6 +16,7 @@ import { sendToLatest } from '../../core/board/messages'
 import { live } from '../../core/live'
 import { start } from '../../core/port'
 import { boardIdFor } from '../../scripts/ids.mjs'
+import { ELEMENTS } from './elements'
 import { boardsFolder } from './keys'
 import { PORT } from './port.mjs'
 import type { Session } from './types'
@@ -28,6 +29,9 @@ export type Host = {
   toast: (message: string) => void
   open: () => void
   ran: (command: string[]) => void
+  focus?: (key: string) => void
+  scroll?: (key: string) => void
+  changed?: () => void
 }
 
 export type Forum = {
@@ -40,6 +44,7 @@ export type Forum = {
 type Ran = { exitCode: number; stdout: string; stderr: string }
 
 const ROOT = join(import.meta.dirname, '../..')
+const PICTURES = { TERM: 'xterm-kitty', TMUX: undefined } as Record<string, string | undefined>
 const BLANK = structuredClone(live)
 
 export const forumFor = (board: string): Forum => ({
@@ -73,15 +78,16 @@ export const startWith = (send: Host['send']) =>
   })
 
 let queue: Promise<unknown> = Promise.resolve()
+let current: Forum | undefined
 
 export function turn<Value>(forum: Forum, work: () => Promise<Value>): Promise<Value> {
-  const next = queue.then(async () => {
-    Object.assign(live, forum.live)
-    try {
-      return await work()
-    } finally {
-      forum.live = { ...live }
+  const next = queue.then(() => {
+    if (current !== forum) {
+      if (current) current.live = { ...live }
+      Object.assign(live, forum.live)
+      current = forum
     }
+    return work()
   })
   queue = next.catch(() => undefined)
   return next
@@ -151,9 +157,23 @@ export const runScript = (name: string) => run(['node', join(ROOT, 'scripts', `$
 
 export function engineFor(host: Host, forum: Forum): EngineInterface {
   const engine = {
-    state: forum.state,
+    state: {
+      has: (key: string) => forum.state.has(key),
+      get: (key: string) => forum.state.get(key),
+      set: (key: string, value: unknown) => {
+        const isSame = forum.state.get(key) === value
+        forum.state.set(key, value)
+        if (!isSame) host.changed?.()
+      },
+    },
     plugin: { root: ROOT },
-    env: { get: async (name: string) => (name === 'HOME' ? homedir() : process.env[name]) },
+    clock: { sleep: (ms: number) => new Promise(done => setTimeout(done, ms)) },
+    env: {
+      get: async (name: string) => {
+        if (name === 'HOME') return homedir()
+        return name in PICTURES ? PICTURES[name] : process.env[name]
+      },
+    },
     fs: {
       exists: async (path: string) => existsSync(path),
       read: async (path: string) => readFileSync(path, 'utf8'),
@@ -181,8 +201,11 @@ export function engineFor(host: Host, forum: Forum): EngineInterface {
       list: async () => [...forum.agents.values()].map(agent => ({ ...agent, tokenCount: 0 })),
     },
     ui: {
+      resolve: () => ELEMENTS,
       toast: (message: string) => host.toast(message),
       open: async () => host.open(),
+      focus: async ({ key }: { key: string }) => host.focus?.(key),
+      scroll: async ({ to }: { to: { key: string } }) => host.scroll?.(to.key),
     },
     prompt: { submit: ({ text }: { text: string }) => host.prompt(text) },
   }

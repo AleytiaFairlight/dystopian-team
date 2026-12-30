@@ -1,17 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
-import { resetShout, shoutKey } from '../../../../core/board/compose'
-import { shoutAsPerson } from '../../../../core/board/posts'
-import { suggest } from '../../../../core/board/suggest'
-import { clock } from '../../../../core/lib/text'
-import { live } from '../../../../core/live'
-import {
-  readIsShoutOpen,
-  readShouting,
-  readShouts,
-  readTagging,
-  updateIsShoutOpen,
-} from '../../../../core/state'
+import { resetShout, shoutKey } from '../board/compose'
+import { shoutAsPerson } from '../board/posts'
+import { suggest } from '../board/suggest'
+import { clock } from '../lib/text'
+import { live } from '../live'
+import { readIsShoutOpen, readShouting, readShouts, readTagging, updateIsShoutOpen } from '../state'
 import { Tags } from './parts'
 import type { PaneInput } from './view'
 
@@ -53,6 +47,7 @@ export async function Shoutbox($: EngineInterface, e: PaneInput) {
     if (isOpen) await resetShout($, live.draft)
     await updateIsShoutOpen($, () => !isOpen)
   }
+  const input = isOpen && (await ShoutInput($, e, shouts.length))
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
       <Button key="shout-toggle" plain onPress={toggle}>
@@ -70,7 +65,7 @@ export async function Shoutbox($: EngineInterface, e: PaneInput) {
             {one.text}
           </Text>
         ))}
-      {isOpen && (await ShoutInput($, e, shouts.length))}
+      {input}
       {isOpen && tags && Tags($, e, tags)}
     </Box>
   )

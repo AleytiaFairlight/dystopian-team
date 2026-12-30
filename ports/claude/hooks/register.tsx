@@ -4,17 +4,16 @@ import { join, refresh } from '../../../core/board/board'
 import { holdBack } from '../../../core/board/memory'
 import { passReportOn, sendToLatest } from '../../../core/board/messages'
 import { updateServers } from '../../../core/board/scripts'
-import { pickTag } from '../../../core/board/suggest'
+import { tagKey } from '../../../core/board/suggest'
 import { saveLimits } from '../../../core/board/usage'
 import { settingsFor, wasAsked } from '../../../core/board/waking'
 import { saveBrief } from '../../../core/board/workers'
 import { DESCRIPTION, runCommand } from '../../../core/command'
 import { POLL_MS, afterTool, beforeTool, pollForAgents, pollForPerson } from '../../../core/events'
 import { start } from '../../../core/port'
-import { readTagging, updateTagging } from '../../../core/state'
 import { PORT } from '../port.mjs'
 import { applyCache } from './cache'
-import { Pane } from './pane/pane'
+import { Pane } from '../../../core/pane/pane'
 import { startByShortName } from './start'
 
 const ON_BOARD = /bulletin/i
@@ -94,16 +93,7 @@ export const register: Register = on => {
   })
 
   on('ui.key', { requestId: 'bulletin', key: /^(tab|return|up|down)$/ }, async ($, e, next) => {
-    const now = await readTagging($)
-    const chosen = now?.members[now.index]
-    if (!now || !chosen || e.shift || e.ctrl) return next(e)
-    if (e.key === 'up' || e.key === 'down') {
-      const step = e.key === 'down' ? 1 : now.members.length - 1
-      const index = (now.index + step) % now.members.length
-      await updateTagging($, () => ({ ...now, index }))
-      return {}
-    }
-    void pickTag($, chosen).catch(() => $.ui.toast("Couldn't fill in the name."))
+    if (e.shift || e.ctrl || !(await tagKey($, e.key))) return next(e)
     return {}
   })
 

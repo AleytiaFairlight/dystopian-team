@@ -19,6 +19,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
+import { clean, cleanAll, readClean } from './clean.mjs'
 import { GENDERS, glanceFace, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
 import { dropUpload, hrefOf, keepFile, MAX_FILES, sizeOf, uploadAt } from './files.mjs'
 import { freeLock, isLong, locksIn, takeLock } from './locks.mjs'
@@ -190,7 +191,14 @@ const readArgs = () => {
   }
 }
 
-const { values, positionals } = readArgs()
+const typed = readArgs()
+const values = {
+  ...cleanAll(typed.values),
+  image: typed.values.image,
+  file: typed.values.file,
+  upload: typed.values.upload,
+}
+const positionals = cleanAll(typed.positionals)
 
 if (values.help) {
   console.log(USAGE)
@@ -239,7 +247,7 @@ const {
   threads: isRounds,
 } = values
 const [given] = attached
-const text = typedText === '-' ? readFileSync(0, 'utf8').trim() : typedText
+const text = typedText === '-' ? clean(readFileSync(0, 'utf8')).trim() : typedText
 const session = values.session ?? sessionIn(process.env)
 if (!/^[0-9a-f-]{36}$/.test(session)) fail(USAGE)
 
@@ -336,8 +344,10 @@ const nameInTranscripts = () =>
     .map(({ path }) => titleIn(path))
     .find(Boolean)
 
-const sessionName = () =>
-  boardPort.titleOf ? boardPort.titleOf(board) || undefined : nameInTranscripts()
+const sessionName = () => {
+  const found = boardPort.titleOf ? boardPort.titleOf(board) : nameInTranscripts()
+  return clean(found ?? '') || undefined
+}
 
 const load = () => {
   let name = ''
@@ -350,7 +360,7 @@ const load = () => {
   const changes = []
   const lines = (existsSync(file) ? readFileSync(file, 'utf8') : '').split('\n').filter(Boolean)
   lines.forEach((line, index) => {
-    const event = { ...JSON.parse(line), line: index + 1 }
+    const event = { ...readClean(line), line: index + 1 }
     const thread = threads[event.thread - 1]
 
     if (event.type === 'member') {
@@ -1722,7 +1732,7 @@ const commands = {
   profile() {
     try {
       const nicknames = Object.values(teammates()).flatMap(one => one.nickname ?? [])
-      savePerson(folder, JSON.parse(typedProfile ?? ''), [...membersHere(), ...nicknames])
+      savePerson(folder, cleanAll(JSON.parse(typedProfile ?? '')), [...membersHere(), ...nicknames])
     } catch (error) {
       fail(error.message)
     }
@@ -1883,7 +1893,7 @@ const commands = {
       skill,
       about: says,
       text: said,
-    } = JSON.parse(readFileSync(0, 'utf8'))
+    } = cleanAll(JSON.parse(readFileSync(0, 'utf8')))
     const folder = mindOf(calledHere(name) ?? fail(`There is no member called ${name}.`))
 
     const acts = {

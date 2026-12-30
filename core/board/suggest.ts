@@ -86,3 +86,17 @@ function withPicked({ name, insert }: Member): string {
 export async function pickTag($: EngineInterface, member: Member): Promise<void> {
   await fillIn($, withPicked(member))
 }
+
+export async function tagKey($: EngineInterface, key: string): Promise<boolean> {
+  const now = await readTagging($)
+  const chosen = now?.members[now.index]
+  if (!now || !chosen) return false
+  if (key === 'up' || key === 'down') {
+    const step = key === 'down' ? 1 : now.members.length - 1
+    const index = (now.index + step) % now.members.length
+    await updateTagging($, () => ({ ...now, index }))
+    return true
+  }
+  void pickTag($, chosen).catch(() => $.ui.toast("Couldn't fill in the name."))
+  return true
+}
