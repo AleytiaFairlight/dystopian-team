@@ -73,6 +73,7 @@ const OTHER = `export const PORT = {
   longestWait: 50,
   models: ['big', 'small'],
   modelHelp: 'Ask for big or small.',
+  coordinator: 'Run it like a ship.',
   efforts: ['some', 'lots'],
   promotesTo: 'big',
   agentCache: [],
@@ -85,7 +86,7 @@ const OTHER = `export const PORT = {
     },
     shouts: () => console.log('replaced'),
     ...Object.fromEntries(
-      ['shout', 'phone', 'rename', 'order', 'profile', 'mind', 'permit', 'edit', 'pin', 'unpin'].map(
+      ['shout', 'phone', 'rename', 'order', 'profile', 'mind', 'permit', 'edit', 'pin', 'unpin', 'coordinator-text'].map(
         name => [name, given => console.log('port: ' + Object.values(given.values).join())],
       ),
     ),
@@ -279,12 +280,12 @@ test('the page takes its cache choice, limits and coordinator from the port of t
 
   const mine = pageOf(at, folder, {}, claude)
   assert.match(mine, /class="usage"/)
-  assert.match(mine, /<div class="cache-choice" >/)
+  assert.match(mine, /What waking an agent costs/)
   assert.match(mine, /<option value="short">5 minutes<\/option>/)
 
   const theirs = pageOf(at, folder, {}, other)
   assert.doesNotMatch(theirs, /class="usage"/)
-  assert.match(theirs, /<div class="cache-choice" hidden>/)
+  assert.doesNotMatch(theirs, /What waking an agent costs/)
   assert.equal(modelsIn(theirs), 'big small')
   assert.deepEqual(effortsIn(theirs), ['some', 'lots'])
 })
@@ -360,6 +361,7 @@ test('what only the user can do is refused before a port hears of it', () => {
     ['edit', '1', '2', '--text', 'x'],
     ['pin', '1', '1', '--replaces', '2'],
     ['unpin', '1', '2'],
+    ['coordinator-text'],
   ]
   const before = boardOf(folder, id)
   for (const given of tries) {
@@ -420,7 +422,8 @@ test('a port changes a team command, and says how to choose models', () => {
   )
   team(['hire', 'Rome'], { ...member, name: 'Bo', agent: 'general' })
   assert.match(team(['show', 'Rome']), /"name": "Bo"/)
-  assert.match(team(['list']), /Choosing models: Ask for big or small\.$/)
+  assert.match(team(['list']), /Choosing models: Ask for big or small\.\n\nHow to run a team/)
+  assert.match(team(['list']), /Run it like a ship\.$/)
   assert.match(run(root, folder, {}, 'teams.mjs', ['list']), /the `Agent` tool accepts/)
 })
 

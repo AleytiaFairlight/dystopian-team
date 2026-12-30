@@ -123,6 +123,7 @@ export type Port = {
   longestWait: number
   models: string[]
   modelHelp: string
+  coordinator?: string
   efforts: string[]
   promotesTo: string
   agentCache: { id: string; label: string }[]

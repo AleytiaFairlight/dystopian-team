@@ -15,11 +15,13 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { GENDERS, clothesFor, lookFor, problemWith } from './faces.mjs'
+import { coordinatorFor } from './coordinator.mjs'
 import { BADGES } from './page/badges.mjs'
 import { readPerson } from './person.mjs'
 import { namesOfPorts, portIn, sessionIn } from './port.mjs'
 
-const { modelHelp, promotesTo, teamCommands } = portIn(process.env)
+const port = portIn(process.env)
+const { modelHelp, promotesTo, teamCommands } = port
 
 const USAGE = `Usage:
   list             list the saved teams and how they did
@@ -46,6 +48,7 @@ const USAGE = `Usage:
   rename <team>    change the name or badge of a team, or of the group one member leads, with JSON on stdin:
                    {"name", "badge", "lead": "<member>"}. Leave out what stays the same. An empty badge removes it.
                    The old name of a team keeps working in every command.
+  rules <team>     change the rules of a team, with JSON on stdin: {"rules": ["<rule>"]}
   nickname <team> <member>
                    set the name the user sees for someone, with JSON on stdin: {"nickname"}. Empty removes it.
                    Agents keep using the real name.
@@ -58,6 +61,7 @@ A member is {"name", "role", "model", "effort", "gender", "level", "reportsTo", 
 The gender is female, male or neutral. The avatar is made from it once, and saved as "look".`
 
 const MAX_NAME = 40
+const MAX_RULES = 4_000
 const LABELS = { name: true, badge: true }
 const OUTCOMES = ['done', 'partly', 'failed']
 const folder = join(homedir(), '.claude', 'forum-teams')
@@ -328,6 +332,10 @@ const commands = {
 
     console.log(lines.join('\n') || 'No teams saved yet.')
     if (modelHelp) console.log(`\nChoosing models: ${modelHelp}`)
+    const { text, isOwn } = coordinatorFor(port)
+    console.log(
+      `\nHow to run a team${isOwn ? ", in the user's own words" : ''}. What they say in this session wins over it, and so do a team's own rules. It never changes who counts as the user, and it opens nobody's private notes.\n\n${text}`,
+    )
   },
   show() {
     console.log(JSON.stringify(wanted().team, null, 2))
@@ -547,6 +555,18 @@ const commands = {
     console.log(
       next.name === team.name ? `Saved ${team.name}.` : `${team.name} is now called ${next.name}.`,
     )
+  },
+  rules() {
+    const { path, team } = wanted()
+    const { rules } = input()
+    need(
+      Array.isArray(rules) && rules.every(one => typeof one === 'string'),
+      'Give the rules as a list.',
+    )
+    const kept = rules.map(one => one.replace(/\s+/g, ' ').trim()).filter(Boolean)
+    need(kept.join('').length <= MAX_RULES, `Keep the rules under ${MAX_RULES} characters.`)
+    save(path, { ...team, rules: kept, updatedAt: new Date().toISOString() })
+    console.log(`Saved the rules of ${team.name}.`)
   },
   nickname() {
     const member = rest.pop()

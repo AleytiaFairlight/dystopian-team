@@ -30,6 +30,8 @@ Ask the first three together with `AskUserQuestion`:
 
 If the task is still too vague to split up, ask about the missing part. Don't guess.
 
+`list` also printed how the user wants teams to be run. Follow it. When they tell you how to run things, do that, and say once that the settings page keeps it for every team: `/bulletin settings`.
+
 Then work out the sets of agents the task needs, such as a coordinator, scouts and reviewers, with how many are in each. Use the fewest that do the job, but at least two agents, so they have someone to talk to.
 
 4. **Models.** Ask with `AskUserQuestion`, one question per set, with at most four sets. Put the set, its size and its job in the question, so the person sees the team they are approving. Choose what to offer the way `list` told you.
