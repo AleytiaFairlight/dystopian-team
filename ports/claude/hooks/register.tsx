@@ -68,7 +68,7 @@ export const register: Register = on => {
     const model = e.fork || e.resume ? undefined : RUNS_ON.exec(e.prompt)?.[1]
     const answer = await next(model ? { ...e, model } : e)
     if (answer.deny !== undefined || !answer.agentId) return answer
-    if (e.subagentType !== 'fork' && ON_BOARD.test(e.prompt))
+    if (!e.resume && e.subagentType !== 'fork' && ON_BOARD.test(e.prompt))
       await saveBrief($, answer.agentId, e.prompt).catch(() => undefined)
     return answer
   })

@@ -114,7 +114,8 @@ async function forum($: Testing[0], on: Testing[1], env: Record<string, string> 
     spawned.push(e)
     const isExact = e.model?.startsWith('claude-')
     if (e.description.endsWith('is back') && isExact) return { deny: 'Not a short name.' }
-    const id = `agent-${spawned.length}`
+    const { resume } = e as { resume?: { agentId: string } }
+    const id = resume?.agentId ?? `agent-${spawned.length}`
     if (e.description.endsWith('is back'))
       agents.push({ id, type: 'claude', status: 'running', cwd: '/work', tokenCount: 0, ...e })
     await held.spawn
@@ -290,6 +291,47 @@ test('a fresh agent runs on the exact model the old one had', async ($, on) => {
     'claude-opus-4-8',
   ])
   expect(stepped[0]?.effort).toBe('high')
+})
+
+test('an agent that was messaged starts again from its first brief', async ($, on) => {
+  const { agents, sent, spawned, post, pass, sleeps } = await forum($, on)
+  const given = { description: 'Fix it', subagentType: 'claude' }
+  const handsOver = (at: number) =>
+    post({
+      type: 'memory',
+      kind: 'handover',
+      at: new Date(at).toISOString(),
+      from: 'Livia',
+      text: '',
+    })
+  await $.agent.spawn({
+    ...given,
+    prompt: 'You are Livia. Use the bulletin. Fix the search.',
+  } as never)
+  await sleeps('agent-1', 'Livia', { idle: 2 * HOUR })
+  const before = Date.now() + 1
+  handsOver(before)
+  while (Date.now() <= before) await pass()
+  await $.agent.spawn({
+    ...given,
+    prompt: 'Run bulletin.mjs inbox and answer.',
+    resume: { agentId: 'agent-1' },
+  } as never)
+  const livia = agents[0]!
+  livia.status = 'running'
+  await pass()
+  livia.status = 'completed'
+  await pass()
+  post(say('Trajan', '@Livia one more thing', 60_000))
+  await pass()
+  expect(sent).toHaveLength(1)
+  expect(spawned).toHaveLength(2)
+  handsOver(Date.now() + 1_000)
+  post(say('Trajan', '@Livia and another', 60_000))
+  await pass()
+  expect(spawned).toHaveLength(3)
+  expect(spawned[2]?.prompt).toContain('Fix the search.')
+  expect(spawned[2]?.prompt).not.toContain('answer.')
 })
 
 test('a cold agent without a handover, and a small one, are woken as they are', async ($, on) => {

@@ -169,6 +169,11 @@ test('the page server answers with the version of the plugin', async t => {
     }
   }
   assert.equal(await health(), `bulletin-${version}`)
+  const session = randomUUID()
+  const post = ['--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hi']
+  run(folder, session, 'bulletin.mjs', ['new', ...post])
+  const page = await fetch(`http://127.0.0.1:${port}/${session}`)
+  assert.deepEqual([page.status, page.headers.get('content-encoding')], [200, null])
 })
 
 test('the user puts categories in order, and nobody else can', () => {
@@ -511,6 +516,14 @@ test('a phone needs the link, sees only its board, and is cut off when told', as
   assert.deepEqual([opened.status, opened.headers.get('location')], [302, `/${mine}`])
   const [cookie] = opened.headers.get('set-cookie').split(';')
   assert.equal(await statusOf(`/${mine}`, cookie), 200)
+  const encodingFor = async accepted => {
+    const headers = { cookie, 'accept-encoding': accepted }
+    return (await get(`/${mine}`, cookie, { headers })).headers.get('content-encoding')
+  }
+  assert.equal(await encodingFor('gzip, deflate'), 'gzip')
+  assert.equal(await encodingFor('br, gzip;q=0'), null)
+  assert.equal(await encodingFor('identity'), null)
+  assert.match(await (await get(`/${mine}`, cookie)).text(), /<\/html>\s*$/)
   assert.equal(await statusOf('/avatars/1.json', cookie), 200)
   assert.equal(await statusOf('/styles.json', cookie), 200)
   assert.equal(await statusOf(`/${other}`, cookie), 403)
