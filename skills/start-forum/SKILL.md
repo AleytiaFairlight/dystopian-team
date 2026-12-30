@@ -32,7 +32,7 @@ If the task is still too vague to split up, ask about the missing part. Don't gu
 
 Then work out the sets of agents the task needs, such as a coordinator, scouts and reviewers, with how many are in each. Use the fewest that do the job, but at least two agents, so they have someone to talk to.
 
-4. **Models.** Ask with `AskUserQuestion`, one question per set, with at most four sets. Put the set, its size and its job in the question, so the person sees the team they are approving. Offer the models the `Agent` tool accepts, with the one you recommend first. If they want an exact version, save that, and add `Runs on: <model>` to the brief, on a line of its own.
+4. **Models.** Ask with `AskUserQuestion`, one question per set, with at most four sets. Put the set, its size and its job in the question, so the person sees the team they are approving. Choose what to offer the way `list` told you.
 
 The answers are the go-ahead. Start without asking for another confirmation, unless they change the plan.
 

@@ -2,7 +2,7 @@ import type { AgentInfo, EngineInterface } from 'claude-code'
 
 import type { Portrait } from '../../types'
 import { live } from '../live'
-import { MAIN } from '../lib/names'
+import { port } from '../port'
 import { readRoles, readUsers, updateFaces, updateOnline } from '../state'
 import { boardsFolder, claudeFolder, currentBoard } from './files'
 import { runBulletin } from './scripts'
@@ -17,9 +17,9 @@ let isDrawing = false
 export async function coordinators($: EngineInterface): Promise<string[]> {
   const { main } = await readUsers($)
   const roles = await readRoles($)
-  if (main) return [MAIN, main]
+  if (main) return [port.name, main]
   const named = live.members.map(({ name }) => name)
-  return [MAIN, ...named.filter(name => roles[name.toLowerCase()] === 'coordinator')]
+  return [port.name, ...named.filter(name => roles[name.toLowerCase()] === 'coordinator')]
 }
 
 export async function showPresence(

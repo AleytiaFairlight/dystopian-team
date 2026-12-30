@@ -1,0 +1,59 @@
+import type { AgentInfo, EngineInterface } from 'claude-code'
+
+import { refresh } from './board/board'
+import { keepOut, nudgeFor, skillNudgeFor } from './board/memory'
+import { sentNote } from './board/messages'
+import { noteFor } from './board/notes'
+import { drawFaces, showPresence } from './board/people'
+import { wakeSleepers } from './board/waking'
+import { readWeb } from './board/web'
+import { sendOutbox } from './command'
+import { RUNS_SCRIPT } from './lib/names'
+import { readUsers } from './state'
+
+const LONGEST_MS = 600_000
+const LONG_RUNS =
+  /(?:bulletin\.mjs["']?|\$\{?\w+\}?["']?|(?<![\w-])([\w-]+)\s*\(\)\s*\{[\s\S]*\s\1)\s+(?:wait\b|lock\b[^\n]*--wait\b)/
+
+export const POLL_MS = 1_500
+
+type Used = { agentId?: string | undefined; command: string; to?: string | undefined }
+
+export async function beforeTool(
+  $: EngineInterface,
+  { agentId, command, reads }: Used & { reads: unknown[] },
+): Promise<{ refused?: string; timeout?: number }> {
+  const given = reads.filter(one => typeof one === 'string').join('\n')
+  const refused = agentId ? await keepOut($, agentId, given).catch(() => null) : null
+  if (refused) return { refused }
+  return RUNS_SCRIPT.test(command) && LONG_RUNS.test(command) ? { timeout: LONGEST_MS } : {}
+}
+
+export async function afterTool(
+  $: EngineInterface,
+  { agentId, command, to }: Used,
+): Promise<string[]> {
+  const note = await noteFor($, agentId, command).catch(() => null)
+  const loop = agentId ?? 'main'
+  const name = (await readUsers($))[loop]
+  const nudge = name ? await nudgeFor($, loop, name).catch(() => null) : null
+  const skillNudge = await skillNudgeFor($, loop, command).catch(() => null)
+  const sent = to ? sentNote({ to, agentId }) : null
+  return [sent, note, nudge, skillNudge].filter(one => one !== null)
+}
+
+export async function pollForPerson($: EngineInterface): Promise<void> {
+  await refresh($)
+  await sendOutbox($)
+  await readWeb($)
+}
+
+export async function pollForAgents(
+  $: EngineInterface,
+  agents: readonly AgentInfo[],
+): Promise<void> {
+  await refresh($)
+  await showPresence($, agents)
+  await drawFaces($)
+  await wakeSleepers($, agents)
+}

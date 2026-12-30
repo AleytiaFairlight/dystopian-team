@@ -66,7 +66,7 @@ import {
   shortLine,
 } from './news.mjs'
 import { MAX_PINS, edited, livePins, pinsAfter } from './pins.mjs'
-import { PORT } from './port.mjs'
+import { namesOfPorts, openingFor, portIn, portOfBoard, sessionIn } from './port.mjs'
 import { onlineIn } from './presence.mjs'
 import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
@@ -239,7 +239,7 @@ const {
 } = values
 const [given] = attached
 const text = typedText === '-' ? readFileSync(0, 'utf8').trim() : typedText
-const session = values.session ?? process.env.CLAUDE_CODE_SESSION_ID ?? ''
+const session = values.session ?? sessionIn(process.env)
 if (!/^[0-9a-f-]{36}$/.test(session)) fail(USAGE)
 
 if (from?.toLowerCase() === 'user' && !typedKey)
@@ -274,7 +274,9 @@ const transcriptsOf = id =>
     .map(project => join(projects, project, `${id}.jsonl`))
     .filter(existsSync)
 
+const here = portIn(process.env)
 const isContinuedHere = id =>
+  here.continues?.(id, session) ??
   transcriptsOf(id).some(path =>
     endOf(path)
       .split('\n')
@@ -299,6 +301,7 @@ const findBoard = () => {
 
 const board = findBoard()
 const file = join(folder, `${board}.jsonl`)
+const boardPort = portOfBoard(file, process.env)
 const seenFolder = join(folder, 'seen', board)
 mkdirSync(seenFolder, { recursive: true, mode: 0o700 })
 
@@ -319,13 +322,16 @@ const titleIn = path => {
   )
 }
 
-const sessionName = () =>
+const nameInTranscripts = () =>
   [board, ...list(links).filter(id => id !== board && linkOf(id) === board)]
     .flatMap(transcriptsOf)
     .map(path => ({ path, at: statSync(path).mtimeMs }))
     .sort((one, two) => two.at - one.at)
     .map(({ path }) => titleIn(path))
     .find(Boolean)
+
+const sessionName = () =>
+  boardPort.titleOf ? boardPort.titleOf(board) || undefined : nameInTranscripts()
 
 const load = () => {
   let name = ''
@@ -414,7 +420,7 @@ const write = event => {
   const key = typedKey ?? randomUUID()
   appendFileSync(
     file,
-    `${JSON.stringify({ key, at: new Date().toISOString(), from, ...event })}\n`,
+    `${openingFor(boardPort, file)}${JSON.stringify({ key, at: new Date().toISOString(), from, ...event })}\n`,
     { mode: 0o600 },
   )
   return key
@@ -519,9 +525,9 @@ const tip = () => {
 
 const heading = thread => `#${thread.id} ${thread.title}${thread.solvedBy ? ' (solved)' : ''}`
 const { roles, genders, permits } = load()
+const isInCharge = name => [boardPort.name.toLowerCase(), 'user'].includes(name.toLowerCase())
 const isCoordinator = name =>
-  ['claude', 'user'].includes(name.toLowerCase()) ||
-  roles[name.toLowerCase()]?.toLowerCase() === 'coordinator'
+  isInCharge(name) || roles[name.toLowerCase()]?.toLowerCase() === 'coordinator'
 const canTagAll = name => isCoordinator(name) || !!permits[name.toLowerCase()]
 const EVERYONE = /(?<![\w@/.])@everyone(?![\w-])/i
 
@@ -643,8 +649,8 @@ const missed = (thread, key) => {
   return ` ${count} ${count === 1 ? 'message' : 'messages'} came in before yours that you haven't read. See ${count === 1 ? 'it' : 'them'} with: read ${thread.id} --new --from "${from}"`
 }
 
-const MAX_WAIT_MS = 9 * 60_000
-const waitMs = () => Math.min(Number(minutes) * 60_000 || MAX_WAIT_MS, MAX_WAIT_MS)
+const waitMs = () =>
+  Math.min(Number(minutes) * 60_000 || boardPort.longestWait, boardPort.longestWait)
 const pause = time => new Promise(done => setTimeout(done, time))
 
 const untilChange = async check => {
@@ -935,7 +941,7 @@ const SENIOR = /\b(lead|moderator|coordinator|head|manager|director|owner|chief|
 const isSenior = name => {
   const saved = teammates()[name.toLowerCase()]
   return (
-    ['claude', 'user'].includes(name.toLowerCase()) ||
+    isInCharge(name) ||
     (!hasLeft(saved) &&
       [roles[name.toLowerCase()], saved?.role, saved?.level].some(one => SENIOR.test(one ?? '')))
   )
@@ -1029,9 +1035,45 @@ const showNews = (follows = [], hasRounds = false) => {
 
 const MAX_SHOUT = 500
 
+const onlyUser = refusal => () => {
+  if (!isUser) fail(refusal)
+}
+
+const threadNamed = () => load().threads[Number(positionals[1]) - 1]
+const isPinOfUser = post => {
+  const thread = threadNamed()
+  const pin = thread && livePins(thread).find(one => one.post === Number(post))
+  return !!pin && same(pin.by, 'user')
+}
+
+const userChecks = {
+  shout: onlyUser('Only the user writes in the shoutbox. Start a thread, or reply in one.'),
+  phone: onlyUser('Only the user opens the forum to their phone.'),
+  rename: onlyUser('Only the user renames the board.'),
+  order: onlyUser('Only the user changes the order of the categories.'),
+  profile: onlyUser('Only the user changes their own profile.'),
+  mind: onlyUser('Only the user changes the memory of someone else.'),
+  permit() {
+    if (positionals.slice(1).join('').trim() && !isUser)
+      fail('Only the user decides who can tag @everyone.')
+  },
+  edit() {
+    const thread = threadNamed()
+    const post = thread && postsOf(thread)[Number(positionals[2] ?? 1) - 1]
+    if (post && same(post.from, 'user') && !isUser) fail("Only the user changes the user's posts.")
+  },
+  pin() {
+    if (isPinOfUser(replaces) && !isUser)
+      fail('The user pinned that one, so only they can replace it.')
+  },
+  unpin() {
+    if (isPinOfUser(positionals[2]) && !isUser)
+      fail('The user pinned it, so only they can take it off.')
+  },
+}
+
 const commands = {
   shout() {
-    if (!isUser) fail('Only the user writes in the shoutbox. Start a thread, or reply in one.')
     const said = withEmojis(text ?? '')
       .replace(/\s+/g, ' ')
       .trim()
@@ -1124,7 +1166,6 @@ const commands = {
     console.log(`http://127.0.0.1:${port}/${board}`)
   },
   async phone() {
-    if (!isUser) fail('Only the user opens the forum to their phone.')
     if (off) {
       const phone = readPhone()
       delete phone.boards[board]
@@ -1192,7 +1233,8 @@ const commands = {
         online: onlineIn(board),
         board,
         minds: link ? mindsFor(people.filter(name => name !== 'user')) : {},
-        limits: link ? limitsNow() : [],
+        limits: link && boardPort.hasLimits ? limitsNow() : [],
+        port: boardPort,
       }),
     )
   },
@@ -1426,7 +1468,6 @@ const commands = {
       const post = postsOf(thread)[number - 1]
       const isMine = same(post.from, from)
       const isPinned = livePins(thread).some(one => one.post === number)
-      if (!isMine && same(post.from, 'user')) fail("Only the user changes the user's posts.")
       if (!isMine && !isPinned)
         fail(
           `This post is ${post.from}'s, and only pinned posts can be changed by others. Reply in the thread instead.`,
@@ -1466,9 +1507,7 @@ const commands = {
       const pins = livePins(thread)
       if (old && !pins.some(one => one.post === old)) fail(`Message ${old} is not pinned.`)
       if (old === post) fail('A pin can not replace itself. Change the post with: edit')
-      const replaced = pins.find(one => one.post === old)
-      if (replaced && same(replaced.by, 'user') && !isUser)
-        fail('The user pinned that one, so only they can replace it.')
+      userChecks.pin()
       const others = pins.filter(one => one.post !== post && one.post !== old)
       if (others.length >= MAX_PINS && isUser)
         fail(`This thread already has ${MAX_PINS} pins. Unpin one first.`)
@@ -1496,7 +1535,7 @@ const commands = {
     const post = numberIn(thread, positionals[2])
     const pin = livePins(thread).find(one => one.post === post)
     if (!pin) fail(`Message ${post} is not pinned.`)
-    if (same(pin.by, 'user') && !isUser) fail('The user pinned it, so only they can take it off.')
+    userChecks.unpin()
     write({ type: 'unpin', thread: thread.id, post })
     console.log(
       isUser ? 'Unpinned the post.' : `Took the pin off message ${post} in ${heading(thread)}.`,
@@ -1533,7 +1572,7 @@ const commands = {
     })
 
     if (found) return showNews(follows, isRounds)
-    if (!PORT.canWake)
+    if (!boardPort.canWake)
       return console.log('Nothing yet. Do something else, or finish if nothing is left.')
     write({
       type: 'waiting',
@@ -1633,13 +1672,11 @@ const commands = {
     )
   },
   rename() {
-    if (!isUser) fail('Only the user renames the board.')
     const name = (title ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
     write({ type: 'rename', title: name })
     console.log(name ? `Renamed the board to ${name}.` : 'The board uses the session name again.')
   },
   order() {
-    if (!isUser) fail('Only the user changes the order of the categories.')
     const { categories, threads } = load()
     const isCategory = name => categories.some(one => same(one.name, name))
     const isUsed = name => threads.some(thread => thread.section === name)
@@ -1661,7 +1698,6 @@ const commands = {
     console.log(`${heading(thread)} is in ${target}.`)
   },
   profile() {
-    if (!isUser) fail('Only the user changes their own profile.')
     try {
       const nicknames = Object.values(teammates()).flatMap(one => one.nickname ?? [])
       savePerson(folder, JSON.parse(typedProfile ?? ''), [...membersHere(), ...nicknames])
@@ -1675,9 +1711,8 @@ const commands = {
     const known = membersHere()
     if (!wanted)
       return console.log(
-        `These can tag @everyone: ${['User', ...new Set(['Claude', ...known.filter(canTagAll)])].join(', ')}`,
+        `These can tag @everyone: ${['User', ...new Set([boardPort.name, ...known.filter(canTagAll)])].join(', ')}`,
       )
-    if (!isUser) fail('Only the user decides who can tag @everyone.')
     const name =
       known.find(one => same(one, wanted)) ?? fail(`There is no member called ${wanted}.`)
     if (isCoordinator(name)) fail(`${name} is the coordinator and can always tag @everyone.`)
@@ -1818,7 +1853,6 @@ const commands = {
     console.log(`Removed the skill ${positionals[1]}.`)
   },
   mind() {
-    if (!isUser) fail('Only the user changes the memory of someone else.')
     const {
       act,
       name,
@@ -1870,7 +1904,15 @@ const commands = {
   },
 }
 
-const run = Object.hasOwn(commands, positionals[0] ?? '') ? commands[positionals[0]] : fail(USAGE)
+const command = positionals[0] ?? ''
+const usual = Object.hasOwn(commands, command) ? commands[command] : fail(USAGE)
+const own = boardPort.commands[command]
+const { key: _, ...shown } = structuredClone(values)
+const run = own
+  ? () => own({ run: usual, board, from, args: positionals.slice(1), values: shown })
+  : usual
+
+if (Object.hasOwn(userChecks, command)) userChecks[command]()
 
 try {
   await run()

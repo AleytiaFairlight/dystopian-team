@@ -79,6 +79,7 @@ export type Worker = {
   brief?: string
   type?: string
   model?: string
+  runsOn?: string
   effort?: Effort
   address?: string
   cwd?: string
@@ -89,6 +90,7 @@ export type Worker = {
   lastAt?: number
   keepsMs?: number
   askedAt?: number
+  replacedBy?: string
 }
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | number
@@ -98,6 +100,39 @@ export type Wakes = { line: number; at: number[] }
 export type Member = { name: string; role?: string; insert?: string }
 
 export type Tagging = { members: Member[]; index: number }
+
+export type Command = (given: {
+  run: () => unknown
+  board: string
+  from: string | undefined
+  args: string[]
+  values: Record<string, unknown>
+}) => unknown
+
+export type TeamCommand = (given: {
+  run: () => unknown
+  args: string[]
+  input: () => unknown
+}) => unknown
+
+export type Port = {
+  id: string
+  name: string
+  canWake: boolean
+  hasLimits: boolean
+  longestWait: number
+  models: string[]
+  modelHelp: string
+  efforts: string[]
+  promotesTo: string
+  agentCache: { id: string; label: string }[]
+  cacheNote: string
+  sessionIn: (env: Record<string, string | undefined>) => string
+  titleOf?: (session: string) => string | undefined
+  continues?: (before: string, now: string) => boolean
+  commands: Record<string, Command>
+  teamCommands: Record<string, TeamCommand>
+}
 
 declare module 'claude-code' {
   interface PluginState {

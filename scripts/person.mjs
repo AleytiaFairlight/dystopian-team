@@ -12,11 +12,11 @@ import {
   problemWith,
   styleOf,
 } from './faces.mjs'
-import { PORT } from './port.mjs'
+import { cacheChoices, namesOfPorts } from './port.mjs'
 
 const LONGEST_NAME = 24
 const NAME = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N} ._'-]*[\p{L}\p{M}\p{N}.])?$/u
-const TAKEN = ['claude', 'everyone']
+const TAKEN = [...namesOfPorts(), 'everyone']
 const HEADWEAR = ['cap', 'headphones', 'bandana', 'crown']
 const PREVIEW_SCALE = 4
 const STYLE_NAMES = {
@@ -48,7 +48,7 @@ const firstAvatar = () => {
   return looksFor(seed, 0)[[...seed].reduce((sum, one) => sum + one.codePointAt(0), 0) % 16]
 }
 
-const CACHES = PORT.agentCache.map(({ id }) => id)
+const CACHES = cacheChoices.map(({ id }) => id)
 
 export const isCacheFixed = folder => {
   try {
@@ -193,7 +193,7 @@ export function stylesFor(folder) {
     style: person.style,
     hidesTeams: person.hidesTeams,
     agentCache: person.agentCache,
-    caches: PORT.agentCache,
+    caches: cacheChoices,
     isCacheFixed: isCacheFixed(folder),
     styles: FACE_STYLES.map(id => ({
       id,
