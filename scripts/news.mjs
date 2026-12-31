@@ -13,9 +13,15 @@ const postsOf = thread => [thread, ...thread.replies]
 
 export const withoutCode = text => text.replace(/```[\s\S]*?```|`[^`\n]*`/g, '')
 
-export const isNamed = (text, name) => {
-  const exact = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(?<![\\p{L}\\p{N}])@${exact}(?![-_]?[\\p{L}\\p{N}])`, 'iu').test(text)
+const exactly = name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+export const isNamed = (text, name) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])@${exactly(name)}(?![-_]?[\\p{L}\\p{N}])`, 'iu').test(text)
+
+export const isSpokenTo = (text, name) => {
+  const exact = exactly(name)
+  const said = `(?:^|[.!?\\n]\\s*)${exact}[,:]|, ${exact}(?=[.!?]|\\s*$)`
+  return new RegExp(said, 'iu').test(withoutCode(text))
 }
 
 const saved = text => {

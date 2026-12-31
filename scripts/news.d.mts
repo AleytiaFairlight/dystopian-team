@@ -27,6 +27,7 @@ export const SHOWN: number
 export const SHOWN_IF_TAGGED: number
 export function withoutCode(text: string): string
 export function isNamed(text: string, name: string): boolean
+export function isSpokenTo(text: string, name: string): boolean
 export function recordFrom(text: string, first: string): Seen
 export function newsFor(given: {
   name: string
