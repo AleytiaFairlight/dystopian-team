@@ -5,11 +5,12 @@ import { LOCKED, NOT_EDITABLE, crumbs } from './parts.mjs'
 import { slug } from './people.mjs'
 
 const KINDS = Object.keys(SECTIONS)
+const NEW_SKILL = '## When to use\n\n\n## Steps\n\n\n## Pitfalls\n\n\n## Check\n'
 const EMPTY_ROW = '<tr><td>Nothing here yet.</td></tr>'
 
 const linesOf = (kind, lines) => lines.filter(({ section }) => section === kind)
 
-const changeButtons = (name, what, more = '') => {
+export const changeButtons = (name, what, more = '') => {
   const data = escape(JSON.stringify({ name, ...what }))
   return html`
     <span class="mind-tools">
@@ -172,6 +173,26 @@ export function memoryParts({ board, byId, download, minds, user, shown, format 
     `
   }
 
+  const teamSkills = team => {
+    const line = skill => html`
+      <details id="skill-team-${slug(team.slug)}-${skill.name}">
+        <summary><b>${escape(skill.name)}</b> ${escape(skill.about)}</summary>
+        <div class="text">
+          ${format(skill.body)}
+          <div class="mind-line small">
+            <div>${skill.updated && `Updated ${dateOf(skill.updated)}`}</div>
+            ${changeButtons(team.name, { team: team.slug, skill: skill.name, about: skill.about, text: skill.body, label: 'Skill' })}
+          </div>
+        </div>
+      </details>
+    `
+    const start = { name: team.name, team: team.slug, isNew: true, text: NEW_SKILL }
+    return html`
+      ${team.skills.length > 0 && html`<div class="skills">${team.skills.map(line)}</div>`}
+      <p><a class="button mind-edit" href="#mind" data-mind="${escape(JSON.stringify(start))}">Add a skill</a></p>
+    `
+  }
+
   const skillsBox = (name, skills) => {
     const list = skills.length
       ? skills.map(skill => skillDetails(name, skill))
@@ -196,7 +217,7 @@ export function memoryParts({ board, byId, download, minds, user, shown, format 
     ]
   }
 
-  return { memo, keptLine, handoverLine, sessionsOf, mindPanes }
+  return { memo, keptLine, handoverLine, sessionsOf, mindPanes, teamSkills }
 }
 
 export function memoryView(forum) {
@@ -317,6 +338,7 @@ export const mindForm = () => html`
     <div class="box answer own">
       <h3>Edit</h3>
       <div class="form">
+        <label class="mind-called">Name<input type="text" maxlength="40" placeholder="small-letters-and-dashes" autocomplete="off"></label>
         <label class="mind-about">When to use it<input type="text" maxlength="${MAX_TEXT}"></label>
         <label><span class="mind-label"></span><textarea></textarea></label>
         <div class="send">

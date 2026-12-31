@@ -9,10 +9,12 @@ import {
   dropDialog,
   editDialog,
   fileDialog,
+  levelsIn,
   moveDialog,
   quotePick,
   renameDialog,
 } from './forms.mjs'
+import { backDialog, mateDialog } from './mates.mjs'
 import { THEMES, settingsButton } from './settings.mjs'
 import { labelDialog } from './teams.mjs'
 import { iconStyles } from './text.mjs'
@@ -23,7 +25,7 @@ const read = name => readFileSync(join(import.meta.dirname, name), 'utf8')
 
 const styles = () => ['style.css', 'themes.css'].map(read).join('\n')
 
-const ALWAYS = ['theme', 'search', 'paging', 'relations', 'members', 'threads']
+const ALWAYS = ['theme', 'search', 'paging', 'relations', 'members', 'threads', 'attachments']
 
 const LIVE = [
   'hash',
@@ -35,12 +37,14 @@ const LIVE = [
   'post',
   'quotes',
   'staff',
+  'mates',
   'categories',
   'rename',
   'edits',
   'labels',
   'shouts',
   'memory',
+  'shared',
   'questions',
   'alerts',
   'unread',
@@ -182,6 +186,8 @@ ${iconStyles(forum.icons).join('\n')}</style></head>`,
     download ? renameDialog() : '',
     download ? editDialog() : '',
     download ? fileDialog() : '',
+    download ? mateDialog({ levels: levelsIn(forum), efforts: port.efforts }) : '',
+    download ? backDialog() : '',
     download ? '<div class="popups" role="status"></div>' : '',
     `<script>${scripts(!!download)}</script></body></html>`,
   ]

@@ -73,6 +73,7 @@ const update = async () => {
   drawPanes()
   drawMembers()
   drawOrder()
+  drawAttachments()
   drawSettings()
   drawPhone()
   drawWeb()

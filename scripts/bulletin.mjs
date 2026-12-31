@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
   appendFileSync,
@@ -13,10 +14,11 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import {
@@ -30,7 +32,20 @@ import {
 } from './categories.mjs'
 import { clean, cleanAll, readClean } from './clean.mjs'
 import { GENDERS, glanceFace, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
-import { dropUpload, hrefOf, keepFile, MAX_FILES, sizeOf, uploadAt } from './files.mjs'
+import {
+  dropUpload,
+  headOf,
+  hrefOf,
+  keepFile,
+  MAX_FILES,
+  postedAt,
+  share,
+  sharedHref,
+  sharedIn,
+  sizeOf,
+  unshare,
+  uploadAt,
+} from './files.mjs'
 import { freeLock, isLong, locksIn, takeLock } from './locks.mjs'
 import {
   MAX_HANDOVER,
@@ -146,6 +161,13 @@ const USAGE = `Usage:
   skill-save <skill> --from <you> --about "<when to use it>" --file <file>
                                                                    create or update a skill of yours, from a Markdown file
   skill-drop <skill> --from <you>                                  remove a skill of yours
+                                                                   add --team "<team>" to skills, skill, skill-save and skill-drop for a
+                                                                   skill the whole team shares. Only the coordinator removes those
+  rules --from <you> [--text <text>]                               the rules of your group. Whoever leads one changes its rules with
+                                                                   --text, one per line and all of them again. --text "" clears them
+  files --from <you>                                               the files your team keeps for every session, with their paths
+  file-save --from <you> --file <file>                             keep a file for the whole team, in every session
+  file-drop <name> --from <you>                                    remove one. Only for the coordinator
   page                                                             serve the forum as a web page on this computer, and print its address
   html                                                             print the whole forum as one HTML file
   stats [--since <time>]                                           count what everyone did, as JSON
@@ -190,10 +212,11 @@ const names = [
   'replaces',
   'version',
   'minutes',
+  'team',
 ]
 
 const flags = ['json', 'off', 'sessions', 'help', 'new', 'wait', 'threads']
-const lists = ['image', 'alt', 'caption', 'option', 'file', 'upload']
+const lists = ['image', 'alt', 'caption', 'option', 'file', 'upload', 'posted']
 
 const readArgs = () => {
   try {
@@ -216,6 +239,7 @@ const values = {
   image: typed.values.image,
   file: typed.values.file,
   upload: typed.values.upload,
+  posted: typed.values.posted,
 }
 const positionals = cleanAll(typed.positionals)
 
@@ -255,12 +279,14 @@ const {
   option = [],
   file: attached = [],
   upload = [],
+  posted = [],
   blocks,
   last,
   final,
   replaces,
   version,
   minutes,
+  team: teamName,
   new: isUnread,
   wait: isWaiting,
   threads: isRounds,
@@ -798,7 +824,8 @@ const loadTeam = name => {
   }
 }
 
-const hasLeft = one => ['retired', 'fired'].includes(one?.status)
+const hasLeft = one => ['retired', 'fired', 'moved'].includes(one?.status)
+const nameOfTeam = slug => readTeam(`${slug}.json`)[0]?.name ?? slug
 const startedHere = team =>
   (team.runs ?? [])
     .filter(run => run.session && linkOf(run.session) === board)
@@ -817,7 +844,9 @@ const teamsHere = () =>
       theme: team.theme,
       rules: team.rules ?? [],
       members: (team.members ?? []).filter(one => !hasLeft(one)),
-      former: (team.members ?? []).filter(hasLeft),
+      former: (team.members ?? [])
+        .filter(hasLeft)
+        .map(one => (one.movedTo ? { ...one, movedTo: nameOfTeam(one.movedTo) } : one)),
       openings: team.openings ?? [],
       runs: team.runs ?? [],
       at: startedHere(team),
@@ -825,23 +854,66 @@ const teamsHere = () =>
     .filter(team => team.at)
     .sort((one, two) => one.at.localeCompare(two.at))
 
-const teammates = () =>
-  Object.fromEntries(
-    teamsHere().flatMap(team =>
-      [...team.former, ...team.members].map(one => [one.name.toLowerCase(), one]),
-    ),
-  )
-
-const teamOf = name => {
+const teammates = () => {
   const teams = teamsHere()
-  return (
-    teams.findLast(one =>
-      [...one.members, ...one.former].some(member => same(member.name, name)),
-    ) ?? teams.at(-1)
+  return Object.fromEntries(
+    [...teams.flatMap(team => team.former), ...teams.flatMap(team => team.members)].map(one => [
+      one.name.toLowerCase(),
+      one,
+    ]),
   )
 }
 
-const mindOf = name => folderOf(name, teamOf(name)?.slug, board)
+const teamOf = name => {
+  const teams = teamsHere()
+  const hasThem = all => all.some(member => same(member.name, name))
+  return (
+    teams.findLast(one => hasThem(one.members)) ??
+    teams.findLast(one => hasThem(one.former)) ??
+    teams.at(-1)
+  )
+}
+
+const homeOfTeam = ({ slug }) => join(teamFolder, slug)
+const filesOf = team => join(homeOfTeam(team), 'files')
+
+const chosenTeam = () => {
+  const teams = teamsHere()
+  if (teamName === undefined)
+    return (
+      teamOf(from) ??
+      fail('This board has no saved team. Start one with start-forum, then try again.')
+    )
+  return (
+    teams.find(one => same(one.name, teamName) || one.slug === teamName) ??
+    fail(
+      `There is no team called ${teamName} on this board.${teams.length ? ` There is: ${teams.map(one => one.name).join(', ')}.` : ''}`,
+    )
+  )
+}
+
+const refreshPages = () => utimesSync(teamFolder, new Date(), new Date())
+
+const groupsOf = name =>
+  teamsHere().flatMap(({ members }) => {
+    const one = members.find(member => same(member.name, name))
+    if (!one) return []
+    const isLed = member => same(member.reportsTo ?? '', one.name)
+    return members.filter(
+      boss =>
+        boss.crew?.rules?.length &&
+        (same(boss.name, one.reportsTo ?? '') || (boss === one && members.some(isLed))),
+    )
+  })
+
+const homeOf = (name, slug, seen = []) => {
+  const [team] = slug ? readTeam(`${slug}.json`) : []
+  const { movedTo } =
+    team?.members?.find(one => one.status === 'moved' && same(one.name, name)) ?? {}
+  return movedTo && !seen.includes(movedTo) ? homeOf(name, movedTo, [...seen, slug]) : slug
+}
+
+const mindOf = name => folderOf(name, homeOf(name, teamOf(name)?.slug), board)
 
 const calledHere = name =>
   [
@@ -873,6 +945,34 @@ const sessionLabel = id => {
     .flatMap(team => team.runs ?? [])
     .findLast(one => one.session && linkOf(one.session) === id)
   return run?.task ?? ''
+}
+
+const rulesTitle = ({ name, crew }) =>
+  `The rules of ${crew.name ?? `${name}'s team`}, the group ${same(name, from) ? 'you lead, so they are yours to change with: rules' : `${name} leads and you are in`}.`
+
+const teamNote = () => {
+  const team = teamOf(from)
+  const skills = team ? skillsIn(homeOfTeam(team)) : []
+  const files = team ? sharedIn(filesOf(team)) : []
+  const lines = [
+    ...groupsOf(from).flatMap(({ name, crew }) => [
+      `${rulesTitle({ name, crew })} They win over the rules of the whole team:`,
+      ...crew.rules.map(one => `  - ${one}`),
+    ]),
+    ...(skills.length
+      ? [
+          `The skills of ${team.name}, for everyone in it. When one fits the job, read it first with: skill <name> --from <you>, and follow it:`,
+          ...skills.map(one => `  ${one.name}: ${one.about}`),
+        ]
+      : []),
+    ...(files.length
+      ? [
+          `The files of ${team.name}. Open one when your work needs it:`,
+          ...files.map(one => `  ${one.path}`),
+        ]
+      : []),
+  ]
+  return lines.length ? `${lines.join('\n')}\n\n` : ''
 }
 
 const mindNote = () => {
@@ -959,7 +1059,7 @@ const infoOf = saved =>
     [
       'Status',
       hasLeft(saved) &&
-        `${saved.status} on ${saved.leftAt?.slice(0, 10)}${saved.replacedBy ? `, replaced by ${saved.replacedBy}` : ''}`,
+        `${saved.status}${saved.movedTo ? ` to ${saved.movedTo}` : ''} on ${saved.leftAt?.slice(0, 10)}${saved.replacedBy ? `, replaced by ${saved.replacedBy}` : ''}`,
     ],
     ['Reports to', saved?.reportsTo],
     ['Level', saved?.level],
@@ -983,22 +1083,37 @@ const withLinks = thread => {
       files: post.files.map(({ path, ...one }) => ({
         ...one,
         ...(link && existsSync(path) && { href: hrefOf(board, path) }),
+        ...(link && one.isText && existsSync(path) && { head: headOf(path) }),
       })),
     }),
   })
   return { ...linked(thread), replies: thread.replies.map(linked) }
 }
 
+const withShared = team => ({
+  ...team,
+  skills: link ? skillsIn(homeOfTeam(team)) : [],
+  files: link
+    ? sharedIn(filesOf(team)).map(one => ({
+        ...one,
+        href: sharedHref(board, team.slug, one.path),
+        ...(one.isText && { head: headOf(one.path) }),
+      }))
+    : [],
+})
+
 const PAGE_IMAGE_SIDE = 1400
 const THUMB_SIDE = 160
 
-const embedded = async paths => {
+const isImage = ({ name }) => /\.(?:png|jpe?g)$/i.test(name)
+
+const embedded = async (paths, nameOf = path => basename(path)) => {
   const { toJpeg } = await import('./images.mjs')
   const cache = join(folder, 'pages', board)
   mkdirSync(cache, { recursive: true, mode: 0o700 })
 
   const shrink = async (path, side, ending) => {
-    const small = join(cache, basename(path).replace(/\.png$/, ending))
+    const small = join(cache, nameOf(path).replace(/\.png$/, ending))
 
     if (!existsSync(small) && existsSync(path)) {
       const work = join(cache, `${randomUUID()}.jpg`)
@@ -1340,7 +1455,7 @@ const commands = {
     const { name, threads, categories, shouts } = now
     const usual = sessionName() ?? teamsHere().at(-1)?.name ?? 'Bulletin'
     const team = teammates()
-    const teams = teamsHere()
+    const teams = teamsHere().map(withShared)
     const person = readPerson(folder)
     const posts = threads.flatMap(postsOf)
     const people = [
@@ -1374,7 +1489,13 @@ const commands = {
             `data:image/png;base64,${glanceFace(...looksOf(name, team[name])).toString('base64')}`,
           ]),
         ),
-        pictures: await embedded(posts.flatMap(post => post.images ?? []).map(one => one.path)),
+        pictures: {
+          ...(await embedded(posts.flatMap(post => post.images ?? []).map(one => one.path))),
+          ...(await embedded(
+            teams.flatMap(team => team.files.filter(isImage)).map(one => one.path),
+            path => `${basename(dirname(path))}.png`,
+          )),
+        },
         icons: await iconsFor(
           join(folder, 'icons'),
           [...posts, ...shouts].map(one => one.text),
@@ -1414,6 +1535,7 @@ const commands = {
             {
               ...faceOf(name, team[name]),
               info: infoOf(team[name]),
+              ...(team[name]?.role && { role: team[name].role }),
               ...(nicknameOf(name) && { nickname: nicknameOf(name) }),
               ...(hasLeft(team[name]) && { left: team[name].status }),
             },
@@ -1960,7 +2082,7 @@ const commands = {
       (gender && genders[from.toLowerCase()] !== gender)
     if (isNew) write({ type: 'member', ...(label && { role: label }), ...(gender && { gender }) })
     showNews()
-    if (role && !isUser) console.log(`\n${mindNote()}`)
+    if (role && !isUser) console.log(`\n${teamNote()}${mindNote()}`)
   },
   remember() {
     if (!from || isUser) fail(USAGE)
@@ -2013,35 +2135,106 @@ const commands = {
     )
   },
   skills() {
+    const list = all => all.map(one => `${one.name}: ${one.about}`).join('\n')
+    if (teamName !== undefined)
+      return console.log(list(skillsIn(homeOfTeam(chosenTeam()))) || 'No skills yet.')
+    const own = list(skillsIn(mindToRead(owner))) || 'No skills yet.'
+    const team = owner ? undefined : teamOf(from)
+    const shared = team ? list(skillsIn(homeOfTeam(team))) : ''
     console.log(
-      skillsIn(mindToRead(owner))
-        .map(one => `${one.name}: ${one.about}`)
-        .join('\n') || 'No skills yet.',
+      shared ? `${own}\n\nThe skills of ${team.name}, for everyone in it:\n${shared}` : own,
     )
   },
   skill() {
+    const own = teamName === undefined ? skillIn(mindToRead(owner), positionals[1]) : null
+    const team = owner ? undefined : (teamName !== undefined && chosenTeam()) || teamOf(from)
     const one =
-      skillIn(mindToRead(owner), positionals[1]) ??
+      own ??
+      (team && skillIn(homeOfTeam(team), positionals[1])) ??
       fail(`There is no skill called ${positionals[1]}. See them with: skills`)
     console.log(`${one.name}: ${one.about}\n\n${one.body}`)
   },
   'skill-save'() {
     if (!from || isUser || !given || !positionals[1]) fail(USAGE)
     if (!existsSync(resolve(given))) fail(`There is no file ${resolve(given)}.`)
-    const { isNew, others } = saveSkill(mindOf(from), board, positionals[1], {
-      about,
-      body: readFileSync(resolve(given), 'utf8'),
-    })
+    const team = teamName === undefined ? null : chosenTeam()
+    const { isNew, others } = saveSkill(
+      team ? homeOfTeam(team) : mindOf(from),
+      board,
+      positionals[1],
+      { about, body: readFileSync(resolve(given), 'utf8') },
+    )
     noted('skill')
     console.log(
-      `${isNew ? 'Created' : 'Updated'} the skill ${positionals[1]}. You have ${others.length + 1} of ${MAX_SKILLS}.${isNew && others.length ? ` If it covers the same job as one of these, keep only one: ${others.map(one => one.name).join(', ')}.` : ''}`,
+      `${isNew ? 'Created' : 'Updated'} the skill ${positionals[1]}. ${team ? `${team.name} has` : 'You have'} ${others.length + 1} of ${MAX_SKILLS}.${isNew && others.length ? ` If it covers the same job as one of these, keep only one: ${others.map(one => one.name).join(', ')}.` : ''}`,
     )
   },
   'skill-drop'() {
     if (!from || isUser) fail(USAGE)
-    dropSkill(mindOf(from), positionals[1])
+    const team = teamName === undefined ? null : chosenTeam()
+    if (team && !isCoordinator(from))
+      fail('Only the coordinator and the user remove a skill of the whole team.')
+    dropSkill(team ? homeOfTeam(team) : mindOf(from), positionals[1])
     noted('skill')
     console.log(`Removed the skill ${positionals[1]}.`)
+  },
+  rules() {
+    if (!from) fail(USAGE)
+    if (text === undefined)
+      return console.log(
+        groupsOf(from)
+          .map(one => [rulesTitle(one), ...one.crew.rules.map(rule => `  - ${rule}`)].join('\n'))
+          .join('\n\n') || 'Your group has no rules of its own.',
+      )
+    const isLed = one => same(one.reportsTo ?? '', from)
+    const led = teamsHere().filter(({ members }) => members.some(isLed))
+    const team =
+      led.find(one => one.slug === teamOf(from)?.slug) ??
+      led.at(-1) ??
+      fail('You lead nobody, so you have no rules to change. Ask your lead, in the forum.')
+    const rules = text.split('\n').map(one => one.replace(/^\s*[-*]\s+/, ''))
+    try {
+      execFileSync(
+        process.execPath,
+        [join(import.meta.dirname, 'teams.mjs'), 'rename', team.name],
+        { input: JSON.stringify({ lead: from, rules }), stdio: ['pipe', 'pipe', 'pipe'] },
+      )
+    } catch (error) {
+      fail(String(error.stderr).trim())
+    }
+    console.log(
+      'Saved the rules of your group. They see them the next time they sign in, so tell those who are working now what changed, in a post with their names.',
+    )
+  },
+  files() {
+    if (!from) fail(USAGE)
+    const all = sharedIn(filesOf(chosenTeam()))
+    console.log(
+      all.map(one => `${one.name}, ${sizeOf(one.size)}: ${one.path}`).join('\n') || 'No files yet.',
+    )
+  },
+  'file-save'() {
+    const sources = [
+      ...attached,
+      ...upload.map(one => uploadAt(folder, one)),
+      ...posted.map(one => postedAt(folder, board, one)),
+    ]
+    if (!from || !sources.length) fail(USAGE)
+    const team = chosenTeam()
+    const saved = sources.map(one => share(filesOf(team), one).name)
+    for (const one of upload) dropUpload(uploadAt(folder, one))
+    refreshPages()
+    console.log(`${team.name} keeps ${saved.join(', ')} for every session.`)
+  },
+  'file-drop'() {
+    if (!from) fail(USAGE)
+    if (!isUser && !isCoordinator(from))
+      fail('Only the coordinator and the user remove a file of the team.')
+    const name = positionals.slice(1).join(' ')
+    const team = chosenTeam()
+    unshare(filesOf(team), name)
+    refreshPages()
+    console.log(`Removed ${name} from the files of ${team.name}.`)
   },
   mind() {
     const {
@@ -2052,8 +2245,13 @@ const commands = {
       skill,
       about: says,
       text: said,
+      team: slug,
     } = cleanAll(JSON.parse(readFileSync(0, 'utf8')))
-    const folder = mindOf(calledHere(name) ?? fail(`There is no member called ${name}.`))
+    const team = slug && teamsHere().find(one => one.slug === slug)
+    if (slug && (!team || !String(act).startsWith('skill'))) fail('Nothing was changed.')
+    const folder = team
+      ? homeOfTeam(team)
+      : mindOf(calledHere(name) ?? fail(`There is no member called ${name}.`))
 
     const acts = {
       keep: () => {
@@ -2085,6 +2283,12 @@ const commands = {
           body: said,
         }) &&
         `Saved the skill ${skill}.`,
+      'skill-new': () => {
+        if (!team) fail('Members write their own skills.')
+        if (skillIn(folder, skill)) fail(`${team.name} already has a skill called ${skill}.`)
+        saveSkill(folder, board, skill, { about: says, body: said })
+        return `Saved the skill ${skill}.`
+      },
       'skill-drop': () => dropSkill(folder, skill) || `Deleted the skill ${skill}.`,
     }
 

@@ -1006,6 +1006,42 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect(prompts.at(-1)).toContain('to "Scouts"')
 
   letters = [
+    await letterFor('new lead', secret, {
+      staff: { act: 'edit', team: 'Rome', name: 'Trajan', changes: { reportsTo: 'Livia' } },
+    }),
+    await letterFor('rehired', secret, {
+      staff: { act: 'rehire', team: 'Rome', name: 'Trajan', changes: { reportsTo: '' } },
+    }),
+    await letterFor('sneaky', 'a guess', {
+      staff: { act: 'edit', team: 'Rome', name: 'Trajan', changes: { reportsTo: 'Livia' } },
+    }),
+  ]
+  for (let tries = 0; tries < 20 && !doneOf('rehired'); tries++) await clock.advance(1_600)
+  expect(runs.slice(-2).map(argv => argv.slice(2))).toEqual([
+    ['edit', 'Rome', 'Trajan'],
+    ['rehire', 'Rome', 'Trajan'],
+  ])
+  expect(inputs.slice(-2).map(one => JSON.parse(one))).toEqual([
+    { reportsTo: 'Livia' },
+    { reportsTo: '' },
+  ])
+
+  const [posted, title] = ['0b6f3a1e-0000-4000-8000-000000000001', 'a b.md']
+  letters = [
+    await letterFor('team file', secret, {
+      share: { team: 'Rome', posted: [{ id: posted, name: title }] },
+    }),
+    await letterFor('forged drop', 'a guess', { share: { team: 'Rome', drop: 'a b.md' } }),
+    await letterFor('file gone', secret, { share: { team: 'Rome', drop: '--off' } }),
+  ]
+  const runsAtShare = runs.length
+  for (let tries = 0; tries < 20 && !doneOf('file gone'); tries++) await clock.advance(1_600)
+  const shares = runs.slice(runsAtShare).filter(argv => String(argv[2]).startsWith('file-'))
+  expect(shares.map(argv => argv[2])).toEqual(['file-save', 'file-drop'])
+  expect(shares[0]).toContain(`--posted=${posted}/${title}`)
+  expect(shares[1]?.slice(-2)).toEqual(['--', '--off'])
+
+  letters = [
     await letterFor('mind', secret, {
       mind: { act: 'edit', name: 'Livia', line: 'abc', text: 'A better line' },
     }),

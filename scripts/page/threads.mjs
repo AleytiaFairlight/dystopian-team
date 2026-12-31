@@ -1,8 +1,8 @@
 import { isArchive, topsOf } from '../categories.mjs'
 import { nestedIn, pathOf, wayTo } from '../nesting.mjs'
 import { openQuestions } from '../questions.mjs'
-import { sizeOf } from '../files.mjs'
 import { livePins } from '../pins.mjs'
+import { fileLine } from './files.mjs'
 import { byActivity, isPerson, lastOf, postsOf } from './forum.mjs'
 import { counted, dateOf, escape, html } from './html.mjs'
 import {
@@ -346,15 +346,6 @@ export function forumViews(forum) {
   return [index, ...used.filter(isFolder).flatMap(viewsIn)]
 }
 
-export const fileLine = ({ name, size, href, isText }) => html`
-  <li class="file">
-    <b>${escape(name)}</b>
-    <span class="small">${sizeOf(size)}</span>
-    ${href && isText && html`<button type="button" class="button file-view" data-href="${href}" data-name="${escape(name)}">View</button>`}
-    ${href && html`<a class="button" href="${href}" download="${escape(name)}">Download</a>`}
-  </li>
-`
-
 export function topicViews(forum) {
   const { threads, pictures, download } = forum
   const { user, face, status, pips, facts, format, question } = forum
@@ -506,7 +497,7 @@ export function topicViews(forum) {
             ${question(thread, post)}
             ${details.map(one => html`<p class="small">${escape(one)}</p>`)}
             ${images.map((one, index) => picture(`${id}-image-${index + 1}`, one))}
-            ${files.length > 0 && html`<ul class="files">${files.map(fileLine)}</ul>`}
+            ${files.length > 0 && html`<ul class="files">${files.map(one => fileLine(one))}</ul>`}
             ${history(post, thread)}
             ${reactions(post, thread, place, canAnswer)}
           </div>

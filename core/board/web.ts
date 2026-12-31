@@ -22,11 +22,12 @@ import {
   saveProfile,
   saveReaction,
   saveReply,
+  saveShare,
   saveShout,
   saveThread,
   wakeIfNeeded,
 } from './posts'
-import type { Change, FileGiven, MemeGiven, NewCategory, Profile } from './posts'
+import type { Change, FileGiven, MemeGiven, NewCategory, Profile, Share } from './posts'
 import { openOutside, runBulletin } from './scripts'
 import type { Failure, Outcome } from './scripts'
 import { saveStaff, tellStaff } from './staff'
@@ -67,6 +68,7 @@ type Letter = {
   coordinator?: { text: string }
   brief?: { text: string; version: number }
   follow?: { thread: number; isOn: boolean }
+  share?: Share
   phone?: 'on' | 'off'
   start?: NewThread
   category?: NewCategory
@@ -130,11 +132,12 @@ async function reply(
 
 async function handle($: EngineInterface, folder: string, letter: Letter): Promise<void> {
   const { id, shout, mind, staff, permit, reaction, start, profile, coordinator } = letter
-  const { category, drop, order, move, phone, rename, edit, pin, brief, follow } = letter
+  const { category, drop, order, move, phone, rename, edit, pin, brief, follow, share } = letter
   if (edit) return answer($, folder, id, answerFrom(await saveEdit($, edit)))
   if (pin) {
     return answer($, folder, id, answerFrom(await savePin($, pin.thread, pin.post, pin.isOn)))
   }
+  if (share) return answer($, folder, id, answerFrom(await saveShare($, share)))
   if (phone) return answer($, folder, id, answerFrom(await savePhone($, phone === 'on')))
   if (category) return answer($, folder, id, answerFrom(await saveCategory($, category)))
   if (drop) {

@@ -7,6 +7,7 @@ import {
   FACE_STYLES,
   GENDERS,
   MIXED,
+  lookFor,
   looksFor,
   pictureFace,
   problemWith,
@@ -170,6 +171,16 @@ export function avatarsFor(folder, set) {
       ),
     ),
   }
+}
+
+export function faceFor(folder, { name, role, gender, look, shuffle }) {
+  const fresh = lookFor(shuffle ? `${name} ${shuffle}` : name, gender, role)
+  const kept = look ?? fresh
+  const wanted = shuffle ? { ...fresh, clothes: kept.clothes } : kept
+  const problem = problemWith(wanted)
+  if (problem) throw new Error(problem)
+  const bytes = pictureFace(name, gender, wanted, readPerson(folder).style)
+  return { look: wanted, picture: `data:image/png;base64,${bytes.toString('base64')}` }
 }
 
 export function stylesFor(folder) {

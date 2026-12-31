@@ -16,9 +16,10 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 
-import { MAX_FILE_BYTES, fileAt, saveUpload } from './files.mjs'
+import { GENDERS } from './faces.mjs'
+import { MAX_FILE_BYTES, fileAt, saveUpload, teamFileAt } from './files.mjs'
 import { memesIn, pictureOf } from './memes.mjs'
-import { avatarsFor, personStamp, stylesFor } from './person.mjs'
+import { avatarsFor, faceFor, personStamp, stylesFor } from './person.mjs'
 import { boardFor, boardsIn, cookieFor, readPhone } from './phone.mjs'
 import { filesOfPorts, portOfBoard } from './port.mjs'
 import { onlineIn } from './presence.mjs'
@@ -31,6 +32,7 @@ const IDLE_MS = 24 * 60 * 60_000
 const ROUTE = /^\/([0-9a-f-]{36})(\/download)?$/
 const IMAGE = /^\/([0-9a-f-]{36})\/image\/([0-9a-f-]{36}(?:\.thumb)?\.jpg)$/
 const FILE = /^\/([0-9a-f-]{36})\/file\/([0-9a-f-]{36})\/([^/?]{1,400})$/
+const TEAM_FILE = /^\/([0-9a-f-]{36})\/team-file\/([^/?]{1,400})\/([0-9a-f-]{36})\/([^/?]{1,400})$/
 const UPLOAD = /^\/([0-9a-f-]{36})\/upload\?name=([^&]{1,600})$/
 const LIVE = /^\/([0-9a-f-]{36})\/live$/
 const ID = /^[0-9a-f-]{36}$/
@@ -41,6 +43,7 @@ const WEB = join(FOLDER, 'web')
 const MEMES = join(FOLDER, 'memes')
 const MEME = /^\/memes\/([\w-]+)\.jpg$/
 const AVATARS = /^\/avatars\/(\d{1,10})\.json$/
+const FACE = /^\/face\.json\?(.{1,2000})$/
 const HOSTS = [`127.0.0.1:${port}`, `localhost:${port}`]
 const HOST = /^[\w.-]+(?::\d+)?$/
 const PHONE = /^\/p\/([\w-]{22})$/
@@ -239,6 +242,17 @@ const send = (response, type, content, age = 86_400) =>
     })
     .end(content)
 
+const sendFace = (response, asked) => {
+  try {
+    const { name = '', role = '', gender, look, shuffle } = Object.fromEntries(asked)
+    if (!GENDERS.includes(gender)) throw new Error('Pick a gender.')
+    const given = { name, role, gender, look: look && JSON.parse(look), shuffle }
+    send(response, 'application/json', JSON.stringify(faceFor(FOLDER, given)), 0)
+  } catch (error) {
+    say(response, 400, error.message)
+  }
+}
+
 const sendMemes = async response => {
   const all = (await memesIn(MEMES))
     .filter(({ lines }) => lines > 0)
@@ -293,6 +307,8 @@ const server = createServer((request, response) => {
   const set = AVATARS.exec(request.url)?.[1]
   if (set)
     return send(response, 'application/json', JSON.stringify(avatarsFor(FOLDER, Number(set))), 0)
+  const face = FACE.exec(request.url)?.[1]
+  if (face) return sendFace(response, new URLSearchParams(face))
   if (request.url === '/styles.json')
     return send(response, 'application/json', JSON.stringify(stylesFor(FOLDER)), 0)
   const meme = MEME.exec(request.url)?.[1]
@@ -322,6 +338,14 @@ const server = createServer((request, response) => {
     const name = nameOf(given)
     const path = fileAt(FOLDER, home, id, name)
     return path ? sendFile(response, path, name) : say(response, 404, 'There is no such file.')
+  }
+
+  const shared = TEAM_FILE.exec(request.url)?.slice(1).map(nameOf)
+  if (shared) {
+    const path = teamFileAt(FOLDER, ...shared)
+    return path
+      ? sendFile(response, path, shared.at(-1))
+      : say(response, 404, 'There is no such file.')
   }
 
   const [, board, isDownload] = ROUTE.exec(request.url) ?? []

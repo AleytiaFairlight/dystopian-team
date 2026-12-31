@@ -3,7 +3,8 @@ import type { EngineInterface } from 'claude-code'
 import { outcomeOf, quoted, runTeams, scriptCommand } from './scripts'
 import type { Outcome } from './scripts'
 
-const ACTS = ['hire', 'open', 'leave', 'rehire', 'close', 'rename', 'nickname', 'rules']
+const ACTS = ['hire', 'open', 'leave', 'rehire', 'edit', 'close', 'rename', 'nickname', 'rules']
+const ONLY_LOOKS = ['nickname', 'gender', 'look']
 const UNCHANGED = 'The team was not changed.'
 
 type Job = {
@@ -18,8 +19,14 @@ type Job = {
   character?: string
 }
 
+type Changes = Omit<Job, 'name'> & {
+  team?: string
+  nickname?: string
+  look?: Record<string, unknown>
+}
+
 export type Staff = {
-  act: 'hire' | 'leave' | 'rehire' | 'close' | 'rename' | 'nickname' | 'rules'
+  act: 'hire' | 'leave' | 'rehire' | 'edit' | 'close' | 'rename' | 'nickname' | 'rules'
   team: string
   name?: string
   lead?: string
@@ -31,13 +38,16 @@ export type Staff = {
   reason?: string
   person?: Job
   replacement?: Job
+  changes?: Changes
 }
 
-function detailsOf({ act, how, reason, person, replacement, lead, title, badge, rules }: Staff) {
+function detailsOf(staff: Staff) {
+  const { act, how, reason, person, replacement, changes, lead, title, badge, rules } = staff
   if (act === 'nickname') return { nickname: title }
   if (act === 'rules') return { rules }
-  if (act === 'rename') return { name: title, badge, lead }
+  if (act === 'rename') return { name: title, badge, lead, rules }
   if (act === 'hire') return person
+  if (act === 'edit' || act === 'rehire') return changes ?? {}
   return act === 'leave' ? { how, reason, replacement } : {}
 }
 
@@ -52,7 +62,18 @@ export async function saveStaff($: EngineInterface, staff: Staff): Promise<Outco
   return outcomeOf(result, 300, UNCHANGED)
 }
 
-async function tellName($: EngineInterface, { team, lead, title }: Staff): Promise<void> {
+async function tellGroup($: EngineInterface, { team, lead, rules = [] }: Staff): Promise<void> {
+  const did = `changed the rules of the group ${lead} leads in the team "${team}"`
+  const now = rules.filter(one => one.trim()).map(one => `- ${one.trim()}`)
+  await $.prompt.submit({
+    text: `The user ${did}, on the team page of the bulletin. They are for ${lead} and whoever reports to them, and win over the rules of the whole team:\n${now.join('\n') || 'The group has no rules of its own any more.'}\n${lead} can change them too. The forum shows them to each of those agents when they sign in. If any of them is working right now, tell them what changed. Leave the brief as it is, and carry on.`,
+    consent: `The user ${did}`.slice(0, 4000),
+  })
+}
+
+async function tellName($: EngineInterface, staff: Staff): Promise<void> {
+  const { team, lead, title } = staff
+  if (lead && staff.rules) await tellGroup($, staff)
   if (title === undefined) return
   const group = lead ? `the group ${lead} leads in the team "${team}"` : `the team "${team}"`
   const did = title ? `renamed ${group} to "${title}"` : `took the name off ${group}`
@@ -66,8 +87,28 @@ async function tellRules($: EngineInterface, { team, rules = [] }: Staff): Promi
   const did = `changed the rules of the team "${team}"`
   const now = rules.filter(one => one.trim()).map(one => `- ${one.trim()}`)
   await $.prompt.submit({
-    text: `The user ${did} on its page in the bulletin. They are saved, and these count from now on:\n${now.join('\n') || 'The team has no rules of its own any more.'}\nIf the team is at work, put them in its brief, which tells everyone, and carry on.`,
-    consent: `The user ${did} on its page in the bulletin`,
+    text: `The user ${did} in the settings of the bulletin. They are saved, and these count from now on:\n${now.join('\n') || 'The team has no rules of its own any more.'}\nIf the team is at work, put them in its brief, which tells everyone, and carry on.`,
+    consent: `The user ${did} in the settings of the bulletin`,
+  })
+}
+
+async function tellEdit($: EngineInterface, staff: Staff, saved: string): Promise<void> {
+  const { team, name = '', changes = {} } = staff
+  if (Object.keys(changes).every(one => ONLY_LOOKS.includes(one))) return
+  const did = `changed ${name} on their page in the bulletin, in the team "${team}"`
+  const isMoving = !!changes.team || changes.reportsTo !== undefined
+  const parts = [
+    `The user ${did}. The team file is already changed: ${saved}`,
+    changes.speciality && `Their job is now: ${changes.speciality}`,
+    changes.character && `Their personality is now: ${changes.character}`,
+    `If ${name} is running, tell them in a short message what is different${isMoving ? ', and tell the leads it concerns who they report to now' : ''}. They keep the work they have, unless the change says otherwise.`,
+    (changes.model || changes.effort !== undefined) &&
+      "A new model or effort counts from the next time they start. Don't restart them for it.",
+    'Update the brief of the team and any notes of your own that list them, and carry on with the rest of the work.',
+  ]
+  await $.prompt.submit({
+    text: parts.filter(Boolean).join('\n'),
+    consent: `The user ${did}`.slice(0, 4000),
   })
 }
 
@@ -75,6 +116,7 @@ export async function tellStaff($: EngineInterface, staff: Staff, saved: string)
   if (staff.act === 'nickname') return
   if (staff.act === 'rename') return tellName($, staff)
   if (staff.act === 'rules') return tellRules($, staff)
+  if (staff.act === 'edit') return tellEdit($, staff, saved)
   const { act, team, name = '', how, reason, person, replacement } = staff
   const isLeaving = act === 'leave'
   const job = act === 'hire' ? person : replacement

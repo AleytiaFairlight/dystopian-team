@@ -550,6 +550,13 @@ const CHOICES = {
   brows: ['soft', 'stern', 'raised'],
 }
 
+export const FACE_PARTS = {
+  ...CHOICES,
+  skin: SKINS.map(([color]) => color),
+  hairColor: Object.fromEntries(Object.entries(HAIRS).map(([name, [, light]]) => [name, light])),
+  extras: Object.keys(EXTRAS).filter(one => one !== 'crown'),
+}
+
 export function problemWith(look) {
   const wrong = Object.entries(CHOICES).find(
     ([part, options]) => !options.includes(look[part] ?? (part === 'beard' ? null : undefined)),

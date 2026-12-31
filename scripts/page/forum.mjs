@@ -36,8 +36,8 @@ function writersIn(all) {
 
 function matesIn(teams) {
   return new Map(
-    teams.flatMap(team =>
-      [...team.former, ...team.members].map(saved => [idOf(saved.name), { saved, team }]),
+    ['former', 'members'].flatMap(kind =>
+      teams.flatMap(team => team[kind].map(saved => [idOf(saved.name), { saved, team }])),
     ),
   )
 }
@@ -90,7 +90,7 @@ export function forumOf(given) {
 
   const leftOf = name => {
     const saved = mateOf(name)?.saved
-    return ['retired', 'fired'].includes(saved?.status) ? saved : null
+    return ['retired', 'fired', 'moved'].includes(saved?.status) ? saved : null
   }
 
   return {
@@ -119,6 +119,6 @@ export function forumOf(given) {
     memberOf: name => known.get(idOf(name)),
     isHere: ({ name }) => !leftOf(name),
     roleOf: name =>
-      isPerson(name) ? 'Board owner' : (roles[idOf(name)] ?? mateOf(name)?.saved.role ?? 'Member'),
+      isPerson(name) ? 'Board owner' : (mateOf(name)?.saved.role ?? roles[idOf(name)] ?? 'Member'),
   }
 }

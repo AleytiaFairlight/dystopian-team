@@ -23,6 +23,38 @@ const options = (select, list, wanted = select.value) => {
 
 const calledIn = (team, name) => team?.members.find(one => one.name === name)?.nickname || name
 
+const drawWork = (root, team, job = {}, skipped = []) => {
+  const field = name => fieldOf(root, name)
+  const members = team?.members || []
+  const bosses = [
+    ...new Set([
+      ...members.map(one => one.name),
+      ...members.map(one => one.reportsTo).filter(Boolean),
+    ]),
+  ].filter(one => !skipped.includes(one))
+
+  const used = members.map(one => one.model).filter(Boolean)
+  const models = [...new Set([...used, ...hireView.dataset.models.split(' ')])].filter(Boolean)
+  field('model').placeholder = models[0]
+    ? `${models[0]}, or an exact version`
+    : 'For example: provider/model'
+  field('model').dataset.usual = models[0] ?? ''
+  field('model').list.replaceChildren(
+    ...models.map(one => {
+      const option = make('option')
+      option.value = one
+      return option
+    }),
+  )
+  options(
+    field('reportsTo'),
+    [['', 'Nobody'], ...bosses.map(one => [one, calledIn(team, one)])],
+    job.reportsTo,
+  )
+  for (const name of ['role', 'speciality', 'level', 'effort', 'model'])
+    if (name in job) field(name).value = job[name] || ''
+}
+
 const jobIn = root => {
   const field = name => fieldOf(root, name)
   const quirks = root.querySelector('.quirks')
@@ -37,35 +69,7 @@ const jobIn = root => {
   })
   return {
     field,
-    draw: (team, job = {}, skip) => {
-      const bosses = [
-        ...new Set([
-          ...(team?.members || []).map(one => one.name),
-          ...(team?.members || []).map(one => one.reportsTo).filter(Boolean),
-        ]),
-      ].filter(one => one !== skip)
-
-      const used = (team?.members || []).map(one => one.model).filter(Boolean)
-      const models = [...new Set([...used, ...hireView.dataset.models.split(' ')])].filter(Boolean)
-      field('model').placeholder = models[0]
-        ? `${models[0]}, or an exact version`
-        : 'For example: provider/model'
-      field('model').dataset.usual = models[0] ?? ''
-      field('model').list.replaceChildren(
-        ...models.map(one => {
-          const option = make('option')
-          option.value = one
-          return option
-        }),
-      )
-      options(
-        field('reportsTo'),
-        [['', 'Not set'], ...bosses.map(one => [one, calledIn(team, one)])],
-        job.reportsTo,
-      )
-      for (const name of ['role', 'speciality', 'level', 'effort', 'model'])
-        if (name in job) field(name).value = job[name] || ''
-    },
+    draw: (team, job, skip) => drawWork(root, team, job, [skip]),
     read: () => {
       const names = [
         'role',
@@ -234,7 +238,7 @@ staffButton(leaveView, async () => {
   return said
 })
 document.addEventListener('click', async event => {
-  const link = event.target.closest('.staff:not(.label, .crew-tools)')
+  const link = event.target.closest('.staff:is(.hire, .leave, .close)')
   if (!link) return
   const { team, name, opening } = link.dataset
 
@@ -253,9 +257,7 @@ document.addEventListener('click', async event => {
   link.disabled = true
 
   try {
-    const said = await post({
-      staff: opening ? { act: 'close', team, opening } : { act: 'rehire', team, name },
-    })
+    const said = await post({ staff: { act: 'close', team, opening } })
 
     await refresh().catch(() => {})
     popup(said)

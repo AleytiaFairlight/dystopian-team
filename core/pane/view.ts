@@ -44,7 +44,8 @@ export async function readView($: EngineInterface): Promise<View> {
   }
 }
 
-export const roleOf = ({ roles }: View, name: string) => roles[name.toLowerCase()]
+export const roleOf = ({ roles, faces }: View, name: string) =>
+  faces[name.toLowerCase()]?.role ?? roles[name.toLowerCase()]
 
 const nicknameIn = ({ faces }: View, name: string) => faces[name.toLowerCase()]?.nickname
 

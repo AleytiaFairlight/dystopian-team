@@ -1,8 +1,11 @@
+import { MAX_SHARED } from '../files.mjs'
+import { MAX_SKILLS } from '../minds.mjs'
 import { teamChip } from './badges.mjs'
 import { isPerson } from './forum.mjs'
-import { dateOf, escape, html } from './html.mjs'
+import { counted, dateOf, escape, html } from './html.mjs'
+import { addTeamFiles, teamFileLine } from './files.mjs'
 import { COG, LOCKED, crumbs, wordsForm } from './parts.mjs'
-import { teamId } from './teams.mjs'
+import { rulesId } from './teams.mjs'
 
 export const THEMES = [
   ['', 'Classic'],
@@ -16,23 +19,42 @@ export const settingsButton = () => html`
   <a class="tool settings-open" href="#settings" title="Settings" aria-label="Settings">${COG}</a>
 `
 
-const menu = ({ brief, coordinator, isOnPhone }, current) => {
+const now = text =>
+  html`<span class="small">${text}</span><span class="small unsaved own" hidden>Not saved yet</span>`
+
+const rulesOf = ({ rules = [] }) => rules.filter(one => one.trim())
+
+const countIn = team => {
+  const counts = [
+    [rulesOf(team).length, 'rule', 'rules'],
+    [team.skills.length, 'skill', 'skills'],
+    [team.files.length, 'file', 'files'],
+  ].filter(([count]) => count)
+  return counts.map(one => counted(...one)).join(', ') || 'No rules yet'
+}
+
+const menu = ({ brief, coordinator, isOnPhone, teams }, current) => {
   const parts = [
     ['settings', 'How it looks', '<span class="small looks-now own"></span>'],
     [
       'settings-teams',
-      'How your teams work',
-      html`<span class="small">${coordinator.isOwn ? 'In your own words' : 'Our default'}</span><span class="small unsaved own" hidden>Not saved yet</span>`,
+      'All your teams',
+      now(`Every session. ${coordinator.isOwn ? 'In your own words' : 'Our default'}`),
     ],
+    ...teams.map(team => [
+      rulesId(team),
+      escape(team.name),
+      now(`Every session with them. ${countIn(team)}`),
+    ]),
     [
       'settings-brief',
-      'The brief of this team',
-      html`<span class="small">${brief.version ? `Changed ${dateOf(brief.at)}` : 'Not written yet'}</span><span class="small unsaved own" hidden>Not saved yet</span>`,
+      'This session',
+      now(`The brief. ${brief.version ? `Changed ${dateOf(brief.at)}` : 'Not written yet'}`),
     ],
     [
       'settings-phone',
       'On your phone',
-      html`<span class="small">${isOnPhone ? 'On for this board' : 'Off for this board'}</span>`,
+      html`<span class="small">${isOnPhone ? 'On for this session' : 'Off for this session'}</span>`,
     ],
   ]
 
@@ -40,8 +62,8 @@ const menu = ({ brief, coordinator, isOnPhone }, current) => {
     <nav class="box settings-menu" aria-label="Settings">
       <h3>Settings</h3>
       ${parts.map(
-        ([id, label, now]) =>
-          html`<a href="#${id}"${id === current && ' aria-current="page"'}><b>${label}</b>${now}</a>`,
+        ([id, label, state]) =>
+          html`<a href="#${id}"${id === current && ' aria-current="page"'}><b>${label}</b>${state}</a>`,
       )}
     </nav>
   `
@@ -126,15 +148,16 @@ const working = forum => {
   const { coordinator, port, teams } = forum
   const { agentCache, cacheNote } = port
   const { text, usual, hasNewUsual } = coordinator
-  const pageOf = team => `<a href="#${teamId(team)}">${escape(team.name)}</a>`
+  const linkTo = team => `<a href="#${rulesId(team)}">${escape(team.name)}</a>`
 
   return html`
     <div class="box settings-box">
-      <h3>How your teams are run</h3>
+      <h3>Rules for all your teams</h3>
       <div class="setting wide">
         <div class="setting-about">
+          <p><b>For every team, in every session, until you change it.</b></p>
           <p>The coordinator reads this before it starts a team. Write it the way you'd tell a person. What you say in a session always comes first.</p>
-          <p class="small">For every board and every team, from the next team on.</p>
+          <p class="small">A change counts from the next team you start.</p>
         </div>
         ${
           hasNewUsual &&
@@ -147,9 +170,9 @@ const working = forum => {
           </div>
         `
         }
-        ${wordsForm({ kind: 'coordinator', text, rows: 18, label: 'How your teams are run' })}
+        ${wordsForm({ kind: 'coordinator', text, rows: 18, label: 'Rules for all your teams' })}
         <template class="usual">${escape(usual)}</template>
-        ${teams.length > 0 && html`<p class="small">A team's own rules win over this. You change those on its page: ${teams.map(pageOf).join(', ')}.</p>`}
+        ${teams.length > 0 && html`<p class="small">A team can have rules of its own, and those win over these: ${teams.map(linkTo).join(', ')}.</p>`}
       </div>
     </div>
     ${
@@ -161,7 +184,7 @@ const working = forum => {
           kind: 'cache-choice',
           name: 'Agents keep their work in mind for',
           about: escape(cacheNote),
-          where: 'For every board.',
+          where: 'For every team, in every session.',
           control: html`<select aria-label="Agents keep their work in mind for">${agentCache.map(({ id, label }) => html`<option value="${escape(id)}">${escape(label)}</option>`)}</select>`,
         })}
       </div>
@@ -170,16 +193,57 @@ const working = forum => {
   `
 }
 
-const team = ({ brief, port, shown }) => html`
+const teamSettings =
+  ({ teamSkills }) =>
+  team => {
+    const name = escape(team.name)
+    return html`
+    <div class="box settings-box">
+      <h3>Rules for ${name}</h3>
+      <div class="setting wide">
+        <div class="setting-about">
+          <p><b>Only for ${name}, in every session you use them.</b></p>
+          <p>One rule per line. The coordinator puts them in the brief that every member reads. Your other teams never get them.</p>
+          <p class="small">These win over the <a href="#settings-teams">rules for all your teams</a>.</p>
+        </div>
+        ${wordsForm({ kind: 'rules', team: team.name, text: (team.rules ?? []).join('\n'), rows: 8, label: `Rules for ${team.name}` })}
+      </div>
+    </div>
+    <div class="box settings-box">
+      <h3>Skills of ${name} (${team.skills.length} of ${MAX_SKILLS})</h3>
+      <div class="setting wide">
+        <div class="setting-about">
+          <p><b>For everyone in ${name}, in every session.</b></p>
+          <p>They work like the skills members write for themselves, and any member can add or improve one.</p>
+        </div>
+        ${teamSkills(team)}
+      </div>
+    </div>
+    <div class="box settings-box">
+      <h3>Files of ${name} (${team.files.length} of ${MAX_SHARED})</h3>
+      <div class="setting wide">
+        <div class="setting-about">
+          <p><b>For everyone in ${name}, in every session.</b></p>
+          <p>Such as a style guide or a specification. Members see the list when they sign in, and open what they need.</p>
+        </div>
+        ${team.files.length > 0 && html`<ul class="files">${team.files.map(file => teamFileLine(team, file))}</ul>`}
+        <p>${addTeamFiles(team, 'Add files')}</p>
+      </div>
+    </div>
+  `
+  }
+
+const session = ({ brief, port, shown }) => html`
   <div class="box settings-box">
-    <h3>The brief of this team</h3>
+    <h3>The brief for this session</h3>
     <div class="setting wide">
       <div class="setting-about">
+        <p><b>Only for this session. The next one starts without it.</b></p>
         <p>Every agent reads this first: the task, how you want it done and who does what. The coordinator writes it when a team starts, and you can change it at any time.</p>
         <p>Agents that are working are told which lines you changed. The others read it when they come back.${port.canWake && ' Nobody is woken up for it.'}</p>
-        <p class="small">For this board only. ${brief.version ? `Last changed by ${escape(isPerson(brief.from) ? 'you' : shown(brief.from))}, ${dateOf(brief.at)}.` : 'There is none yet.'} The rules of the forum are added by themselves, so leave those out.</p>
+        <p class="small">${brief.version ? `Last changed by ${escape(isPerson(brief.from) ? 'you' : shown(brief.from))}, ${dateOf(brief.at)}.` : 'There is none yet.'} The rules of the forum are added by themselves, so leave those out.</p>
       </div>
-      ${wordsForm({ kind: 'brief', text: brief.text, version: brief.version, rows: 18, label: 'The brief of this team' })}
+      ${wordsForm({ kind: 'brief', text: brief.text, version: brief.version, rows: 18, label: 'The brief for this session' })}
     </div>
   </div>
 `
@@ -190,7 +254,7 @@ const phone = ({ isOnPhone }) => html`
     <div class="setting wide">
       <div class="setting-about">
         <p>Scan a code to read this board on your phone and post from it. Your computer has to stay on, and both have to be on the same network.</p>
-        <p class="small">For this board only. Whoever has the link can read it and post as you, so don't pass it on.</p>
+        <p class="small">For this session only. Whoever has the link can read it and post as you, so don't pass it on.</p>
       </div>
       <button type="button" class="button phone-on">Turn it on</button>
       <div class="phone-open own" hidden>
@@ -215,7 +279,10 @@ const phone = ({ isOnPhone }) => html`
 
 export const settingsViews = forum => [
   page(forum, 'settings', 'How it looks', looks(forum)),
-  page(forum, 'settings-teams', 'How your teams work', working(forum)),
-  page(forum, 'settings-brief', 'The brief of this team', team(forum)),
+  page(forum, 'settings-teams', 'All your teams', working(forum)),
+  ...forum.teams.map(team =>
+    page(forum, rulesId(team), escape(team.name), teamSettings(forum)(team)),
+  ),
+  page(forum, 'settings-brief', 'This session', session(forum)),
   page(forum, 'settings-phone', 'On your phone', phone(forum)),
 ]

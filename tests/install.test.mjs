@@ -256,12 +256,105 @@ test('a nickname is only for show, and never somebody else', () => {
   assert.match(page, /The Boss&#39;s team/)
   assert.match(page, /class="team-chip"[^>]*>.*?Rome/)
   const live = run(folder, session, 'bulletin.mjs', ['html', '--link', '/x'])
-  assert.match(live, /data-member="Bob"/)
+  assert.match(live, /mate-edit"[^>]* data-name="Bob" data-team="Rome"/)
   assert.match(live, /class="move"/)
-  assert.doesNotMatch(page, /class="move"|class="button staff label"/)
+  assert.doesNotMatch(page, /class="move"|class="button staff|class="box me-box/)
   assert.match(run(folder, session, 'bulletin.mjs', ['read', '1']), /Ann: Ask @Ann/)
   nickname('Ann', '')
   assert.equal(JSON.parse(teams(['show', 'Rome'])).members[0].nickname, undefined)
+})
+
+test('somebody gets another lead, job or team, and comes back the way you want', () => {
+  const folder = home()
+  const session = randomUUID()
+  const teams = (args, input) =>
+    run(folder, session, 'teams.mjs', args, input && JSON.stringify(input))
+  const bulletin = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const edit = (name, changes, team = 'Rome') => teams(['edit', team, name], changes)
+  const saved = (name, team = 'Rome') =>
+    JSON.parse(teams(['show', team])).members.find(one => one.name === name)
+  const member = (name, reportsTo, more) => ({
+    name,
+    model: 'opus',
+    role: 'scout',
+    ...(reportsTo && { reportsTo }),
+    ...more,
+  })
+  const crew = [member('Ann'), member('Bob', 'Ann'), member('Cleo', 'Bob'), member('Dora', 'Ann')]
+  const start = (name, members) => teams(['start'], { name, theme: 'None', task: 'One', members })
+  start('Rome', crew)
+  start('Launch', [member('Zoe')])
+
+  assert.match(edit('Dora', { reportsTo: 'bob', role: 'tester', level: 'mid' }), /reports to Bob/)
+  const { reportsTo, role, level, model } = saved('Dora')
+  assert.deepEqual([reportsTo, role, level, model], ['Bob', 'tester', 'mid', 'opus'])
+  edit('Dora', { reportsTo: '', level: '' })
+  assert.deepEqual([saved('Dora').reportsTo, saved('Dora').level], [undefined, undefined])
+  edit('Dora', { gender: 'male', look: { hair: 'bald', beard: null } })
+  assert.deepEqual([saved('Dora').gender, saved('Dora').look.hair], ['male', 'bald'])
+
+  assert.throws(() => edit('Ann', { reportsTo: 'Cleo' }), /Cleo works under Ann/)
+  assert.throws(() => edit('Ann', { reportsTo: 'Ann' }), /to themselves/)
+  assert.throws(() => edit('Ann', { reportsTo: 'Zoe' }), /no member called "Zoe"/)
+  assert.throws(() => edit('Ann', { name: 'Zed' }), /"name" can't be changed/)
+  assert.throws(() => edit('Ann', { role: ' ' }), /role can't be empty/)
+  assert.throws(() => edit('Ann', {}), /at least one thing/)
+  assert.throws(() => edit('Ann', { team: 'Nowhere' }), /no team called/)
+
+  bulletin('new', '--from', 'Bob', '--section', 'x', '--title', 'T', '--text', 'Hi')
+  const lesson = 'Read the notes before you start'
+  bulletin('remember', '--from', 'Bob', '--section', 'lesson', '--thread', '1', '--text', lesson)
+  assert.match(edit('Bob', { team: 'Launch', reportsTo: 'Zoe' }), /Cleo now reports to Ann/)
+  assert.deepEqual([saved('Bob').status, saved('Bob').movedTo], ['moved', 'launch'])
+  assert.deepEqual([saved('Bob', 'Launch').reportsTo, saved('Cleo').reportsTo], ['Zoe', 'Ann'])
+  assert.match(bulletin('memory', '--from', 'Bob'), /Read the notes/)
+  assert.match(bulletin('html'), /Moved to Launch/)
+  assert.throws(() => edit('Bob', { role: 'x' }), /moved to Launch/)
+  assert.throws(() => teams(['rehire', 'Rome', 'Bob']), /moved to Launch/)
+  assert.throws(() => start('Rome', ['Bob']), /moved to Launch/)
+  edit('Bob', { team: 'Rome', reportsTo: 'Ann' }, 'Launch')
+  assert.deepEqual([saved('Bob').status, saved('Bob').moves.length], [undefined, 2])
+  assert.match(bulletin('memory', '--from', 'Bob'), /Read the notes/)
+
+  edit('Cleo', { reportsTo: 'Bob' })
+  const leave = name => teams(['leave', 'Rome', name], { how: 'retired' })
+  leave('Bob')
+  teams(['rehire', 'Rome', 'Bob'])
+  assert.deepEqual([saved('Bob').reportsTo, saved('Cleo').reportsTo], ['Ann', 'Bob'])
+  leave('Bob')
+  teams(['rehire', 'Rome', 'Bob'], { reportsTo: 'Dora' })
+  assert.deepEqual([saved('Bob').status, saved('Bob').reportsTo], [undefined, 'Dora'])
+  leave('Dora')
+  assert.throws(() => teams(['edit', 'Rome', 'Dora'], { team: 'Launch' }), /Bring them back/)
+  teams(['rehire', 'Rome', 'Dora'], { team: 'Launch' })
+  assert.deepEqual([saved('Dora').status, saved('Dora', 'Launch').status], ['moved', undefined])
+})
+
+test('somebody who moved to a team that is not on this board keeps their memory', () => {
+  const folder = home()
+  const session = randomUUID()
+  const teams = (args, input) => run(folder, session, 'teams.mjs', args, JSON.stringify(input))
+  const bulletin = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const member = name => ({ name, model: 'opus', role: 'scout' })
+  teams(['start'], {
+    name: 'Rome',
+    theme: 'None',
+    task: 'One',
+    members: ['Ann', 'Bob'].map(member),
+  })
+  teams(['create'], { name: 'Launch', theme: 'None', members: [member('Zoe')] })
+  bulletin('new', '--from', 'Bob', '--section', 'x', '--title', 'T', '--text', 'Hi')
+  const lesson = ['--section', 'lesson', '--thread', '1', '--text']
+  bulletin('remember', '--from', 'Bob', ...lesson, 'Read the notes before you start')
+  teams(['edit', 'Rome', 'Bob'], { team: 'Launch' })
+  bulletin('remember', '--from', 'Bob', ...lesson, 'Ask before you delete anything')
+  const memory = bulletin('memory', '--from', 'Bob')
+  assert.match(memory, /Read the notes/)
+  assert.match(memory, /Ask before/)
+  assert.ok(!existsSync(join(folder, '.claude', 'forum-teams', 'rome', 'members', 'bob')))
+  const live = bulletin('html', '--link', '/x')
+  assert.match(live, /<span class="status gone">Moved<\/span>/)
+  assert.doesNotMatch(live, /mate-(?:edit|back)"[^>]* data-name="Bob"/)
 })
 
 test('somebody in two teams shows both, and then their role', () => {
@@ -515,6 +608,7 @@ test('a phone needs the link, sees only its board, and is cut off when told', as
     `/${mine}/download`,
     '/avatars/1.json',
     '/styles.json',
+    '/face.json?name=Ann&gender=female',
   ])
     assert.equal(await statusOf(path), 403, path)
   assert.equal(await statusOf(`/p/${'x'.repeat(22)}`), 403)
@@ -534,6 +628,20 @@ test('a phone needs the link, sees only its board, and is cut off when told', as
   assert.match(await (await get(`/${mine}`, cookie)).text(), /<\/html>\s*$/)
   assert.equal(await statusOf('/avatars/1.json', cookie), 200)
   assert.equal(await statusOf('/styles.json', cookie), 200)
+  const face = async asked => {
+    const answer = await get(`/face.json?${new URLSearchParams({ name: 'Ann', ...asked })}`, cookie)
+    return answer.status === 200 ? answer.json() : answer.status
+  }
+  const usual = await face({ gender: 'female' })
+  assert.match(usual.picture, /^data:image\/png;base64,/)
+  const suited = JSON.stringify({ ...usual.look, clothes: 'suit' })
+  const shuffled = await face({ gender: 'female', look: suited, shuffle: '7' })
+  assert.equal(shuffled.look.clothes, 'suit')
+  assert.notDeepEqual({ ...shuffled.look, clothes: '' }, { ...usual.look, clothes: '' })
+  assert.deepEqual((await face({ gender: 'female', look: suited })).look, JSON.parse(suited))
+  assert.equal(await face({ gender: 'nope' }), 400)
+  assert.equal(await face({ gender: 'male', look: '{"hair":"nope"}' }), 400)
+  assert.equal(await face({ gender: 'male', look: 'nope' }), 400)
   assert.equal(await statusOf(`/${other}`, cookie), 403)
   assert.equal(await statusOf(`/${mine}/reply`, '', { method: 'POST' }), 403)
   const headers = { cookie, origin: 'http://elsewhere.test', 'content-type': 'application/json' }
@@ -593,7 +701,32 @@ test('shift and enter sends a message, and enter alone starts a new line', () =>
     assert.equal(isSend(press({ [held]: true })), true)
 })
 
-test('the settings command opens how your teams work, and the cog opens the settings', () => {
+test('rules for one team have a page of their own in the settings, and not in a copy', () => {
+  const folder = home()
+  const session = randomUUID()
+  const teams = (args, input) => run(folder, session, 'teams.mjs', args, JSON.stringify(input))
+  const members = [{ name: 'Ann', model: 'opus', role: 'scout' }]
+  for (const name of ['Rome', 'Launch & co'])
+    teams(['start'], {
+      name,
+      theme: 'None',
+      task: 'One',
+      members: [{ ...members[0], name: name.slice(0, 4) }],
+    })
+  teams(['rules', 'Rome'], { rules: ['Test first', 'Be brief'] })
+  const page = (...more) => run(folder, session, 'bulletin.mjs', ['html', ...more])
+  const live = page('--link', '/x')
+  const [, rome] = live.match(/<section class="view" id="settings-team-rome">(.*?)<\/section>/s)
+  assert.match(rome, /Rules for Rome/)
+  assert.match(rome, /data-kind="rules" data-team="Rome" data-text="Test first\nBe brief"/)
+  assert.match(rome, /aria-current="page"><b>Rome<\/b><span class="small">[^<]*2 rules</)
+  assert.match(rome, /<b>Launch &amp; co<\/b><span class="small">[^<]*No rules yet</)
+  assert.match(live, /class="button staff" href="#settings-team-rome">Rules, skills and files</)
+  assert.equal(live.match(/data-kind="rules"/g).length, 2)
+  assert.doesNotMatch(page(), /Test first|Rules, skills and files|id="settings/)
+})
+
+test('the settings command opens the rules for all your teams, and the cog opens the settings', () => {
   const script = readFileSync(join(root, 'scripts/page/client/connection.js'), 'utf8')
   const [start] = script.split('\nconst secret')
   const startsAt = hash => {
@@ -958,6 +1091,26 @@ test('the page keeps its server, and an update takes over the port', async t => 
   assert.ok(isNewer('0.49.10', '0.49.9') && !isNewer('0.49.9', '0.49.9'))
 })
 
+const serving = async (t, folder) => {
+  const port = await new Promise(resolve => {
+    const probe = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address()
+      probe.close(() => resolve(port))
+    })
+  })
+  const server = spawn(process.execPath, [join(root, 'scripts', 'serve.mjs'), String(port)], {
+    env: { ...process.env, HOME: folder, USERPROFILE: folder },
+    stdio: 'ignore',
+  })
+  t.after(() => server.kill())
+  const site = `http://127.0.0.1:${port}`
+  for (let tries = 0; tries < 50; tries++) {
+    if (await fetch(`${site}/health`).catch(() => null)) break
+    await new Promise(done => setTimeout(done, 100))
+  }
+  return { site }
+}
+
 test('files are kept, downloaded and never served as a page', async t => {
   const folder = home()
   const board = randomUUID()
@@ -977,23 +1130,7 @@ test('files are kept, downloaded and never served as a page', async t => {
     new RegExp(`/${board}/file/[^"]+`),
   )
 
-  const port = await new Promise(resolve => {
-    const probe = createServer().listen(0, '127.0.0.1', () => {
-      const { port } = probe.address()
-      probe.close(() => resolve(port))
-    })
-  })
-  const server = spawn(process.execPath, [join(root, 'scripts', 'serve.mjs'), String(port)], {
-    env: { ...process.env, HOME: folder, USERPROFILE: folder },
-    stdio: 'ignore',
-  })
-  t.after(() => server.kill())
-  const site = `http://127.0.0.1:${port}`
-  for (let tries = 0; tries < 50; tries++) {
-    if (await fetch(`${site}/health`).catch(() => null)) break
-    await new Promise(done => setTimeout(done, 100))
-  }
-
+  const { site } = await serving(t, folder)
   const file = await fetch(site + href)
   assert.equal(await file.text(), '<script>alert(1)</script>')
   assert.equal(file.headers.get('content-type'), 'application/octet-stream')
@@ -1014,6 +1151,151 @@ test('files are kept, downloaded and never served as a page', async t => {
   const mine = ['--from', 'User', '--key', randomUUID(), '--upload', `${id}/${name}`]
   say('reply', '1', ...mine)
   assert.match(say('read', '1'), /a log\.txt/)
+})
+
+test('a team keeps skills, files and the rules of a group for every session', async t => {
+  const folder = home()
+  const [before, now, elsewhere] = [randomUUID(), randomUUID(), randomUUID()]
+  const members = [
+    { name: 'Ann', model: 'opus', role: 'lead' },
+    { name: 'Bob', model: 'opus', role: 'scout', reportsTo: 'Ann' },
+    { name: 'Cleo', model: 'opus', role: 'writer' },
+  ]
+  const team = { name: 'Rome', theme: 'None', task: 'One', members }
+  const say = (session, ...args) => run(folder, session, 'bulletin.mjs', args)
+  const teams = (args, input) => run(folder, before, 'teams.mjs', args, JSON.stringify(input))
+  const mind = given =>
+    run(
+      folder,
+      before,
+      'bulletin.mjs',
+      ['mind', '--from', 'User', '--key', randomUUID()],
+      JSON.stringify(given),
+    )
+  teams(['start'], team)
+  teams(['rename', 'Rome'], { lead: 'Ann', name: 'Scouts', rules: ['Look twice', ' '] })
+  teams(['rename', 'Rome'], { lead: 'Ann', badge: 'rocket' })
+  assert.throws(() => teams(['rename', 'Rome'], { rules: ['x'] }), /lead of the group/)
+
+  const text = '## When to use\nA\n## Steps\nB\n## Pitfalls\nC\n## Check\nD'
+  writeFileSync(join(folder, 'skill.md'), text)
+  writeFileSync(join(folder, 'style guide.md'), 'Short sentences')
+  const save = [
+    'skill-save',
+    'check-a-link',
+    '--about',
+    'Links',
+    '--file',
+    join(folder, 'skill.md'),
+  ]
+  say(before, ...save, '--from', 'Bob', '--team', 'Rome')
+  assert.throws(
+    () => say(before, ...save, '--from', 'Bob', '--team', 'Oslo'),
+    /no team called Oslo/,
+  )
+  assert.throws(
+    () => say(before, 'skill-drop', 'check-a-link', '--from', 'Bob', '--team', 'Rome'),
+    /Only the coordinator/,
+  )
+  const own = { name: 'Rome', team: 'rome' }
+  mind({ act: 'skill-new', ...own, skill: 'ask-first', about: 'Before big work', text })
+  assert.throws(
+    () => mind({ act: 'skill-new', ...own, skill: 'ask-first', about: 'x', text }),
+    /already has/,
+  )
+  assert.throws(() => mind({ act: 'handover', ...own, text: 'Not for a whole team' }), /Nothing/)
+  mind({ act: 'skill', ...own, skill: 'ask-first', about: 'Before any big work', text })
+
+  const guide = join(folder, 'style guide.md')
+  say(before, 'file-save', '--from', 'Ann', '--file', guide)
+  assert.throws(
+    () => say(before, 'file-save', '--from', 'Ann', '--file', guide),
+    /already has a file/,
+  )
+  assert.throws(() => say(before, 'file-drop', 'style guide.md', '--from', 'Ann'), /Only the coord/)
+  writeFileSync(join(folder, 'env.txt'), `key=ghp_${'a1B2'.repeat(9)}`)
+  assert.throws(
+    () => say(before, 'file-save', '--from', 'Ann', '--file', join(folder, 'env.txt')),
+    /key or token/,
+  )
+
+  teams(['finish', 'Rome'], {
+    outcome: 'done',
+    summary: 'Fine',
+    members: Object.fromEntries(members.map(({ name }) => [name, { rating: 4, note: 'Good' }])),
+  })
+  const again = { ...team, members: ['Ann', 'Bob', 'Cleo'] }
+  run(folder, now, 'teams.mjs', ['start'], JSON.stringify(again))
+  const signIn = name => say(now, 'inbox', '--from', name, '--role', 'scout')
+  for (const name of ['Ann', 'Bob'])
+    assert.match(signIn(name), /rules of Scouts, the group .*\n {2}- Look twice/)
+  const other = signIn('Cleo')
+  assert.doesNotMatch(other, /Look twice/)
+  assert.match(other, /ask-first: Before any big work\n {2}check-a-link: Links/)
+  assert.match(other, /files of Rome.*\n.*style guide\.md/)
+  assert.match(say(now, 'skill', 'ask-first', '--from', 'Cleo'), /## Steps/)
+
+  assert.throws(() => say(now, 'rules', '--from', 'Bob', '--text', 'Do nothing'), /lead nobody/)
+  say(now, 'rules', '--from', 'Ann', '--text', '')
+  assert.match(say(now, 'rules', '--from', 'Bob'), /no rules of its own/)
+  say(now, 'rules', '--from', 'ann', '--text=- Look twice\n- Be kind')
+  assert.match(
+    say(now, 'rules', '--from', 'Bob'),
+    /Scouts, .*Ann leads.*\n {2}- Look twice\n {2}- Be kind$/,
+  )
+
+  const live = say(now, 'html', '--link', `/${now}/download`)
+  assert.match(live, /Every session with them\. 2 skills, 1 file</)
+  assert.match(
+    live,
+    /<h3 class="tool-bar">.*?Scouts.*?class="staff label"[^>]*aria-label="Name, badge and rules"/s,
+  )
+  assert.match(live, /<h3>Rules for this group<\/h3>.*?Look twice/s)
+  assert.match(live, /<li data-kind="team">/)
+  assert.doesNotMatch(say(now, 'html'), /Look twice|ask-first|style guide|Short sentences/)
+
+  const [href] = live.match(new RegExp(`/${now}/team-file/[^"]+`))
+  const { site } = await serving(t, folder)
+  assert.equal(await (await fetch(site + href)).text(), 'Short sentences')
+  say(elsewhere, 'new', '--from', 'Zed', '--section', 'x', '--title', 'T', '--text', 'Hi')
+  assert.equal((await fetch(site + href.replace(now, elsewhere))).status, 404)
+  assert.equal((await fetch(site + href.replace('/rome/', '/..%2Frome/'))).status, 404)
+  say(now, 'file-drop', 'style guide.md', '--from', 'User', '--key', randomUUID())
+  assert.equal((await fetch(site + href)).status, 404)
+  assert.equal(say(now, 'files', '--from', 'Ann'), 'No files yet.')
+})
+
+test('every attachment is a tile, and two teams get a menu', () => {
+  const folder = home()
+  const board = randomUUID()
+  const members = name => [{ name, model: 'opus', role: 'scout' }]
+  const start = (name, one) =>
+    run(
+      folder,
+      board,
+      'teams.mjs',
+      ['start'],
+      JSON.stringify({ name, theme: 'None', task: 'One', members: members(one) }),
+    )
+  const page = (...more) => run(folder, board, 'bulletin.mjs', ['html', ...more])
+  const viewOf = (html, id) =>
+    html.match(new RegExp(`<section class="view" id="${id}">(.*?)</section>`, 's'))[1]
+  start('Rome', 'Ann')
+  writeFileSync(join(folder, 'a.log'), 'first <line>')
+  const post = ['new', '--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hi']
+  run(folder, board, 'bulletin.mjs', [...post, '--file', join(folder, 'a.log')])
+  const live = page('--link', '/x')
+  assert.doesNotMatch(viewOf(live, 'teams'), /class="team-pages"/)
+  assert.match(viewOf(live, 'attachments'), /data-kind="file">.*first &lt;line&gt;.*Keep for Rome/s)
+  const copy = viewOf(page(), 'attachments')
+  assert.match(copy, /data-kind="file">.*a\.log/s)
+  assert.doesNotMatch(copy, /first|Keep for|Add files|Download/)
+
+  start('Oslo', 'Bob')
+  for (const html of [page('--link', '/x'), page()]) {
+    assert.match(viewOf(html, 'teams'), /class="team-pages".*href="#team-oslo"/s)
+    assert.match(viewOf(html, 'team-oslo'), /href="#team-oslo" aria-current="page"/)
+  }
 })
 
 test('a line the user keeps shows on every board, and a handover only on its own', () => {

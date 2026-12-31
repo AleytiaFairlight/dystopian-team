@@ -156,7 +156,7 @@ export const renameDialog = () => html`
   </dialog>
 `
 
-const jobFields = (id, levels, efforts) => html`
+export const workFields = (id, levels, efforts) => html`
   <label>
     Job title
     <input data-field="role" type="text" maxlength="60" placeholder="For example: senior QA engineer">
@@ -183,6 +183,10 @@ const jobFields = (id, levels, efforts) => html`
     </datalist>
     <label>Reports to<select data-field="reportsTo"></select></label>
   </div>
+`
+
+const jobFields = (id, levels, efforts) => html`
+  ${workFields(id, levels, efforts)}
   <label class="check">
     <input data-field="auto" type="checkbox" checked> Let the coordinator choose the name and personality
   </label>
@@ -205,28 +209,41 @@ const jobFields = (id, levels, efforts) => html`
   </div>
 `
 
+const STAFF = [
+  'name',
+  'nickname',
+  'role',
+  'model',
+  'effort',
+  'level',
+  'reportsTo',
+  'replacedBy',
+  'speciality',
+  'character',
+  'gender',
+  'look',
+]
+
+const staffOf = one => Object.fromEntries(STAFF.map(name => [name, one[name]]))
+
+export const levelsIn = ({ teams }) => {
+  const used = teams.flatMap(team => team.members.map(({ level }) => level))
+  return [...new Set([...LEVELS, ...used.filter(Boolean)])]
+}
+
 function staffIn({ teams, taggers }) {
   return teams.map(team => ({
     name: team.name,
-    members: team.members.map(
-      ({ name, role, model, effort, level, reportsTo, speciality, nickname }) => ({
-        name,
-        role,
-        model,
-        effort,
-        level,
-        reportsTo,
-        speciality,
-        nickname,
-        isFixed: taggers[idOf(name)] === true,
-      }),
-    ),
+    members: team.members.map(one => ({
+      ...staffOf(one),
+      isFixed: taggers[idOf(one.name)] === true,
+    })),
+    former: team.former.filter(({ status }) => status !== 'moved').map(staffOf),
   }))
 }
 
 export function staffForms(forum) {
-  const used = forum.teams.flatMap(team => team.members.map(({ level }) => level))
-  const levels = [...new Set([...LEVELS, ...used.filter(Boolean)])]
+  const levels = levelsIn(forum)
   const teamsLink = '<a href="#teams">Teams</a>'
 
   const hire = html`

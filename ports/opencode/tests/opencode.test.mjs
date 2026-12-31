@@ -545,7 +545,7 @@ writeFileSync(${JSON.stringify(opened)}, process.argv[2])
   )
   const board = boardIdFor('opencode', 'ses_settings')
   const { hooks, stop } = await startServer({})
-  const { person } = await terminalFor(hooks)
+  const { person, said } = await terminalFor(hooks)
   const until = async path => {
     for (let tries = 0; tries < 200 && !existsSync(path); tries++)
       await new Promise(done => setTimeout(done, 50))
@@ -569,20 +569,45 @@ writeFileSync(${JSON.stringify(opened)}, process.argv[2])
     const [, key] = /#key=([^&]+)&settings$/.exec(await until(opened)) ?? []
     assert.ok(key)
     const page = bulletin('ses_settings', 'html', '--link', '/x')
-    assert.match(page, /How your teams work/)
-    assert.doesNotMatch(bulletin('ses_settings', 'html'), /How your teams work/)
+    assert.match(page, /Rules for all your teams/)
+    assert.doesNotMatch(bulletin('ses_settings', 'html'), /Rules for all your teams/)
 
-    const id = randomUUID()
-    const text = 'Two agents at most.'
-    const payload = JSON.stringify({ id, board, at: Date.now(), coordinator: { text } })
-    const signature = createHash('sha256').update(`${key}\n${payload}\n${key}`).digest('hex')
     const web = join(boards, 'web')
     mkdirSync(web, { recursive: true })
-    writeFileSync(join(web, `${board}.json`), JSON.stringify([{ id, payload, signature }]))
+    const send = async letter => {
+      const id = randomUUID()
+      const payload = JSON.stringify({ id, board, at: Date.now(), ...letter })
+      const signature = createHash('sha256').update(`${key}\n${payload}\n${key}`).digest('hex')
+      writeFileSync(join(web, `${board}.json`), JSON.stringify([{ id, payload, signature }]))
+      assert.doesNotMatch(await until(join(web, `${id}.done`)), /error/)
+    }
 
-    assert.doesNotMatch(await until(join(web, `${id}.done`)), /error/)
+    const text = 'Two agents at most.'
+    await send({ coordinator: { text } })
     const saved = join(home, '.claude', 'forum-teams', '.settings', 'coordinator.json')
     assert.equal(JSON.parse(readFileSync(saved, 'utf8')).text, text)
+
+    const members = ['Ann', 'Bob', 'Cleo'].map(name => ({ name, role: 'scout', model: 'x/y' }))
+    const team = { name: 'Rome', theme: 'None', task: 'One', members }
+    const started = spawnSync(process.execPath, [join(plugin, 'scripts/teams.mjs'), 'start'], {
+      env: { ...env, OPENCODE_SESSION_ID: 'ses_settings' },
+      input: JSON.stringify(team),
+    })
+    assert.equal(started.status, 0, String(started.stderr))
+    assert.match(bulletin('ses_settings', 'html', '--link', '/x'), /class="button staff mate-edit"/)
+    const change = (act, name, changes) => send({ staff: { act, team: 'Rome', name, changes } })
+    const file = join(home, '.claude', 'forum-teams', 'rome.json')
+    const now = name =>
+      JSON.parse(readFileSync(file, 'utf8')).members.find(one => one.name === name)
+    await change('edit', 'Bob', { reportsTo: 'Ann', model: 'x/z' })
+    assert.deepEqual([now('Bob').reportsTo, now('Bob').model], ['Ann', 'x/z'])
+    await send({ staff: { act: 'leave', team: 'Rome', name: 'Bob', how: 'retired' } })
+    await change('rehire', 'Bob', { reportsTo: 'Cleo' })
+    assert.deepEqual([now('Bob').status, now('Bob').reportsTo], [undefined, 'Cleo'])
+    for (let tries = 0; tries < 100 && !said.some(one => /brought back Bob/.test(one)); tries++)
+      await new Promise(done => setTimeout(done, 50))
+    assert.ok(said.some(one => /The user changed Bob .*reports to Ann/.test(one)))
+    assert.ok(said.some(one => /brought back Bob .*reports to Cleo/.test(one)))
   } finally {
     person.stop()
     stop()

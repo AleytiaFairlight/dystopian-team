@@ -49,6 +49,13 @@ export type Profile = {
   style?: string
 }
 export type FileGiven = { id: string; name: string }
+
+export type Share = {
+  team: string
+  files?: FileGiven[]
+  posted?: FileGiven[]
+  drop?: string
+}
 export type Change = {
   thread: number
   post: number
@@ -316,6 +323,17 @@ export async function saveFollow(
   const result = await runBulletin($, args)
   await refresh($)
   return outcomeOf(result, 200)
+}
+
+export async function saveShare($: EngineInterface, share: Share): Promise<Outcome> {
+  const { team, files = [], posted = [], drop } = share
+  const person = [...(await asPerson($)), `--team=${team}`]
+  const kept = posted.map(({ id, name }) => `--posted=${id}/${name}`)
+  const args =
+    drop === undefined
+      ? ['file-save', ...person, ...fileArgs(files), ...kept]
+      : ['file-drop', ...person, '--', drop]
+  return outcomeOf(await runBulletin($, args), 300, 'Nothing was changed.')
 }
 
 export async function savePhone($: EngineInterface, isOn: boolean): Promise<Outcome> {

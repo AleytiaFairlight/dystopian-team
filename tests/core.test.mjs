@@ -293,6 +293,27 @@ test('a new nickname is told to nobody, and new rules are', async () => {
   assert.equal(prompts.length, 0)
   await tellStaff($, { act: 'rules', team: 'Rome', rules: ['Be brief'] }, 'Saved.')
   assert.match(prompts[0].text, /- Be brief/)
+  const group = { act: 'rename', team: 'Rome', lead: 'Ann' }
+  await tellStaff($, { ...group, rules: ['Look twice', ''] }, 'Saved.')
+  assert.match(prompts[1].text, /the group Ann leads.*\n- Look twice\n/)
+  await tellStaff($, { ...group, badge: 'rocket' }, 'Saved.')
+  assert.equal(prompts.length, 2)
+})
+
+test('a new lead or job reaches the coordinator, and a new face does not', async () => {
+  const { $, prompts } = await boardWith()
+  const { tellStaff } = await inCore('board/staff.ts')
+  const edit = changes =>
+    tellStaff($, { act: 'edit', team: 'Rome', name: 'Ann', changes }, 'Saved.')
+  await edit({ gender: 'male', look: { hair: 'bald' }, nickname: 'Cap' })
+  assert.equal(prompts.length, 0)
+  await edit({ reportsTo: 'Bob', speciality: 'Finds bugs' })
+  assert.match(prompts[0].text, /changed Ann .*already changed: Saved\./)
+  assert.match(prompts[0].text, /now: Finds bugs/)
+  assert.match(prompts[0].text, /tell the leads/)
+  assert.doesNotMatch(prompts[0].text, /model or effort/)
+  await edit({ model: 'opus' })
+  assert.match(prompts[1].text, /next time they start/)
 })
 
 test('a command that is not understood gets help, and one failure does not stop the next', async () => {

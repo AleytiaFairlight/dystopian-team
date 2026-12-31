@@ -1,6 +1,7 @@
 const mindView = document.querySelector('#mind')
 const mindText = mindView.querySelector('textarea')
 const mindAbout = mindView.querySelector('.mind-about')
+const mindCalled = mindView.querySelector('.mind-called')
 const [mindSave, mindDrop] = mindView.querySelectorAll('.send button')
 const mindState = mindView.querySelector('.state')
 
@@ -20,7 +21,8 @@ const unsure = () => {
   mindDrop.textContent = 'Delete'
 }
 
-const actsOf = ({ skill, isKept, isHandover }) => {
+const actsOf = ({ skill, isNew, isKept, isHandover }) => {
+  if (isNew) return { save: 'skill-new' }
   if (skill) return { save: 'skill', drop: 'skill-drop' }
   if (isKept) return { save: 'kept-edit', drop: 'kept-drop' }
   if (isHandover) return { save: 'handover', drop: 'handover-drop' }
@@ -29,9 +31,16 @@ const actsOf = ({ skill, isKept, isHandover }) => {
 
 const openMind = given => {
   mind = given
-  const isSkill = !!mind.skill
-  mindView.querySelector('h3').textContent =
-    mind.name + (isSkill ? `, skill ${mind.skill}` : `, ${mind.label.toLowerCase()}`)
+  const isSkill = !!mind.skill || !!mind.isNew
+  const title = mind.isNew
+    ? 'new skill'
+    : isSkill
+      ? `skill ${mind.skill}`
+      : mind.label.toLowerCase()
+  mindView.querySelector('h3').textContent = `${mind.name}, ${title}`
+  mindCalled.hidden = !mind.isNew
+  mindCalled.querySelector('input').value = ''
+  mindDrop.hidden = !!mind.isNew
   mindView.querySelector('.mind-label').textContent = isSkill
     ? 'The skill'
     : mind.isHandover
@@ -47,7 +56,8 @@ const openMind = given => {
 }
 
 const sendMind = async act => {
-  const { name, session, line, skill } = mind
+  const { name, team, session, line } = mind
+  const skill = mind.isNew ? mindCalled.querySelector('input').value.trim() : mind.skill
   mindSave.disabled = mindDrop.disabled = true
   tellMind('Saving...')
 
@@ -56,11 +66,14 @@ const sendMind = async act => {
       mind: {
         act,
         name,
+        team,
         session,
         line,
         skill,
         ...(act === actsOf(mind).save ? { text: mindText.value } : {}),
-        ...(act === 'skill' ? { about: mindAbout.querySelector('input').value } : {}),
+        ...(act.startsWith('skill') && act !== 'skill-drop'
+          ? { about: mindAbout.querySelector('input').value }
+          : {}),
       },
     })
 
@@ -101,12 +114,12 @@ const dropMind = async button => {
   }
 
   const given = JSON.parse(button.dataset.mind)
-  const { name, session, line, skill } = given
+  const { name, team, session, line, skill } = given
   button.disabled = true
 
   try {
     const said = await post({
-      mind: { act: actsOf(given).drop, name, session, line, skill },
+      mind: { act: actsOf(given).drop, name, team, session, line, skill },
     })
 
     popup(said)

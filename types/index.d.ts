@@ -68,6 +68,7 @@ export type Portrait = {
   info?: [string, string][]
   left?: string
   nickname?: string
+  role?: string
 }
 
 export type Category = { name: string; about?: string; parent?: string }

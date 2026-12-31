@@ -18,7 +18,7 @@ const PRIVATE =
   /(?:forum-teams\/[^\s"'\/]+|bulletins)\/members(?:\/[0-9a-f-]{36})?(?:\/([^\s"'\/;|&)]+))?/g
 const OTHERS = /bulletin\.mjs["']?\s+(?:mind\b|memory\s+(?!-)|skills?\b[^\n;|&]*\s--of\b)/
 const OWN =
-  /bulletin\.mjs["']?\s+(?:remember|forget|nothing|memory|skills?|skill-save|skill-drop|handover)\b[^\n]*?--from[= ]+(?:"([^"]+)"|'([^']+)'|([^\s"'`;|&()<>]+))/g
+  /bulletin\.mjs["']?\s+(?:remember|forget|nothing|rules|memory|skills?|skill-save|skill-drop|handover)\b[^\n]*?--from[= ]+(?:"([^"]+)"|'([^']+)'|([^\s"'`;|&()<>]+))/g
 
 const IS_PRIVATE =
   'The memory and skills of others are private. If you need to know something from them, ask the user with: ask, but only when that blocks your work. You can read your own with: memory --from <you>'
@@ -28,6 +28,7 @@ export type Mind = {
     | 'edit'
     | 'drop'
     | 'skill'
+    | 'skill-new'
     | 'skill-drop'
     | 'keep'
     | 'unkeep'
@@ -36,6 +37,7 @@ export type Mind = {
     | 'handover'
     | 'handover-drop'
   name: string
+  team?: string
   session?: string
   line?: string
   skill?: string
@@ -103,7 +105,7 @@ export async function keepOut(
   const name = (await readUsers($))[agentId]
   const claimed = [...given.matchAll(OWN)].map(match => match[1] ?? match[2] ?? match[3] ?? '')
   if (name && claimed.some(one => !same(one, name))) {
-    return `You are signed in as ${name}. Everyone has a memory of their own, so use your own name.`
+    return `You are signed in as ${name}. Everyone's memory, skills and rules are their own, so use your own name.`
   }
   const own = name && encodeURIComponent(name.toLowerCase()).replaceAll('.', '%2E')
   const isOwn = (folder?: string) => !!own && folder?.toLowerCase() === own

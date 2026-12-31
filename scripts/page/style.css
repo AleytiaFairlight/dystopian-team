@@ -1262,8 +1262,48 @@ mark,
 }
 
 .profile dl {
+  align-content: start;
   font-size: 12px;
   gap: 3px 12px;
+}
+
+.profile > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.profile-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 3px 28px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.profile-facts dl {
+  margin: 0;
+}
+
+.who-card .profile-facts {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
 }
 
 .crew {
@@ -1428,13 +1468,116 @@ figure:target img {
   overflow-wrap: anywhere;
 }
 
+.gallery li {
+  display: flex;
+  flex-direction: column;
+}
+
+.gallery [hidden],
+.gallery [data-out] {
+  display: none;
+}
+
 .gallery .shot {
   display: flex;
+  overflow: hidden;
   align-items: center;
   justify-content: center;
+  width: 100%;
   height: 150px;
   margin: 0 0 7px;
+  padding: 0;
+  border: 0;
   background: var(--quote);
+  color: var(--ink);
+  font: inherit;
+  text-decoration: none;
+}
+
+.gallery button.shot {
+  cursor: pointer;
+}
+
+.paper {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 104px;
+  height: 128px;
+  padding: 11px 9px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  box-shadow: 0 1px 4px var(--shadow-soft);
+}
+
+.paper i {
+  display: block;
+  height: 4px;
+  margin: 0 0 8px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.paper i:nth-of-type(even) {
+  width: 70%;
+}
+
+.paper-text {
+  display: block;
+  overflow: hidden;
+  height: 100%;
+  font: 6px/1.5 monospace;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.paper b {
+  position: absolute;
+  right: 0;
+  bottom: 9px;
+  padding: 2px 7px;
+  border-radius: 3px 0 0 3px;
+  background: linear-gradient(var(--bar-top), var(--bar-bottom));
+  color: var(--on-bar);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.file-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.gallery .small {
+  margin-top: 3px;
+}
+
+.gallery .tile-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.tile-tools button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tile-tools button:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
 }
 
 .gallery img {
@@ -2282,13 +2425,39 @@ a.small {
   display: inline-block;
 }
 
-.crew-tools {
-  padding: 9px 13px 0;
-  background: var(--panel);
+.tool-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.writable .crew-tools {
-  display: block;
+.tool-bar > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rule-count {
+  color: inherit;
+  font-size: 11px;
+  font-weight: normal;
+}
+
+.tool-bar .label {
+  flex: none;
+  margin: -4px -4px -4px 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.tool-bar .label:hover,
+.tool-bar .label:focus-visible {
+  background: var(--tabs-hover);
 }
 
 .staff.small {
@@ -2920,6 +3089,112 @@ td .staff {
   margin: 0;
 }
 
+.mate-box .form {
+  display: flex;
+  flex-direction: column;
+  min-height: 570px;
+}
+
+.mate-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 12px;
+}
+
+.mate-tabs [aria-pressed='true'] {
+  background: linear-gradient(var(--active-top), var(--active-bottom));
+  border-color: var(--active-line);
+}
+
+.mate-face-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.mate-role {
+  overflow-wrap: anywhere;
+}
+
+.mate-box fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.mate-box legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.mate-box fieldset label {
+  margin: 0;
+}
+
+.mate-box .extras {
+  gap: 6px 14px;
+}
+
+.tints label {
+  position: relative;
+  cursor: pointer;
+}
+
+.tints input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tints label > i {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--field-line);
+}
+
+.tints :checked + i,
+.tints :focus-visible + i {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.answer .eyes input {
+  width: 58px;
+  height: 30px;
+  padding: 3px;
+  cursor: pointer;
+}
+
+.mate-send {
+  display: flex;
+  margin-top: auto;
+  padding-top: 10px;
+  align-items: center;
+  gap: 8px;
+}
+
+.mate-send .send {
+  margin: 0;
+}
+
+.back-box .form .back-was {
+  margin: -4px 0 12px 24px;
+}
+
 .has-pin {
   color: var(--accent);
 }
@@ -3348,7 +3623,7 @@ td > .files {
   outline: none;
 }
 
-.settings-page {
+:is(.settings-page, .team-pages) {
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
   align-items: start;
@@ -3392,13 +3667,12 @@ td > .files {
   color: var(--error);
 }
 
-.settings-page .answer,
-.rules.answer {
+.settings-page .answer {
   display: block;
   margin: 0;
 }
 
-body:not(.writable) :is(.settings-box, .rules) {
+body:not(.writable) .settings-box {
   display: none;
 }
 
@@ -3621,7 +3895,7 @@ body:not(.writable) :is(.settings-box, .rules) {
 }
 
 .crest-box,
-.move-box {
+:is(.move-box, .back-box) {
   width: min(520px, calc(100vw - 24px));
 }
 
@@ -4070,6 +4344,7 @@ body:not(.writable) :is(.settings-box, .rules) {
   }
 
   .phone-box,
+  .back-box,
   .move-box {
     width: min(400px, calc(100vw - 16px));
   }
@@ -4110,6 +4385,11 @@ body:not(.writable) :is(.settings-box, .rules) {
     padding: 4px 10px;
   }
 
+  .tool-bar .label {
+    margin: -9px -9px -9px 0;
+    padding: 9px;
+  }
+
   .popups {
     right: 8px;
     bottom: 8px;
@@ -4119,7 +4399,7 @@ body:not(.writable) :is(.settings-box, .rules) {
 }
 
 @media (max-width: 680px) {
-  .settings-page,
+  :is(.settings-page, .team-pages),
   .settings-page .setting,
   .phone-open {
     grid-template-columns: minmax(0, 1fr);
