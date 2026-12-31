@@ -145,7 +145,7 @@ const compose = (root, draftOf, submit) => {
     if (!isBusy) tell('')
   })
   area.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+    if (isSend(event)) {
       event.preventDefault()
       send()
     } else if (event.key === 'Tab' && !event.shiftKey && names.firstChild) {

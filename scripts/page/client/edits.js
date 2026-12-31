@@ -82,7 +82,9 @@ const followThread = async button => {
 
 editSave.addEventListener('click', saveEdit)
 editText.addEventListener('keydown', event => {
-  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) saveEdit()
+  if (!isSend(event)) return
+  event.preventDefault()
+  saveEdit()
 })
 editBox.addEventListener('click', event => {
   if (event.target === editBox || event.target.closest('.me-close')) editBox.close()

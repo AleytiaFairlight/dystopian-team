@@ -574,6 +574,25 @@ test('a phone on plain http signs posts the way the terminal checks them', async
   }
 })
 
+test('shift and enter sends a message, and enter alone starts a new line', () => {
+  const script = readFileSync(join(root, 'scripts/page/client/connection.js'), 'utf8')
+  const [found] = script.match(/const isSend = [^]*?\n\n/)
+  const isSend = runInNewContext(`${found};isSend`)
+  const press = held => ({
+    key: 'Enter',
+    isComposing: false,
+    shiftKey: false,
+    metaKey: false,
+    ctrlKey: false,
+    ...held,
+  })
+  assert.equal(isSend(press({})), false)
+  assert.equal(isSend(press({ key: 'a', shiftKey: true })), false)
+  assert.equal(isSend(press({ shiftKey: true, isComposing: true })), false)
+  for (const held of ['shiftKey', 'metaKey', 'ctrlKey'])
+    assert.equal(isSend(press({ [held]: true })), true)
+})
+
 test('the settings command opens how your teams work, and the cog opens the settings', () => {
   const script = readFileSync(join(root, 'scripts/page/client/connection.js'), 'utf8')
   const [start] = script.split('\nconst secret')

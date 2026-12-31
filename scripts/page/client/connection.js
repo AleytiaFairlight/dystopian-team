@@ -31,6 +31,9 @@ const viewed = () => {
   return target && !document.body.classList.contains('searching') ? target.closest('.view') : null
 }
 
+const isSend = event =>
+  event.key === 'Enter' && !event.isComposing && (event.shiftKey || event.metaKey || event.ctrlKey)
+
 const popup = (text, href, isError) => {
   const one = make(href ? 'a' : 'div', isError ? 'popup failed' : 'popup', text)
   if (href) one.href = href
