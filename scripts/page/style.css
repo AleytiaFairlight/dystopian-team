@@ -3502,95 +3502,33 @@ body:not(.writable) :is(.settings-box, .rules) {
 }
 
 @media (min-width: 681px) {
-  .top {
-    position: relative;
-    gap: 16px;
+  .top:has(.tools) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
-  .top .brand {
-    margin-right: 0;
+  .top:has(.tools) .brand {
+    grid-area: 1 / 1 / span 2;
   }
 
-  .find input {
-    height: auto;
-    padding: 5px 8px;
+  .top :is(.save, .tools) {
+    grid-area: 1 / 2;
+    align-self: end;
   }
 
-  .save {
-    height: auto;
-    padding: 5px 10px;
+  .top .tools {
+    grid-column: 3;
   }
 
-  .tools {
-    position: absolute;
-    z-index: 1;
-    top: calc(100% + 1px);
-    right: 14px;
-    gap: 2px;
-    height: 35px;
+  .top:has(.tools) .find {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    align-self: start;
+    width: 0;
+    min-width: 100%;
   }
 
-  .tool {
-    gap: 6px;
-    width: auto;
-    min-width: 40px;
-    height: 100%;
-    padding: 0 10px;
-    background: none;
-    border: 0;
-    border-radius: 0;
-    color: var(--on-bar);
-  }
-
-  .tool:is(:hover, :focus-visible) {
-    background: var(--tabs-hover);
-    color: var(--on-bar);
-  }
-
-  .tool > .icon {
-    width: 20px;
-    height: 20px;
-    filter: drop-shadow(0 1px 1px var(--bar-shadow));
-  }
-
-  .tool .face {
-    width: 24px;
-    height: 24px;
-  }
-
-  .tool :is(.news, .waiting) {
-    position: static;
-    border: 0;
-    background: var(--tag);
-    color: var(--tag-ink);
-  }
-
-  .tool .news {
-    padding: 0 6px;
-    font-size: 11px;
-    line-height: 16px;
-  }
-}
-
-@media (min-width: 681px) and (max-width: 820px) {
-  .tabs a {
-    padding: 8px 10px;
-  }
-
-  .top {
-    flex-wrap: wrap;
-  }
-
-  .top .brand {
-    flex-basis: 100%;
-    margin: 0 0 6px;
-  }
-
-  .find {
-    flex: 1;
-  }
-
-  .find input {
+  .top:has(.tools) .find input {
     width: 100%;
   }
 }
