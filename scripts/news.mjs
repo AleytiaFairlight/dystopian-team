@@ -1,3 +1,5 @@
+import { withoutQuotes } from './quotes.mjs'
+
 export const SHOWN = 1500
 
 export const SHOWN_IF_TAGGED = 6000
@@ -16,7 +18,9 @@ export const withoutCode = text => text.replace(/```[\s\S]*?```|`[^`\n]*`/g, '')
 const exactly = name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 export const isNamed = (text, name) =>
-  new RegExp(`(?<![\\p{L}\\p{N}])@${exactly(name)}(?![-_]?[\\p{L}\\p{N}])`, 'iu').test(text)
+  new RegExp(`(?<![\\p{L}\\p{N}])@${exactly(name)}(?![-_]?[\\p{L}\\p{N}])`, 'iu').test(
+    withoutQuotes(text),
+  )
 
 export const isSpokenTo = (text, name) => {
   const exact = exactly(name)

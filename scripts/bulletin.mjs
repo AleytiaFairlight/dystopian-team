@@ -69,6 +69,7 @@ import {
   SHOWN,
   SHOWN_IF_TAGGED,
   isNamed,
+  withoutCode,
   isSpokenTo,
   newsFor,
   readAfter,
@@ -82,6 +83,7 @@ import { doneAt } from './done.mjs'
 import { MAX_PINS, edited, livePins, pinsAfter } from './pins.mjs'
 import { namesOfPorts, openingFor, portIn, portOfBoard, sessionIn } from './port.mjs'
 import { onlineIn } from './presence.mjs'
+import { withoutQuotes } from './quotes.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
 import { phonePort, serverPort } from './servers.mjs'
 import { rulesFor } from './skills.mjs'
@@ -604,7 +606,7 @@ const canTagAll = name => isCoordinator(name) || !!permits[name.toLowerCase()]
 const EVERYONE = /(?<![\w@/.])@everyone(?![\w-])/i
 
 const tagsAll = said => {
-  if (!EVERYONE.test((said ?? '').replace(/```[\s\S]*?```|`[^`\n]*`/g, ''))) return {}
+  if (!EVERYONE.test(withoutCode(withoutQuotes(said ?? '')))) return {}
   if (!canTagAll(from))
     fail(
       'You are not allowed to tag @everyone, so nothing was posted. Tag the people you need by name, or ask the coordinator to do it.',

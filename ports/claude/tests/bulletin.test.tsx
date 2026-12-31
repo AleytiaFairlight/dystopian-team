@@ -491,6 +491,18 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect(runs.at(-1)).toContain('--emoji=tada')
   runs.length = 0
 
+  await ui.press({ key: 'reply-1-1' })
+  expect((await ui.find({ type: 'Text', text: /^Reply to/ }))?.text).toBe(
+    'Reply to: Search is slow',
+  )
+  await ui.input({ key: 'write-text', text: 'I agree' })
+  for (let tries = 0; tries < 200 && runs.at(-1)?.[2] !== 'reply'; tries++) await Promise.resolve()
+  expect(runs.at(-1)?.at(-1)).toMatch(/^--text=@\w+, message 1:\n\n> [^]+\n\nI agree$/)
+  for (let tries = 0; tries < 200 && !(await ui.find({ type: 'Button', key: 'back' })); tries++)
+    await Promise.resolve()
+  runs.length = 0
+  prompts.length = 0
+
   await ui.press({ key: 'reply' })
   expect((await ui.find({ type: 'Text', text: /^Reply to/ }))?.text).toBe(
     'Reply to: Search is slow',

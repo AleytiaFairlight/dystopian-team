@@ -1,3 +1,4 @@
+import { saidIn, withoutQuotes } from '../quotes.mjs'
 import { isPerson, newest, postsOf } from './forum.mjs'
 import { brief, dateOf, escape, html } from './html.mjs'
 import { crumbs, followButton } from './parts.mjs'
@@ -12,7 +13,7 @@ const KINDS = [
 ]
 
 function whatHappened(post, isSubscribed) {
-  if (TAGS_PERSON.test(post.text)) return 'tagged you'
+  if (TAGS_PERSON.test(withoutQuotes(post.text))) return 'tagged you'
   if (post.everyone) return 'tagged everyone'
   return isSubscribed ? 'replied' : null
 }
@@ -78,7 +79,7 @@ export function alertsView({ threads, voiced, shown: nameOf, questionList }) {
       <tr ${data}>
         <td>
           <a class="title" href="#thread-${thread.id}-post-${place}">${escape(title)}</a>
-          <div class="small">${escape(brief(voiced(text)))}</div>
+          <div class="small">${escape(brief(voiced(saidIn(text))))}</div>
           ${kind === 'reply' && followButton(thread)}
         </td>
         <td class="when">${dateOf(at)}</td>

@@ -2,13 +2,14 @@ import type { EngineInterface } from 'claude-code'
 
 import { pathOf } from '../../scripts/nesting.mjs'
 import { livePins } from '../../scripts/pins.mjs'
+import { quoteOf } from '../../scripts/quotes.mjs'
 import type { Message, Picture, Thread } from '../../types'
 import { openComposer } from '../board/compose'
 import { moveAsPerson, reactAsPerson } from '../board/posts'
 import { openOutside } from '../board/scripts'
 import { colorOf, fit } from '../lib/looks'
 import { PERSON } from '../lib/names'
-import { clock, counted, took } from '../lib/text'
+import { clock, counted, cut, took } from '../lib/text'
 import { lastOf, messagesOf, placesOf } from '../lib/threads'
 import { updateOpened, updatePicking } from '../state'
 import { Author, Avatar, Presence, Role } from './people'
@@ -55,6 +56,14 @@ function Reactions(
     void reactAsPerson($, thread.id, number, emoji).catch(() =>
       $.ui.toast("Couldn't save your reaction."),
     )
+  const reply = () =>
+    openComposer($, {
+      id: thread.id,
+      title: thread.title,
+      last: `${fullName(view, post.from)}: ${cut(voiced(view, post.text), CUT)}`,
+      start: quoteOf(post, number),
+      isQuote: true,
+    })
   return (
     <Box flexWrap="wrap" columnGap={2}>
       {given.map(([emoji, names]) => {
@@ -78,6 +87,11 @@ function Reactions(
           </Box>
         )
       })}
+      {post.from !== PERSON && (
+        <Button key={`reply-${place}`} plain onPress={reply}>
+          <Text dimColor>reply</Text>
+        </Button>
+      )}
       <Button
         key={`react-${place}`}
         plain

@@ -2,17 +2,21 @@ let thread = 0
 const draftOf = () => `bulletin-draft-${board}-${thread}`
 
 const reply = compose(live, draftOf, async (area, tell, memes) => {
-  const text = area.value.trim()
+  const said = area.value.trim()
   const to = thread
   const draft = draftOf()
 
   const given = memes.given
-  if (!text && !given.meme && !given.files) return tell('Write something first.', true)
+  if (!said && !given.meme && !given.files) return tell('Write something first.', true)
+  const quoted = quotesKey()
+  const text = [quotedText(), said].filter(Boolean).join('\n\n')
   const place = await post({ thread: to, text, ...given })
   sessionStorage.removeItem(draft)
+  sessionStorage.removeItem(quoted)
 
   if (thread === to) {
     memes.clear()
+    clearQuotes()
     area.value = ''
     tell('Posted.')
   }
@@ -104,6 +108,7 @@ const place = () => {
   if (id !== thread) {
     thread = id
     reply.load()
+    loadQuotes()
   }
 }
 
@@ -150,21 +155,5 @@ document.addEventListener('click', event => {
     return openEmojis(opener, emoji => react({ ...target, emoji }))
   }
   const to = event.target.closest('.to')
-  if (!to) return
-
-  const { area, keep } = reply
-  const tag = `@${to.dataset.name} `
-
-  if (!area.value.includes(tag)) {
-    area.setRangeText(
-      (area.value && !/\s$/.test(area.value) ? '\n' : '') + tag,
-      area.value.length,
-      area.value.length,
-      'end',
-    )
-    keep()
-  }
-
-  live.scrollIntoView({ block: 'center' })
-  area.focus({ preventScroll: true })
+  if (to) replyTo(to.closest('.post'))
 })

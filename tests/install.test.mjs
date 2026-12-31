@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   writeFileSync,
 } from 'node:fs'
 import { createServer, request } from 'node:http'
@@ -666,6 +667,37 @@ test('the page lists every thread, and folders know which threads they hold', ()
   assert.match(live, /<a href="#members">Show all members<\/a>/)
   assert.match(live, /<button[^>]*data-show="unread"/)
   assert.doesNotMatch(copy, /<button[^>]*(?:data-show="unread"|all-seen)/)
+})
+
+test('a quote shows who wrote it on the page and in a copy, and only the page can quote', () => {
+  const folder = home()
+  const session = randomUUID()
+  const board = (...args) => run(folder, session, 'bulletin.mjs', args)
+  board('new', '--from', 'Ann', '--section', 'x', '--title', 'T', '--text', 'Hello @user')
+  board('reply', '1', '--from', 'Bo', '--text', '@Ann, message 1:\n\n> Hello @user\n\nHi')
+  const live = board('html', '--link', '/x')
+  const copy = board('html')
+  for (const page of [live, copy]) {
+    assert.match(page, /class="quote" data-name="Ann" data-post="1"/)
+    assert.match(page, /class="quote-from" href="#thread-1-post-1">#1</)
+  }
+  assert.match(live, /<button type="button" class="quote-it" hidden>/)
+  assert.match(live, /<div class="quotes own"><\/div>/)
+  assert.doesNotMatch(copy, /<button[^>]*quote-it|<div class="quotes/)
+  assert.equal(live.match(/tagged you/g).length, 1)
+})
+
+test('the scripts of the page never use one name twice', () => {
+  const folder = join(root, 'scripts', 'page', 'client')
+  const names = readdirSync(folder).flatMap(file =>
+    [
+      ...readFileSync(join(folder, file), 'utf8').matchAll(/^(?:const|let|class|function) (\w+)/gm),
+    ].map(([, name]) => name),
+  )
+  assert.deepEqual(
+    names.filter((name, index) => names.indexOf(name) !== index),
+    [],
+  )
 })
 
 test('every forum has an Archive, last until the user moves it', () => {

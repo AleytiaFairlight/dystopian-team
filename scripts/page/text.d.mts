@@ -9,5 +9,5 @@ type TextOptions = {
 
 export function textParts(options: TextOptions): {
   inline: (text: string) => string
-  format: (text: string) => string
+  format: (text: string, thread?: number) => string
 }

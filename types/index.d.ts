@@ -56,6 +56,7 @@ export type Writing = {
   title?: string
   last?: string
   start?: string
+  isQuote?: boolean
   draft?: string
   round?: number
   isFilling?: boolean

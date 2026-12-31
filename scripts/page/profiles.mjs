@@ -1,3 +1,4 @@
+import { saidIn } from '../quotes.mjs'
 import { byActivity, idOf, imagesIn, isPerson, newest } from './forum.mjs'
 import { brief, dateOf, dayOf, escape, html } from './html.mjs'
 import { box, clip, crumbs, pagesOf, paneBoxes, paneRow } from './parts.mjs'
@@ -127,7 +128,7 @@ export function profileViews(forum) {
       <tr>
         <td>
           <a class="title" href="${href}">${escape(thread.title)}</a>${clip([post])}
-          <div class="small">${escape(brief(voiced(post.text)))}</div>
+          <div class="small">${escape(brief(voiced(saidIn(post.text))))}</div>
           ${thumbs(post, href)}
         </td>
         <td class="when">${dateOf(post.at)}</td>

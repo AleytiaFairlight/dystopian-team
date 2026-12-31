@@ -992,8 +992,7 @@ code {
   margin: 0 0 11px;
 }
 
-.code b,
-.quote b {
+.code b {
   display: block;
   font-size: 11px;
 }
@@ -1020,6 +1019,116 @@ blockquote {
 
 blockquote > :last-child {
   margin-bottom: 0;
+}
+
+.quote {
+  overflow: hidden;
+  margin: 0 0 11px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--quote-line);
+  border-radius: 4px;
+  background: var(--quote);
+}
+
+.quote > blockquote {
+  margin: 0;
+  padding: 9px 12px;
+  border: 0;
+  background: none;
+}
+
+.quote-by {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-alternate);
+  color: var(--ink-soft);
+  font-size: 11px;
+  user-select: none;
+}
+
+.quote-by > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quote-by .tagged {
+  font-weight: bold;
+}
+
+.quote-by .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  color: var(--ink-soft);
+  stroke-width: 1.8;
+}
+
+.text .quote-from,
+.quote-from {
+  border-bottom: 0;
+  font-weight: bold;
+}
+
+.quote-from:hover {
+  text-decoration: underline;
+}
+
+.quote .quote {
+  background: var(--surface);
+}
+
+.grid thead:not(:has(th:not(:empty))) {
+  display: none;
+}
+
+.quote-drop {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.quote-drop:hover,
+.quote-drop:focus-visible {
+  background: var(--active-bottom);
+  color: var(--on-bar);
+}
+
+.quote-it {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--active-line);
+  border-radius: 4px;
+  background: linear-gradient(var(--active-top), var(--active-bottom));
+  box-shadow: 0 3px 12px var(--shadow);
+  color: var(--on-bar);
+  font-size: 12px;
+  font-weight: bold;
+  text-shadow: 0 1px 1px var(--bar-shadow);
+  white-space: nowrap;
+}
+
+.quote-it .icon {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  stroke-width: 2;
 }
 
 figure {

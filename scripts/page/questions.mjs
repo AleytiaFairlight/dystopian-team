@@ -61,7 +61,7 @@ export function questionParts(forum) {
           </div>
         </div>
       </div>
-      <div class="text">${format(post.text)}</div>
+      <div class="text">${format(post.text, thread.id)}</div>
       ${question(thread, post)}
     </article>
   `

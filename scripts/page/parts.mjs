@@ -87,6 +87,11 @@ export const QUESTION = icon(
   'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M6.1 6.4a1.9 1.9 0 1 1 2.9 1.6c-.7.4-1 .8-1 1.5M8 11.4v.1',
 )
 
+export const QUOTE_MARK = icon(
+  'quote-mark',
+  'M6.6 4.2C4.3 4.9 3 6.6 3 9v2.6h3.6V8.2H4.8M13 4.2C10.7 4.9 9.4 6.6 9.4 9v2.6H13V8.2h-1.8',
+)
+
 export const BIN = icon(
   'bin',
   'M2.8 4.4h10.4M6.2 4.4V2.6h3.6v1.8M4.1 4.4l.7 9h6.4l.7-9M6.7 7v3.9M9.3 7v3.9',

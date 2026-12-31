@@ -1,3 +1,4 @@
+import { withoutQuotes } from '../quotes.mjs'
 import { idOf, isPerson } from './forum.mjs'
 import { counted, escape, html } from './html.mjs'
 import { box } from './parts.mjs'
@@ -41,7 +42,11 @@ function tagsIn(names) {
   )
   return text =>
     names.length
-      ? new Set([...text.replace(CODE, '').matchAll(pattern)].map(([, name]) => idOf(name)))
+      ? new Set(
+          [...withoutQuotes(text).replace(CODE, '').matchAll(pattern)].map(([, name]) =>
+            idOf(name),
+          ),
+        )
       : []
 }
 

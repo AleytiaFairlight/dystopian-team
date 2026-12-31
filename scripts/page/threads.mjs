@@ -445,13 +445,13 @@ export function topicViews(forum) {
     return shown.length > 0 && html`<span class="does">${shown.join(' &middot; ')}</span>`
   }
 
-  const history = ({ edited, versions = [] }) => {
+  const history = ({ edited, versions = [] }, thread) => {
     if (!edited) return ''
     const old = ({ by, at, text, title }, index) => html`
       <li>
         <b>Version ${index + 1}</b> by ${user(by)}, ${dateOf(at)}
         ${title && html`<div>${escape(title)}</div>`}
-        <div class="text">${format(text)}</div>
+        <div class="text">${format(text, thread.id)}</div>
       </li>
     `
     return html`
@@ -502,12 +502,12 @@ export function topicViews(forum) {
             ${facts(post.from)}
           </div>
           <div class="said">
-            <div class="text">${format(post.text)}</div>
+            <div class="text">${format(post.text, thread.id)}</div>
             ${question(thread, post)}
             ${details.map(one => html`<p class="small">${escape(one)}</p>`)}
             ${images.map((one, index) => picture(`${id}-image-${index + 1}`, one))}
             ${files.length > 0 && html`<ul class="files">${files.map(fileLine)}</ul>`}
-            ${history(post)}
+            ${history(post, thread)}
             ${reactions(post, thread, place, canAnswer)}
           </div>
         </div>

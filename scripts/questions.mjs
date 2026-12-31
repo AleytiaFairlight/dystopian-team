@@ -1,3 +1,5 @@
+import { withoutQuotes } from './quotes.mjs'
+
 const QUOTED = 240
 
 export const MIN_OPTIONS = 2
@@ -9,7 +11,9 @@ const same = (one, two) => one.toLowerCase() === two.toLowerCase()
 
 const isTagged = (text, name) => {
   const exact = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(?<![\\p{L}\\p{N}])@${exact}(?![-_]?[\\p{L}\\p{N}])`, 'iu').test(text)
+  return new RegExp(`(?<![\\p{L}\\p{N}])@${exact}(?![-_]?[\\p{L}\\p{N}])`, 'iu').test(
+    withoutQuotes(text),
+  )
 }
 
 const untagged = text => text.replace(/@(?=[\p{L}\p{N}])/gu, '')

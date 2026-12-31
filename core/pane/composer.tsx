@@ -249,7 +249,7 @@ function MessageInput(
 
 async function WriteMessage($: EngineInterface, e: PaneInput, writing: Writing, place: string) {
   const { Box, Text, Button } = $.ui.resolve(e)
-  const { id, title, last, meme, draft, isFilling, start = '' } = writing
+  const { id, title, last, meme, draft, isFilling, isQuote, start = '' } = writing
   const isNewThread = id === undefined
   const isTitle = isNewThread && !title
   const post = async (text: string) => {
@@ -269,7 +269,7 @@ async function WriteMessage($: EngineInterface, e: PaneInput, writing: Writing, 
       <Text bold wrap="wrap">
         {isNewThread
           ? (title ?? 'New thread')
-          : `${start ? 'Your answer in' : 'Reply to'}: ${title}`}
+          : `${start && !isQuote ? 'Your answer in' : 'Reply to'}: ${title}`}
       </Text>
       {last && (
         <Text dimColor wrap="wrap">

@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { ARCHIVE, isArchive } from '../../scripts/categories.mjs'
 import { nestedIn, pathOf } from '../../scripts/nesting.mjs'
+import { saidIn } from '../../scripts/quotes.mjs'
 import type { Category, Thread } from '../../types'
 import { dropAsPerson } from '../board/posts'
 import { openPage } from '../board/web'
@@ -231,7 +232,7 @@ function ThreadRow($: EngineInterface, e: PaneInput, view: View, thread: Thread,
         </Text>
         {last && (
           <Text dimColor wrap="truncate-end">
-            {`${fullName(view, last.from)}, ${clock(last.at)}: ${oneLine(voiced(view, last.text))}`}
+            {`${fullName(view, last.from)}, ${clock(last.at)}: ${oneLine(voiced(view, saidIn(last.text)))}`}
           </Text>
         )}
       </Box>

@@ -2,7 +2,7 @@ import { isArchive } from '../categories.mjs'
 import { MAX_NAME, MAX_TITLE } from '../limits.mjs'
 import { idOf } from './forum.mjs'
 import { capital, escape, html } from './html.mjs'
-import { LOCKED, crumbs, sendRow } from './parts.mjs'
+import { LOCKED, QUOTE_MARK, crumbs, sendRow } from './parts.mjs'
 import { slug } from './people.mjs'
 
 const LEVELS = ['junior', 'mid', 'senior', 'lead']
@@ -27,11 +27,15 @@ export const replyForm = () => html`
   <div class="box answer" id="answer" hidden>
     <h3>Reply to this thread</h3>
     <div class="form">
+      <div class="quotes own"></div>
       ${writer('Your reply', 'Post reply', 'Type @ to tag someone, # to link a thread')}
     </div>
     ${LOCKED}
   </div>
 `
+
+export const quotePick = () =>
+  `<button type="button" class="quote-it" hidden>${QUOTE_MARK}Reply</button>`
 
 export function threadForm({ places: { inOrder, pathOf } }) {
   const option = name =>
