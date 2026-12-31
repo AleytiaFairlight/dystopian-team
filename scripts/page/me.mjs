@@ -2,7 +2,7 @@ import { LOCKED, sendRow } from './parts.mjs'
 import { escape, html } from './html.mjs'
 
 export const meButton = ({ shown }) => html`
-  <button type="button" class="me" aria-haspopup="dialog" title="Your profile" aria-label="Your profile, ${escape(shown('User'))}">
+  <button type="button" class="tool me" aria-haspopup="dialog" title="Your profile" aria-label="Your profile, ${escape(shown('User'))}">
     <span class="face face-me"></span>
   </button>
 `

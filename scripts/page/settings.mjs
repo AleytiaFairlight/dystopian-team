@@ -13,7 +13,7 @@ export const THEMES = [
 ]
 
 export const settingsButton = () => html`
-  <a class="settings-open" href="#settings" title="Settings" aria-label="Settings">${COG}</a>
+  <a class="tool settings-open" href="#settings" title="Settings" aria-label="Settings">${COG}</a>
 `
 
 const menu = ({ brief, coordinator, isOnPhone }, current) => {

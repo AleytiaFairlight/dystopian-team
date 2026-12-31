@@ -55,7 +55,6 @@ const drawAlerts = () => {
   news.textContent = count || ''
   news.hidden = !count
   mark.hidden = !waiting
-  mark.querySelector('b').textContent = waiting
   tab.title = [
     count === 1 ? '1 new notification' : `${count || 'No'} new notifications`,
     waiting && (waiting === 1 ? '1 question for you' : `${waiting} questions for you`),
@@ -63,7 +62,6 @@ const drawAlerts = () => {
     .filter(Boolean)
     .join(', ')
   tab.setAttribute('aria-label', tab.title)
-  tab.classList.toggle('has-new', count + waiting > 0)
   document.title = (count + waiting ? `(${count + waiting}) ` : '') + name
 }
 
