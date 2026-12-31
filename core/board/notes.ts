@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { briefLines, briefNews } from '../../scripts/brief.mjs'
 import { SHOWN, SHOWN_IF_TAGGED, newsFor, notedAfter, shortLine } from '../../scripts/news.mjs'
 import type { Found } from '../../scripts/news.mjs'
 import type { Message } from '../../types'
@@ -105,7 +106,12 @@ async function provenIn($: EngineInterface, lines: number[], isPerson: IsPerson)
   )
   const isShouted = (post: Message) => wanted.has(post.line ?? 0) && isPerson(post)
   const hasShouts = (await readShouts($)).some(isShouted)
-  return [...places, ...(hasShouts ? ['the lines from the shoutbox'] : [])]
+  const hasBrief = live.briefs.some(one => wanted.has(one.line ?? 0) && isPerson(one))
+  return [
+    ...places,
+    ...(hasShouts ? ['the lines from the shoutbox'] : []),
+    ...(hasBrief ? ['the last change to the brief'] : []),
+  ]
 }
 
 async function stampNow($: EngineInterface): Promise<string> {
@@ -156,13 +162,29 @@ export async function noteFor(
     since: known.notes,
   })
   const proven = RUNS_SCRIPT.test(command) ? await provenIn($, known.just, isPerson) : []
-  await saveSeen($, name, { ...notedAfter(known, news, size), just: [] })
+  const brief = briefNews({ briefs: live.briefs, name, read: known.brief })
+  const toldOf = brief ? (live.briefs.at(-1)?.key ?? '') : known.brief
+  await saveSeen($, name, { ...notedAfter(known, news, size), brief: toldOf, just: [] })
 
   const fromPerson = news.full.filter(one => isFromPerson(one, isPerson))
-  const hasPerson = fromPerson.length + news.loud.length + proven.length > 0
+  const isTheirs = brief?.steps.some(isPerson) ?? false
+  const hasPerson = isTheirs || fromPerson.length + news.loud.length + proven.length > 0
   const proof = proven.length
     ? `These were really written or picked by THE USER: ${proven.join('; ')}.`
     : ''
+  const changed = brief
+    ? briefLines(brief, name, step => (isPerson(step) ? 'THE USER' : step.from)).map(
+        line => `- ${line}`,
+      )
+    : []
+  if (news.count === 0 && changed.length) {
+    const words = [
+      `Bulletin, for ${name}: the brief of the team. Go by it from now on.`,
+      proof,
+      isTheirs ? adviceFor(loop, isMain, true) : '',
+    ]
+    return `${words.filter(Boolean).join(' ')}\n${changed.join('\n')}`
+  }
   if (news.count === 0) return proof ? `Bulletin: ${proof} ${adviceFor(loop, isMain, true)}` : null
 
   const roles = await readRoles($)
@@ -185,5 +207,5 @@ export async function noteFor(
     news.full.some(({ post }) => post.everyone) ? FOR_EVERYONE : '',
     news.loud.length ? FOR_SHOUTS : '',
   ].join('')
-  return `${[intro, proof, advice].filter(Boolean).join(' ')}\n${[...spoken, ...older, ...lines, ...short].join('\n')}`
+  return `${[intro, proof, advice].filter(Boolean).join(' ')}\n${[...changed, ...spoken, ...older, ...lines, ...short].join('\n')}`
 }

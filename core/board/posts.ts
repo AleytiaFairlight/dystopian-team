@@ -251,6 +251,27 @@ export async function saveCoordinator($: EngineInterface, text: string): Promise
   return outcomeOf(await runBulletin($, args, JSON.stringify({ text })), 200)
 }
 
+export async function saveBrief(
+  $: EngineInterface,
+  { text, version }: { text: string; version: number },
+): Promise<Outcome> {
+  const person = await asPerson($, await newTypedKey($))
+  const args = ['brief', ...person, `--version=${version}`, '--text=-']
+  const result = await runBulletin($, args, await realNames($, text))
+  await refresh($)
+  return outcomeOf(result, 300)
+}
+
+export async function saveFollow(
+  $: EngineInterface,
+  { thread, isOn }: { thread: number; isOn: boolean },
+): Promise<Outcome> {
+  const args = ['follow', String(thread), ...(await asPerson($)), ...(isOn ? [] : ['--off'])]
+  const result = await runBulletin($, args)
+  await refresh($)
+  return outcomeOf(result, 200)
+}
+
 export async function savePhone($: EngineInterface, isOn: boolean): Promise<Outcome> {
   const args = ['phone', ...(await asPerson($)), ...(isOn ? [] : ['--off'])]
   return outcomeOf(await runBulletin($, args), 200)

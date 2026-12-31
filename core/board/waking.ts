@@ -62,6 +62,12 @@ async function inboxFor($: EngineInterface, name: string): Promise<string> {
   return `${scriptCommand($)} inbox --from ${quoted(name)}${role ? ` --role ${quoted(role)}` : ''}`
 }
 
+async function firstRun($: EngineInterface, name: string): Promise<string> {
+  const inbox = await inboxFor($, name)
+  if (!live.briefs.length) return inbox
+  return `${scriptCommand($)} brief --from ${quoted(name)}; ${inbox}`
+}
+
 const BRIEF_NOTE =
   'Below is the brief you had when you started. Follow its rules, but the job in it may be done already, so trust your handover on that.'
 
@@ -71,7 +77,7 @@ const comingBack = (name: string, after: string) =>
 async function wokenPrompt($: EngineInterface, { name, worker }: Sleeper, reason: string) {
   return [
     comingBack(name, "don't do again what is done."),
-    `Run this first: ${await inboxFor($, name)}. It shows the handover you wrote for yourself, your memory, and what is new.`,
+    `Run this first: ${await firstRun($, name)}. It shows ${live.briefs.length ? 'the rules, the brief of the team, ' : ''}the handover you wrote for yourself, your memory, and what is new.`,
     `Why you are back: ${reason} Do that, answer in the thread, save a new handover, then finish.`,
     BRIEF_NOTE,
     `<first-brief>\n${worker.brief ?? ''}\n</first-brief>`,
@@ -94,7 +100,7 @@ async function messagedPrompt($: EngineInterface, { name, worker }: Sleeper, mes
           `And this is the coordinator's answer to it, word for word:\n${said}`,
         ]
       : [`And this is the coordinator's message to you, word for word:\n${said}`]),
-    `Start on it with your first step, without reading up first. In that same command run ${await inboxFor($, name)}, for your memory and what is new.`,
+    `Start on it with your first step, without reading up first. In that same command run ${await firstRun($, name)}, for ${live.briefs.length ? 'the rules, the brief of the team, ' : ''}your memory and what is new.`,
     `Do that, save a new handover, then finish. ${BRIEF_NOTE}`,
     `<first-brief>\n${brief}\n</first-brief>`,
   ].join('\n\n')

@@ -2142,6 +2142,46 @@ td .staff {
   background: var(--online);
 }
 
+.status.done:before {
+  border-color: var(--done-line);
+}
+
+.follow {
+  display: none;
+}
+
+.writable .follow {
+  display: inline-block;
+}
+
+#alerts .follow {
+  padding: 5px 0 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--link);
+  font-size: 11px;
+  text-shadow: none;
+}
+
+#alerts .follow:hover {
+  text-decoration: underline;
+}
+
+.topic-head {
+  margin: 0 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.topic-head h2 {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
 .status.gone {
   padding: 0 6px;
   border: 1px solid var(--gone-line);

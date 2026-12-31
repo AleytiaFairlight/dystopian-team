@@ -34,6 +34,8 @@ export const show = (at, options) => {
 
 export const dayOf = at => show(at, { day: 'numeric', month: 'short', year: 'numeric' })
 
+export const timeOf = at => show(at, { hour: '2-digit', minute: '2-digit' })
+
 export const dateOf = at =>
   show(at, {
     day: 'numeric',

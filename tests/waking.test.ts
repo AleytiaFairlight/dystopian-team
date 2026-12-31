@@ -349,11 +349,13 @@ test('an agent that was messaged starts again from its first brief', async ($, o
   expect(sent).toHaveLength(1)
   expect(spawned).toHaveLength(2)
   handsOver(Date.now() + 1_000)
+  post({ type: 'brief', at: new Date().toISOString(), from: 'Claude', text: 'Be quick.' })
   post(say('Trajan', '@Livia and another', 60_000))
   await pass()
   expect(spawned).toHaveLength(3)
   expect(spawned[2]?.prompt).toContain('Fix the search.')
   expect(spawned[2]?.prompt).not.toContain('answer.')
+  expect(spawned[2]?.prompt).toMatch(/brief --from '?Livia'?; .*inbox --from '?Livia/)
 })
 
 test('a cold agent without a handover, and a small one, are woken as they are', async ($, on) => {

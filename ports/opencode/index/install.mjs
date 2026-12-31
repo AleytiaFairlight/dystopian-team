@@ -25,6 +25,7 @@ const COPIED = [
   'LICENSE',
   '.claude-plugin/plugin.json',
   'scripts',
+  'skills',
   'core',
   'types',
   ...readdirSync(join(repo, 'ports'), { withFileTypes: true })

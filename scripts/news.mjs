@@ -5,7 +5,7 @@ export const SHOWN_IF_TAGGED = 6000
 const SETTLE_MS = 60_000
 const NAMES_SHOWN = 4
 
-const EMPTY = { count: 0, notes: 0, edits: 0, rounds: 0, shown: [], just: [], read: {} }
+const EMPTY = { count: 0, notes: 0, edits: 0, rounds: 0, brief: '', shown: [], just: [], read: {} }
 
 const same = (one, two) => one.toLowerCase() === two.toLowerCase()
 
@@ -35,7 +35,8 @@ const saved = text => {
 
 export const recordFrom = (text, first) => {
   const known = saved(text)
-  if (known) return known.first === first ? { ...EMPTY, ...known } : { ...EMPTY, first }
+  if (known?.first === first) return { ...EMPTY, ...known }
+  if (known) return { ...EMPTY, first, brief: known.brief ?? '' }
   const [count, start = first] = text.split(' ')
   const lines = start === first ? Number(count) || 0 : 0
   return { ...EMPTY, first, count: lines, notes: lines, edits: lines }

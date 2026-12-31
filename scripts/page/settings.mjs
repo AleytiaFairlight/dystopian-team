@@ -1,5 +1,6 @@
 import { teamChip } from './badges.mjs'
-import { escape, html } from './html.mjs'
+import { isPerson } from './forum.mjs'
+import { dateOf, escape, html } from './html.mjs'
 import { COG, LOCKED, crumbs, wordsForm } from './parts.mjs'
 import { teamId } from './teams.mjs'
 
@@ -15,13 +16,18 @@ export const settingsButton = () => html`
   <a class="settings-open" href="#settings" title="Settings" aria-label="Settings">${COG}</a>
 `
 
-const menu = ({ coordinator, isOnPhone }, current) => {
+const menu = ({ brief, coordinator, isOnPhone }, current) => {
   const parts = [
     ['settings', 'How it looks', '<span class="small looks-now own"></span>'],
     [
       'settings-teams',
       'How your teams work',
       html`<span class="small">${coordinator.isOwn ? 'In your own words' : 'Our default'}</span><span class="small unsaved own" hidden>Not saved yet</span>`,
+    ],
+    [
+      'settings-brief',
+      'The brief of this team',
+      html`<span class="small">${brief.version ? `Changed ${dateOf(brief.at)}` : 'Not written yet'}</span><span class="small unsaved own" hidden>Not saved yet</span>`,
     ],
     [
       'settings-phone',
@@ -164,6 +170,20 @@ const working = forum => {
   `
 }
 
+const team = ({ brief, port, shown }) => html`
+  <div class="box settings-box">
+    <h3>The brief of this team</h3>
+    <div class="setting wide">
+      <div class="setting-about">
+        <p>Every agent reads this first: the task, how you want it done and who does what. The coordinator writes it when a team starts, and you can change it at any time.</p>
+        <p>Agents that are working are told which lines you changed. The others read it when they come back.${port.canWake && ' Nobody is woken up for it.'}</p>
+        <p class="small">For this board only. ${brief.version ? `Last changed by ${escape(isPerson(brief.from) ? 'you' : shown(brief.from))}, ${dateOf(brief.at)}.` : 'There is none yet.'} The rules of the forum are added by themselves, so leave those out.</p>
+      </div>
+      ${wordsForm({ kind: 'brief', text: brief.text, version: brief.version, rows: 18, label: 'The brief of this team' })}
+    </div>
+  </div>
+`
+
 const phone = ({ isOnPhone }) => html`
   <div class="box settings-box phone" data-on="${String(!!isOnPhone)}">
     <h3>This board on your phone</h3>
@@ -196,5 +216,6 @@ const phone = ({ isOnPhone }) => html`
 export const settingsViews = forum => [
   page(forum, 'settings', 'How it looks', looks(forum)),
   page(forum, 'settings-teams', 'How your teams work', working(forum)),
+  page(forum, 'settings-brief', 'The brief of this team', team(forum)),
   page(forum, 'settings-phone', 'On your phone', phone(forum)),
 ]

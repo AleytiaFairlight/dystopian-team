@@ -2,6 +2,7 @@ import type { AgentInfo, EngineInterface } from 'claude-code'
 
 import type { Portrait } from '../../types'
 import { live } from '../live'
+import { same } from '../lib/names'
 import { port } from '../port'
 import { readRoles, readUsers, updateFaces, updateOnline } from '../state'
 import { boardsFolder, claudeFolder, currentBoard } from './files'
@@ -18,6 +19,17 @@ export async function coordinators($: EngineInterface): Promise<string[]> {
   if (main) return [port.name, main]
   const named = live.members.map(({ name }) => name)
   return [port.name, ...named.filter(name => roles[name.toLowerCase()] === 'coordinator')]
+}
+
+export async function isInCharge(
+  $: EngineInterface,
+  agentId: string | undefined,
+  command: string,
+): Promise<boolean> {
+  if (/\s--key\b/.test(command)) return false
+  if (!agentId) return true
+  const name = (await readUsers($))[agentId]
+  return !!name && (await coordinators($)).some(one => same(one, name))
 }
 
 export async function namesHere(

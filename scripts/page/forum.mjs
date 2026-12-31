@@ -43,7 +43,7 @@ function matesIn(teams) {
 }
 
 export function forumOf(given) {
-  const { threads, teams = [], roles, online = [], nickname = '' } = given
+  const { threads, teams = [], roles, online = [], done = {}, nickname = '' } = given
 
   const all = threads.flatMap(thread =>
     postsOf(thread).map((post, index) => ({ post, thread, place: index + 1, at: post.at })),
@@ -107,6 +107,7 @@ export function forumOf(given) {
     everyone,
     posted,
     awake: new Set(online),
+    doneSince: name => done[idOf(name)],
     byId: new Map(threads.map(thread => [thread.id, thread])),
     mateOf,
     placesOf,

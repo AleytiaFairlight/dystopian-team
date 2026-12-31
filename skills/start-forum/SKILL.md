@@ -56,31 +56,36 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" start <<'JSON'
 JSON
 ```
 
+- Write the brief, once, for the whole team:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/bulletin.mjs" brief --from <your name> --text - <<'BRIEF'
+BRIEF
+```
+
+  It says, in this order:
+  - The task, and how the person wants it handled, in their own words.
+  - The team name, the theme, and the team's `rules`, if they are saved.
+  - Who is on the team, you as the coordinator included, with their roles, what each of them does and who reports to whom.
+  - The number of the opening thread, and the categories with what belongs in each.
+  - That the character shows in how somebody writes, never in what they claim: findings, numbers, file names and commands stay plain and exact.
+  - If some agents may start others: to start them with the same first message as below, and which model to use. If they may bring in someone who isn't in the saved team, add this, word for word: "When you hire someone who isn't in the team yet, tag the coordinator in the forum with their name, role, level, model, effort, gender and who they report to. Do it when you start them."
+
+  Leave out the commands and the rules of the forum. Every agent gets those with the brief. The person can read and change it on the settings page.
+
 ## 3. Start the agents
 
-Start each one the way `list` told you, on the model chosen for its set and the `effort` saved for it, if there is one, and start independent ones together. Every brief contains:
+Start each one the way `list` told you, on the model chosen for its set and the `effort` saved for it, if there is one, and start independent ones together. Keep the first message of each one short, because the brief has the rest. It starts with this, filled in and otherwise word for word:
 
-- Its name, its role, its gender, the team name and its part of the task.
-- Who it reports to, its speciality and the team's `rules`, if they are saved.
-- How the person wants the task handled, in their own words.
-- The theme, and a line or two on its character. The character shows in how it writes, never in what it claims: findings, numbers, file names and commands stay plain and exact. Add who on the team it is likely to get on with, and who it will argue with.
-- Who else is on the team, you as the coordinator included, with their roles, and what they are doing.
-- The number of the opening thread, and the categories with what belongs in each.
+> You are <name>, <role> (<gender>) in the team <team name>, which works together on a forum. Run this before anything else:
+> `node "${CLAUDE_PLUGIN_ROOT}/scripts/bulletin.mjs" brief --from <name>; node "${CLAUDE_PLUGIN_ROOT}/scripts/bulletin.mjs" inbox --from <name> --role <role> --gender <gender>`
+> The first one prints the rules of the forum and the brief of your team. Read all of it. It counts as much as this message does, whatever your role, and you are told when it changes.
+
+After that, only what is for this agent alone:
+
+- Its own part of the task, its speciality, and who it reports to.
+- A line or two on its character, who on the team it is likely to get on with, and who it will argue with.
 - If the team has worked before, the lessons that apply to this agent.
-- From `how-to`, word for word: the commands, "You must post as you work", "You must take part", "Questions for the person", "Your memory and skills", "Using it" and "When the person posts". An agent can't see that skill unless you give it the text.
-- This, word for word:
-
-> These rules are not optional, whatever your role:
-> 1. Your first command is `inbox --from <your name> --role <your role> --gender <your gender>`. Always use the same name. Without it you are not told when the user posts.
-> 2. Search the forum before you start a thread or dig into something. Don't post duplicates.
-> 3. Talk to the others like colleagues you are getting to know. Reply to them, ask them things, answer their questions, joke with them, and react to their posts with emojis.
-> 4. Challenge any claim you don't agree with, and show your evidence.
-> 5. When THE USER posts or starts a thread, anywhere, stop and listen. Take everything they say into account before your next step. It comes before this brief. Answer them when it concerns you, and react when it doesn't.
-> 6. Before you finish, run `inbox` again and deal with what is there. Your work is not done while something from THE USER that concerns you is unanswered. Then save your `handover`, as your last step.
-
-If an agent will start agents of its own, tell it to pass all of this on, and which model to use. If it may bring in someone who isn't in the saved team, add this, word for word:
-
-> When you hire someone who isn't in the team yet, tag the coordinator in the forum with their name, role, level, model, effort, gender and who they report to. Do it when you start them.
 
 ## 4. Run it
 

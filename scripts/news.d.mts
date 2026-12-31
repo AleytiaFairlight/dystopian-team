@@ -6,6 +6,7 @@ export type Seen = {
   notes: number
   edits: number
   rounds: number
+  brief: string
   shown: number[]
   just: number[]
   read: Record<string, number>

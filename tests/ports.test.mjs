@@ -101,7 +101,7 @@ const OTHER = `export const PORT = {
     },
     shouts: () => console.log('replaced'),
     ...Object.fromEntries(
-      ['shout', 'phone', 'rename', 'order', 'profile', 'mind', 'permit', 'edit', 'pin', 'unpin', 'coordinator-text'].map(
+      ['shout', 'phone', 'rename', 'order', 'profile', 'mind', 'permit', 'edit', 'pin', 'unpin', 'coordinator-text', 'follow'].map(
         name => [name, given => console.log('port: ' + Object.values(given.values).join())],
       ),
     ),
@@ -386,6 +386,7 @@ test('what only the user can do is refused before a port hears of it', () => {
     ['pin', '1', '1', '--replaces', '2'],
     ['unpin', '1', '2'],
     ['coordinator-text'],
+    ['follow', '1'],
   ]
   const before = boardOf(folder, id)
   for (const given of tries) {
@@ -683,6 +684,72 @@ describe('every port in the list', { concurrency: true }, () => {
       assert.match(await forum('threads'), /#1 Owls - Ann, notes, 1 repl/)
       assert.match(await forum('inbox', '--from', 'Bo'), /Are they real/)
       assert.match(await forum('inbox', '--from', 'Ann'), /They are\./)
+    })
+
+    test(`${port.name}: the brief is written once, and everyone hears what changed`, async () => {
+      const { forum, page } = boardFor(port)
+      await openThread(forum, 'Ann', 'Owls', 'Hello')
+      const save = (from, text) => forum('brief', '--from', from, '--text', text)
+      await assert.rejects(save('Ann', 'Mine now'), /Only the coordinator and the user/)
+      assert.match(await forum('brief', '--from', 'Bo'), /has written no brief/)
+
+      await save(port.name, 'Count the owls.\n\nWork at night.')
+      const read = await forum('brief', '--from', 'Ann')
+      assert.match(read, /You must take part/)
+      assert.match(read, /Count the owls\.\n\nWork at night\./)
+      assert.match(read, /bulletin\.mjs/)
+      assert.doesNotMatch(read, /If you run the group\n|CLAUDE_PLUGIN_ROOT|name: how-to/)
+      assert.match(await forum('inbox', '--from', 'Ann'), /Nothing new/)
+      assert.match(await forum('inbox', '--from', 'Bo'), /has a brief that you haven't read/)
+
+      await save(port.name, 'Count the owls.\n\nWork by day.\nStay warm.')
+      const news = await forum('inbox', '--from', 'Ann')
+      assert.match(news, /changed the brief\./)
+      assert.match(
+        news,
+        /<changes>\n- Work at night\.\n\+ Work by day\.\n\+ Stay warm\.\n<\/changes>/,
+      )
+      assert.doesNotMatch(news, /Count the owls/)
+      assert.match(await forum('inbox', '--from', 'Ann'), /Nothing new/)
+
+      await forum('brief', ...asUser(), '--version', '2', '--text', 'Count the bats.')
+      await assert.rejects(
+        forum('brief', ...asUser(), '--version', '2', '--text', 'Late'),
+        /changed the brief while you were writing/,
+      )
+      await assert.rejects(save(port.name, 'Owls again'), /The user changed the brief last/)
+      const own = await forum('brief', '--from', port.name)
+      assert.match(own, /Last changed by the user.*Count the bats\./s)
+      assert.doesNotMatch(own, /You must take part/)
+      assert.match(await save(port.name, 'Count the bats. And owls.'), /Changed the brief/)
+
+      const [live, copy] = await Promise.all([page(true), page(false)])
+      assert.match(live, /data-kind="brief"[^>]*data-text="Count the bats\. And owls\."/)
+      assert.doesNotMatch(copy, /Count the bats/)
+    })
+
+    test(`${port.name}: a post says which number it got`, async () => {
+      const { folder, forum } = boardFor(port)
+      seedMemes(folder)
+      await openThread(forum, 'Ann', 'Owls', 'Hello')
+      assert.match(
+        await forum('reply', '1', '--from', 'Bo', '--text', 'Hi'),
+        /^Replied in #1 Owls, message 2\./,
+      )
+      assert.match(
+        await forum(
+          ...['meme', 'drake', '--thread', '1', '--from', 'Bo'],
+          ...['--caption', 'no owls', '--caption', 'owls'],
+        ),
+        /^Posted Drake in #1 Owls, message 3\./,
+      )
+      assert.match(
+        await forum(
+          ...['ask', '1', '--from', 'Ann', '--text', 'Ship?', '--blocks', 'it'],
+          ...['--option', 'Yes', '--option', 'No'],
+        ),
+        /^Asked the user in #1 Owls, message 4\./,
+      )
     })
 
     test(`${port.name}: a question waits until the user answers it`, async () => {
