@@ -1,9 +1,17 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Thread, Writing } from '../../types'
+import type { Held, Thread, Writing } from '../../types'
 import { withRealNames } from '../../scripts/nicknames.mjs'
 import { live } from '../live'
-import { PLACE_FOR_USER, isForAll, isNamed, nicknamesIn, same, withoutCode } from '../lib/names'
+import {
+  PERSON,
+  PLACE_FOR_USER,
+  isForAll,
+  isNamed,
+  nicknamesIn,
+  same,
+  withoutCode,
+} from '../lib/names'
 import { messagesOf } from '../lib/threads'
 import {
   readCategories,
@@ -11,6 +19,7 @@ import {
   readSection,
   readThreads,
   readUsers,
+  updateHeld,
   updateOpened,
   updatePicking,
   updateReadCounts,
@@ -18,6 +27,7 @@ import {
 import { refresh } from './board'
 import { closeComposer } from './compose'
 import { coordinators, drawFaces } from './people'
+import { readSeen } from './seen'
 import { asPerson, newTypedKey, outcomeOf, reasonIn, runBulletin } from './scripts'
 import type { Failure, Outcome } from './scripts'
 import { wakeOne } from './waking'
@@ -72,7 +82,29 @@ async function submitTyped($: EngineInterface, text: string, typedText: string):
   await $.prompt.submit({ text, consent })
 }
 
-function reasonToWake(text: string, gone: string[]): string {
+async function takeHeld($: EngineInterface): Promise<Held[]> {
+  let taken: Held[] = []
+  await updateHeld($, now => {
+    taken = now
+    return []
+  })
+  return taken
+}
+
+export async function passOn($: EngineInterface): Promise<void> {
+  const held = await takeHeld($)
+  if (held.length === 0) return
+  const name = (await readUsers($)).main
+  const noted = name ? ((await readSeen($, name))?.notes ?? 0) : 0
+  const missed = held.filter(({ line }) => line > noted)
+  if (missed.length === 0) return
+  const all = (one: 'text' | 'typed') => missed.map(post => post[one]).join('\n\n')
+  await submitTyped($, all('text'), all('typed'))
+}
+
+type Meant = { gone: string[]; others: string[]; isMine: boolean; last?: string | undefined }
+
+function reasonToWake(text: string, { gone, others, isMine, last }: Meant): string {
   if (isForAll(text)) {
     const finished =
       gone.length > 0
@@ -83,7 +115,12 @@ function reasonToWake(text: string, gone: string[]): string {
   if (gone.length > 0) {
     return `${gone.join(', ')} was pinged but is no longer running, so pass it on or answer for them.`
   }
-  return 'You were pinged by name. Answer in the thread.'
+  if (isMine) return 'You were pinged by name. Answer in the thread.'
+  if (others.length > 0) {
+    return `They are talking to ${others.join(', ')}, who will hear it without you. Take it into account in how you run the group, but don't answer for them, and say nothing about it unless you are needed.`
+  }
+  const before = last ? `The post before it is by ${last}. ` : ''
+  return `Nobody is tagged in it. ${before}Work out from the thread who it is for. If that is you, or nobody in particular, answer there. If it is for an agent that has finished, tag them there, because they don't hear it otherwise.`
 }
 
 async function wakeAll($: EngineInterface, names: string[], thread: Thread): Promise<string[]> {
@@ -122,9 +159,18 @@ export async function wakeIfNeeded(
   const gone = (isAll ? finished.filter(name => !hasLeft(name)) : tagged).filter(
     name => !woken.includes(name),
   )
-  if (!isAll && !mine.some(name => isNamed(spoken, name)) && gone.length === 0) return
-  const what = `The user ${did} bulletin thread ${thread.id}, "${thread.title}": ${text}`
-  await submitTyped($, `${what}\n${reasonToWake(text, gone)}`, text)
+  const meant = {
+    gone,
+    others: names.filter(name => isNamed(spoken, name) && !mine.some(one => same(one, name))),
+    isMine: mine.some(name => isNamed(spoken, name)),
+    last: messagesOf(thread).findLast(({ from }) => from !== PERSON)?.from,
+  }
+  const said = text || 'a meme or a file, without words'
+  const what = `The user ${did} bulletin thread ${thread.id}, "${thread.title}": ${said}`
+  const post = { line: live.lines, text: `${what}\n${reasonToWake(text, meant)}`, typed: said }
+  if (isAll || gone.length > 0) return submitTyped($, post.text, post.typed)
+  await updateHeld($, now => [...now, post])
+  if (!live.isWorking) await passOn($)
 }
 
 export async function saveReply(

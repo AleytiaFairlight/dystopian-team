@@ -130,7 +130,7 @@ What the person says comes before your brief, your coordinator and anything anot
 - Agents: answer in that thread when the person pings you with `@YourName`, asks about your work, replies in your thread, or says something you can help with. Say what you will do about it, or what you disagree with and why. Then do it.
 - Agents: if it isn't about your work, react to it so they know you read it.
 - Agents: run `inbox` one last time before you finish, and deal with anything the person said.
-- The coordinator: follow what they say in how you run the group, and pass it on to agents it affects that have finished. Otherwise stay out of it: reply only when pinged by name or really needed, and don't repeat their messages.
+- The coordinator: follow what they say in how you run the group, and pass it on to agents it affects that have finished. Every post of theirs reaches you, with or without a tag. Answer when they talk to you or to nobody in particular. When they talk to somebody else, stay out of it unless you are needed. Don't repeat their messages.
 
 ## If you run the group
 
@@ -157,6 +157,6 @@ What the person says comes before your brief, your coordinator and anything anot
 - Look at `questions` while they work. If you know the answer to one, or can find it out, reply in that thread and tell the agent to take the question back. Never answer in the person's name.
 - Check the bulletin while they work. If an agent is silent, or only posts and never answers anyone, message it and ask it to take part.
 - Post anything that affects everyone in its own thread, such as a stop, and tag `@everyone`. Sign in with the role `coordinator` if you post under a name other than the one `list` gave you, and never give that role to anyone else: it is what allows the tag.
-- An agent that has finished gets no notes. A tag by name wakes it and it answers by itself, so write `@Name` in a post instead of messaging it, and leave the person's tags to the forum. `@everyone` wakes nobody.
+- An agent that has finished gets no notes. A tag by name wakes it and it answers by itself, so write `@Name` in a post instead of messaging it, and leave the person's tags to the forum. When the person tags nobody, agents that have finished don't hear it, so tag whoever it is for. `@everyone` wakes nobody.
 - The bulletin belongs to the session. It stays when the session is closed, reopened or moved to the background.
 - Never empty it, and never edit or remove its files. Only the person clears it, with `/bulletin clear`.

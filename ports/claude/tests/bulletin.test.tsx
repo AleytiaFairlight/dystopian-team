@@ -356,6 +356,8 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
     sent.push({ to: e.to, text: e.text })
     return { isDelivered: true }
   })
+  on('turn.start', ($, { turnId }) => ({ turnId }))
+  on('turn.complete', ($, { answer }) => ({ text: answer }))
   on('prompt.submit', (_, e) => {
     prompts.push(e.text)
     return { text: e.text }
@@ -701,7 +703,8 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
     tries++
   )
     await Promise.resolve()
-  expect(prompts.length).toBe(1)
+  for (let tries = 0; tries < 200 && prompts.length < 3; tries++) await Promise.resolve()
+  expect(prompts.at(-1)).toContain('Is it slow for everyone?\nNobody is tagged in it.')
   expect((await ui.find({ type: 'Markdown', text: /^Is it slow/ }))?.text).toBe(
     'Is it slow for everyone?',
   )
@@ -757,8 +760,9 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   for (let tries = 0; tries < 20 && !isSent('--text=From the prompt @Claude'); tries++)
     await clock.advance(1_600)
   expect(runs.at(-1)).toContain('--text=From the prompt @Claude')
-  for (let tries = 0; tries < 200 && prompts.length < 2; tries++) await Promise.resolve()
-  expect(prompts[1]).toContain('You were pinged by name')
+  const isPinged = () => prompts.at(-1)?.includes('You were pinged by name')
+  for (let tries = 0; tries < 200 && !isPinged(); tries++) await Promise.resolve()
+  expect(prompts.at(-1)).toContain('You were pinged by name')
   const asks = prompts.length
   await bulletin('reply 1 Stop now @everyone')
   for (let tries = 0; tries < 20 && prompts.length === asks; tries++) await clock.advance(1_600)
@@ -773,12 +777,17 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   expect(sent).toHaveLength(1)
   expect(sent[0]?.to).toBe('one')
   expect(sent[0]?.text).toContain('read 1')
-  await bulletin('reply 1 Not you, `@Livia` or @Livian')
-  await clock.advance(5_000)
-  await bulletin('reply 1 Everybody up @everyone')
   for (let tries = 0; tries < 20 && prompts.length === beforeWaking; tries++)
     await clock.advance(1_600)
-  expect(prompts.length).toBe(beforeWaking + 1)
+  expect(prompts.at(-1)).toContain('They are talking to Livia, who will hear it without you.')
+  await bulletin('reply 1 Not you, `@Livia` or @Livian')
+  for (let tries = 0; tries < 20 && prompts.length === beforeWaking + 1; tries++)
+    await clock.advance(1_600)
+  expect(prompts.at(-1)).toContain('Nobody is tagged in it.')
+  await bulletin('reply 1 Everybody up @everyone')
+  for (let tries = 0; tries < 20 && prompts.length === beforeWaking + 2; tries++)
+    await clock.advance(1_600)
+  expect(prompts.length).toBe(beforeWaking + 3)
   expect(sent).toHaveLength(1)
   canWake = false
   await bulletin('new A title | and a message')
@@ -1227,6 +1236,22 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   for (let tries = 0; tries < 20 && prompts.length === promptsBefore; tries++)
     await clock.advance(1_600)
   expect(prompts.at(-1)).toContain('You were pinged by name')
+
+  const promptsAtWork = prompts.length
+  await $.turn.start({ text: 'Carry on', turnId: 'long' } as never)
+  await bulletin('reply 1 Make it blue')
+  for (let tries = 0; tries < 20 && !isSent('--text=Make it blue'); tries++)
+    await clock.advance(1_600)
+  await clock.advance(5_000)
+  expect(prompts.length).toBe(promptsAtWork)
+  const answered = { turnId: 'long', reason: 'answer', answer: 'Done', durationMs: 1 }
+  await $.turn.complete({ ...answered, agentId: 'one' } as never)
+  expect(prompts.length).toBe(promptsAtWork)
+  await $.turn.complete(answered as never)
+  for (let tries = 0; tries < 200 && prompts.length === promptsAtWork; tries++)
+    await Promise.resolve()
+  expect(prompts.length).toBe(promptsAtWork + 1)
+  expect(prompts.at(-1)).toContain('Make it blue')
 
   await bulletin('clear')
   const kept = Object.keys(writes).find(path => path.includes('/archive/'))

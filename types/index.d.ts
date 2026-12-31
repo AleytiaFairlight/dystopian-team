@@ -71,6 +71,8 @@ export type Portrait = {
 
 export type Category = { name: string; about?: string; parent?: string }
 
+export type Held = { line: number; text: string; typed: string }
+
 export type Limit = { kind: string; percentUsed: number; resetsAt?: string }
 
 export type Minding = { since: string; nudged?: string; held?: string }
@@ -167,6 +169,7 @@ declare module 'claude-code' {
       minding: Shaped<Record<string, Minding>>
       webKey: string
       limits: Shaped<Limit[]>
+      held: Shaped<Held[]>
     }
   }
 }

@@ -4,11 +4,13 @@ import { refresh } from './board/board'
 import { keepOut, nudgeFor, skillNudgeFor } from './board/memory'
 import { sentNote } from './board/messages'
 import { noteFor } from './board/notes'
+import { passOn } from './board/posts'
 import { drawFaces, isInCharge, showPresence } from './board/people'
 import { wakeSleepers } from './board/waking'
 import { readWeb } from './board/web'
 import { sendOutbox } from './command'
 import { RUNS_SCRIPT } from './lib/names'
+import { live } from './live'
 import { readUsers } from './state'
 
 const LONGEST_MS = 600_000
@@ -50,6 +52,15 @@ export async function afterTool(
   const skillNudge = await skillNudgeFor($, loop, command).catch(() => null)
   const sent = to ? sentNote({ to, agentId }) : null
   return [sent, note, nudge, skillNudge].filter(one => one !== null)
+}
+
+export function leadStarts(): void {
+  live.isWorking = true
+}
+
+export async function leadStops($: EngineInterface): Promise<void> {
+  live.isWorking = false
+  await passOn($)
 }
 
 export async function pollForPerson($: EngineInterface): Promise<void> {

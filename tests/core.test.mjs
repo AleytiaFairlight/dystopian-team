@@ -460,3 +460,66 @@ test('a handover counts until somebody has been back for a while', async () => {
   assert.equal(after('10:05:00.000'), handoverAt)
   assert.equal(after('10:30:00.000'), null)
 })
+
+test('whatever the user posts reaches the coordinator, and says who it is for', async () => {
+  const { $, forum, prompts, refresh } = await boardWith()
+  const { replyAsPerson, startAsPerson } = await inCore('board/posts.ts')
+  $.state.set('users', { main: 'Zoe', kid: 'Ann' })
+  forum('inbox', '--from', 'Zoe', '--role', 'coordinator')
+  forum('reply', '1', '--from', 'Zoe', '--text', 'Shall I merge it?')
+  await refresh()
+  const last = async (id, text) => {
+    const before = prompts.length
+    await replyAsPerson($, id, text)
+    assert.equal(prompts.length, before + 1, text)
+    return prompts.at(-1).text
+  }
+  assert.match(
+    await last(1, 'Love it, but not the buttons'),
+    /Nobody is tagged in it\. The post before it is by Zoe\./,
+  )
+  assert.match(await last(1, 'And one more thing'), /The post before it is by Zoe\./)
+  assert.match(await last(1, '@Zoe go ahead'), /You were pinged by name/)
+  $.session.send = async () => ({ isDelivered: false })
+  assert.match(await last(1, '@Ann well done'), /Ann was pinged but is no longer running/)
+
+  $.agent.list = async () => [{ id: 'kid', status: 'running' }]
+  const other = await last(1, '@Ann well done')
+  assert.match(other, /They are talking to Ann, who will hear it without you\./)
+  assert.doesNotMatch(other, /Answer in the thread/)
+  await startAsPerson($, 'Bats', 'What about bats?')
+  assert.match(
+    prompts.at(-1).text,
+    /started bulletin thread 2, "Bats": What about bats\?\nNobody is tagged in it\. Work out/,
+  )
+})
+
+test('a coordinator at work gets a post once, in a note or when it stops', async () => {
+  const { $, forum, prompts, refresh } = await boardWith()
+  const { replyAsPerson } = await inCore('board/posts.ts')
+  const { afterTool, leadStarts, leadStops } = await inCore('events.ts')
+  $.state.set('users', { main: 'Zoe' })
+  forum('inbox', '--from', 'Zoe', '--role', 'coordinator')
+  await refresh()
+  await afterTool($, { agentId: undefined, command: 'ls' })
+  leadStarts()
+  await replyAsPerson($, 1, 'Keep the old colours')
+  assert.equal(prompts.length, 0)
+  assert.match(
+    (await afterTool($, { agentId: undefined, command: 'ls' })).join(),
+    /Keep the old colours/,
+  )
+  await leadStops($)
+  assert.equal(prompts.length, 0)
+
+  leadStarts()
+  await replyAsPerson($, 1, 'And the old font')
+  await replyAsPerson($, 1, 'Never mind the font')
+  assert.equal(prompts.length, 0)
+  await leadStops($)
+  assert.equal(prompts.length, 1)
+  assert.match(prompts[0].text, /And the old font[\s\S]*Never mind the font/)
+  assert.doesNotMatch(prompts[0].text, /old colours/)
+  await leadStops($)
+  assert.equal(prompts.length, 1)
+})
