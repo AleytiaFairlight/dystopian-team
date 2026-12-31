@@ -364,6 +364,18 @@ export async function saveCategory($: EngineInterface, category: NewCategory): P
   return 'error' in made ? made : { text: `Created the category ${made.name}.` }
 }
 
+export async function dropCategory($: EngineInterface, name: string, to: string): Promise<Outcome> {
+  const args = ['category-drop', ...(await asPerson($)), `--section=${to}`, '--', name]
+  const result = await runBulletin($, args)
+  await refresh($)
+  return outcomeOf(result, 200)
+}
+
+export async function dropAsPerson($: EngineInterface, name: string, to: string): Promise<void> {
+  const saved = await dropCategory($, name, to)
+  $.ui.toast('error' in saved ? saved.error : saved.text)
+}
+
 export async function saveName($: EngineInterface, name: string): Promise<Outcome> {
   const args = ['rename', ...(await asPerson($)), `--title=${name}`]
   const result = await runBulletin($, args)

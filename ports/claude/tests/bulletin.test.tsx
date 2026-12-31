@@ -206,7 +206,7 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
           isStderrTruncated: false,
         },
       }
-    if (['category', 'order', 'move', 'rename'].includes(String(argv[2])))
+    if (['category', 'category-drop', 'order', 'move', 'rename'].includes(String(argv[2])))
       return {
         value: {
           exitCode: 0,
@@ -614,6 +614,11 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   await ui.select({ key: 'category', value: 'Bugs' })
   expect(await titles()).toEqual(['Themes look fine'])
   expect((await ui.find({ type: 'Text', text: /^What is broken$/ }))?.text).toBe('What is broken')
+  await ui.press({ key: 'drop' })
+  await ui.select({ key: 'drop-to', value: 'Archive' })
+  expect(runs.at(-1)).toEqual(
+    expect.arrayContaining(['category-drop', '--section=Archive', '--', 'Bugs']),
+  )
   await ui.select({ key: 'category', value: '*' })
   expect((await ui.findAll({ type: 'Text', text: /^▪ / })).map(one => one.text).sort()).toEqual([
     '▪ Bugs',
@@ -851,8 +856,12 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
     await letterFor('twice', secret, { category: { name: 'bugs' } }),
     await letterFor('sorted', secret, { order: ['notes', 'Bugs'] }),
     await letterFor('moved', secret, { move: { thread: 1, section: 'Bugs' } }),
+    await letterFor('dropped', secret, { drop: { name: 'Bugs', to: 'Archive' } }),
   ]
-  for (let tries = 0; tries < 20 && !doneOf('moved'); tries++) await clock.advance(1_600)
+  for (let tries = 0; tries < 20 && !doneOf('dropped'); tries++) await clock.advance(1_600)
+  expect(runs.pop()).toEqual(
+    expect.arrayContaining(['category-drop', '--section=Archive', '--', 'Bugs']),
+  )
   expect(runs.at(-3)).toEqual(
     expect.arrayContaining(['category', '--about=What to try', '--in=Bugs', 'Ideas']),
   )

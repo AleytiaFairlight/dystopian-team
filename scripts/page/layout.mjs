@@ -5,7 +5,7 @@ import { counted, dateOf, escape, html, show } from './html.mjs'
 import { favicon, logo } from './logo.mjs'
 import { meButton, meDialog } from './me.mjs'
 import { BELL, DOWNLOAD, PENCIL, QUESTION } from './parts.mjs'
-import { editDialog, fileDialog, moveDialog, renameDialog } from './forms.mjs'
+import { dropDialog, editDialog, fileDialog, moveDialog, renameDialog } from './forms.mjs'
 import { THEMES, settingsButton } from './settings.mjs'
 import { labelDialog } from './teams.mjs'
 import { iconStyles } from './text.mjs'
@@ -169,6 +169,7 @@ ${iconStyles(forum.icons).join('\n')}</style></head>`,
     download ? meDialog() : '',
     download ? labelDialog() : '',
     download ? moveDialog() : '',
+    download ? dropDialog() : '',
     download ? renameDialog() : '',
     download ? editDialog() : '',
     download ? fileDialog() : '',

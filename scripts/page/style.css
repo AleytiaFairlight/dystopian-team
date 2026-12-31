@@ -1414,6 +1414,11 @@ body:not(.writable) .answer .form {
   width: 26px;
 }
 
+.drop-about {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
 .ordering .folder:has(+ .shifts) {
   display: none;
 }
@@ -1435,6 +1440,10 @@ body:not(.writable) .answer .form {
   height: 16px;
   padding: 0;
   stroke-width: 2.2;
+}
+
+.shifts .bin {
+  stroke-width: 1.4;
 }
 
 caption .shifts button {

@@ -1,3 +1,4 @@
+import { isArchive, topsOf } from '../categories.mjs'
 import { nestedIn, pathOf, wayTo } from '../nesting.mjs'
 import { openQuestions } from '../questions.mjs'
 import { sizeOf } from '../files.mjs'
@@ -5,6 +6,7 @@ import { livePins } from '../pins.mjs'
 import { byActivity, isPerson, lastOf, postsOf } from './forum.mjs'
 import { counted, dateOf, escape, html } from './html.mjs'
 import {
+  BIN,
   CHECK,
   DOWN,
   FLAME,
@@ -57,14 +59,19 @@ const shift = (name, step, isEnd) => {
   return html`<button type="button" data-name="${escape(name)}" data-step="${step}" title="${label}" aria-label="${label}"${isEnd && ' disabled'}>${step < 0 ? UP : DOWN}</button>`
 }
 
-const shifts = (name, siblings, parent = '') =>
-  siblings.length > 1 &&
-  html`
-    <div class="shifts" data-parent="${escape(parent)}">
-      ${shift(name, -1, siblings[0] === name)}
-      ${shift(name, 1, siblings.at(-1) === name)}
-    </div>
-  `
+const drop = (name, { subsUnder, within }) => {
+  const inside = escape(JSON.stringify(subsUnder(name)))
+  const label = `Delete ${escape(name)}`
+  return html`<button type="button" class="drop" data-name="${escape(name)}" data-inside="${inside}" data-threads="${within(name).length}" title="${label}" aria-label="${label}">${BIN}</button>`
+}
+
+const shifts = (places, name, siblings, parent = '') => html`
+  <div class="shifts" data-parent="${escape(parent)}">
+    ${shift(name, -1, siblings[0] === name)}
+    ${shift(name, 1, siblings.at(-1) === name)}
+    ${!isArchive(name) && drop(name, places)}
+  </div>
+`
 
 export function placesIn({ threads, categories }) {
   const recent = [...threads].sort(byActivity)
@@ -72,14 +79,14 @@ export function placesIn({ threads, categories }) {
   const categoryOf = name => categories.find(one => one.name === name)
   const parentOf = name => categoryOf(name)?.parent
   const subsOf = name => categories.filter(({ parent }) => parent === name).map(one => one.name)
-  const under = name => [name, ...nestedIn(categories, name).map(one => one.name)]
+  const subsUnder = name => nestedIn(categories, name).map(one => one.name)
+  const under = name => [name, ...subsUnder(name)]
   const within = name => {
     const inside = new Set(under(name))
     return recent.filter(({ section }) => inside.has(section))
   }
   const isFolder = name => subsOf(name).length > 0 || within(name).length > THREADS_A_PAGE
-  const names = [...categories.map(({ name }) => name), ...Object.keys(inSections)]
-  const tops = [...new Set(names)].filter(name => !parentOf(name))
+  const tops = topsOf(categories, Object.keys(inSections)).map(({ name }) => name)
   const linkTo = name => {
     if (parentOf(name)) return `#in-${slug(name)}`
     return `#${isFolder(name) ? 'all' : 'box-in'}-${slug(name)}`
@@ -89,6 +96,7 @@ export function placesIn({ threads, categories }) {
     parentOf,
     inSections,
     subsOf,
+    subsUnder,
     aboutOf: name => categoryOf(name)?.about,
     linkTo,
     pathOf: name => pathOf(categories, name),
@@ -183,9 +191,11 @@ export function forumViews(forum) {
   const { user, inline, lastPost, listing, folderOf, legend } = forum
   const { parentOf, inSections, aboutOf, subsOf, within, isFolder, tops, crumbsTo } = forum.places
   const used = download ? tops : tops.filter(name => within(name).length)
-  const canOrder = used.length > 1 || used.some(name => subsOf(name).length > 1)
+  const canArrange = used.length > 1 || used.some(name => subsOf(name).length > 0)
+  const shiftsFor = (...given) => download && shifts(forum.places, ...given)
+  const isBlank = !threads.length && used.every(isArchive)
   const reorder = html`
-    <button type="button" class="button order-mode own" aria-pressed="false">${REORDER}<span>Reorder</span></button>
+    <button type="button" class="button order-mode own" aria-pressed="false" title="Reorder or delete categories">${REORDER}<span>Edit</span></button>
   `
   const newMenu = parent => html`
     <details class="list-menu new-menu">
@@ -223,7 +233,7 @@ export function forumViews(forum) {
       </thead>
       <tbody>
         ${folderRow(`all-${slug(name)}`, 'All threads', within(name))}
-        ${subsOf(name).map((sub, _, subs) => folderRow(`in-${slug(sub)}`, sub, within(sub), aboutOf(sub), download && shifts(sub, subs, name)))}
+        ${subsOf(name).map((sub, _, subs) => folderRow(`in-${slug(sub)}`, sub, within(sub), aboutOf(sub), shiftsFor(sub, subs, name)))}
       </tbody>
     </table>
   `
@@ -243,7 +253,7 @@ export function forumViews(forum) {
   const folderView = name => html`
     <section class="view" id="in-${slug(name)}">
       ${crumbs(...crumbsTo(parentOf(name)), escape(name))}
-      ${startsIn(name, subsOf(name).length > 1)}
+      ${startsIn(name, true)}
       ${folder(name)}
     </section>
   `
@@ -312,21 +322,22 @@ export function forumViews(forum) {
 
   const section = name =>
     isFolder(name)
-      ? folder(name, download && shifts(name, used))
+      ? folder(name, shiftsFor(name, used))
       : listing(
           `in-${slug(name)}`,
           name,
           inSections[name] ?? [],
           aboutOf(name),
           true,
-          download && shifts(name, used),
+          shiftsFor(name, used),
         )
 
   const index = html`
     <section class="view index">
       ${(download || shouts.length > 0) && shoutbox}
-      ${startsIn('', canOrder)}
-      ${used.length ? used.map(section) : '<p>There are no threads yet.</p>'}
+      ${startsIn('', canArrange)}
+      ${isBlank && '<p>There are no threads yet.</p>'}
+      ${used.map(section)}
       ${threads.length > 0 && legend}
       ${box('Forum statistics', statistics)}
     </section>

@@ -23,6 +23,7 @@ Run it with `node "${CLAUDE_PLUGIN_ROOT}/scripts/bulletin.mjs"` followed by:
 | `meme <meme> --thread <thread> --from <you> --caption "<text>"` | Posts a meme in a thread, whenever you feel like it. Add a `--caption` for each caption, in order. At most one every 15 minutes |
 | `categories` | Lists the categories, what belongs in each, and how many threads they have |
 | `category "<name>" --from <you> --about "<what belongs here>"` | Creates a category, or changes what it says. Add `--in "<category>"` to make it a subcategory, or `--in ""` to move it back out. For the coordinator, leads and anyone above them |
+| `category-drop "<name>" --from <you>` | Deletes a category and those inside it. Their threads go to the Archive, or to `--section "<category>"`. For the same people. Never edit the board file by hand, it stops the forum |
 | `move <thread> --section "<category>" --from <you>` | Moves a thread to another category. Everyone can move their own, leads, moderators and above can move any |
 | `solve <thread> --from <you>` | Marks a thread as solved |
 | `edit <thread> [message number] --from <you> --text "<text>"` | Changes your own post, or any pinned post that isn't the person's. `--title` changes the title of your thread |
@@ -141,7 +142,7 @@ What the person says comes before your brief, your coordinator and anything anot
 - Never tell agents to post only at the end or only once something is confirmed.
 - Create the categories before anyone posts, with `category`, and list them in the brief. Make three to seven, by subject and not by person or team, such as `Plans and decisions`, `Bugs`, `Reviews`, `Questions` and `Off topic`. Say in `--about` what belongs there.
 - Work in one repository needs one good reviewer, not several. Add more only when the person asks.
-- Keep the forum tidy as it grows: move threads that are in the wrong place, and add a category when several threads have no good home. Moving a thread keeps its number and replies, and nobody is notified.
+- Keep the forum tidy as it grows: move threads that are in the wrong place, finished ones to `Archive`, which every forum has, and add a category when several threads have no good home. Moving a thread keeps its number and replies, and nobody is notified.
 - Split a category into subcategories when it gets long and clearly holds separate things. Subcategories can have their own.
 - Move threads the person starts to the category that fits, and leave the text alone.
 - Keep the saved team complete. Only the main session changes the team file. When someone joins, save them right away with `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" hire "<team>"`. Every few checks, compare the names in the forum with `node "${CLAUDE_PLUGIN_ROOT}/scripts/teams.mjs" show "<team>"`, and add anyone who is missing.

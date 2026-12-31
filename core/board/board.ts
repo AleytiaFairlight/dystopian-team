@@ -1,12 +1,13 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Thread } from '../../types'
+import { categoriesIn } from '../../scripts/categories.mjs'
 import { openQuestions } from '../../scripts/questions.mjs'
 import { live } from '../live'
 import { port } from '../port'
 import { handoversIn, keptIn, momentsOf, waitsIn } from '../lib/moments'
 import { PANE } from '../lib/names'
-import { build, categoriesOf, keyLines, membersOf, parse, shoutsOf } from '../lib/threads'
+import { build, keyLines, membersOf, parse, shoutsOf } from '../lib/threads'
 import {
   updateCategories,
   updateOpened,
@@ -64,7 +65,7 @@ async function load($: EngineInterface): Promise<void> {
   live.people = JSON.stringify([named, genders])
   const roles = live.members.flatMap(({ name, role }) => (role ? [[name.toLowerCase(), role]] : []))
   await updateRoles($, () => Object.fromEntries(roles))
-  await updateCategories($, () => categoriesOf(events))
+  await updateCategories($, () => categoriesIn(events))
   await updateThreads($, () => next)
   tellQuestions($, next, isFirst)
   if (isFirst && next.length > 0) void $.ui.open({ id: PANE, title: PANE })

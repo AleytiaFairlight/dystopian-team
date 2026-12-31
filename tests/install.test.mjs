@@ -195,7 +195,7 @@ test('the user puts categories in order, and nobody else can', () => {
   const names = board(['categories'])
     .split('\n')
     .map(line => line.split(' (')[0])
-  assert.deepEqual(names, ['loose', 'Bugs', 'Plans'])
+  assert.deepEqual(names, ['loose', 'Bugs', 'Plans', 'Archive'])
   assert.throws(() => board(['order', '--from', 'Claude', '--', 'Plans']), /Only the user/)
   board(['move', '1', ...asUser(), '--section', 'Plans'])
   assert.match(board(['categories']), /Plans \(1 threads\)/)
@@ -668,6 +668,89 @@ test('the page lists every thread, and folders know which threads they hold', ()
   assert.doesNotMatch(copy, /<button[^>]*(?:data-show="unread"|all-seen)/)
 })
 
+test('every forum has an Archive, last until the user moves it', () => {
+  const folder = home()
+  const session = randomUUID()
+  const board = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const asUser = () => ['--from', 'User', '--key', randomUUID()]
+  const start = section =>
+    board(
+      ...['new', '--from', 'Ann', '--section', section],
+      ...['--title', `In ${section}`, '--text', 'Hello'],
+    )
+  const names = () =>
+    board('categories')
+      .split('\n')
+      .map(line => line.split(' (')[0])
+
+  assert.match(board('categories'), /^No categories yet[^]*Archive \(0 threads\)/)
+  assert.match(board('html', '--link', '/x'), /There are no threads yet[^]*id="box-in-archive"/)
+  assert.doesNotMatch(board('html'), /in-archive/)
+  start('zebra')
+  start('archive')
+  assert.deepEqual(names(), ['zebra', 'Archive'])
+  assert.match(board('categories'), /Archive \(1 threads\)/)
+  const page = board('html', '--link', '/x')
+  assert.ok(page.indexOf('id="box-in-zebra"') < page.indexOf('id="box-in-archive"'))
+  assert.equal(page.match(/id="box-in-archive"/g).length, 1)
+
+  board('category', 'Bugs', '--from', 'Claude', '--about', 'Work')
+  assert.deepEqual(names(), ['Bugs', 'zebra', 'Archive'])
+  board('order', ...asUser(), '--', 'Archive', 'Bugs')
+  board('category', 'Plans', '--from', 'Claude', '--about', 'Work')
+  assert.deepEqual(names(), ['Archive', 'Bugs', 'Plans', 'zebra'])
+  const inside = ['--from', 'Claude', '--about', 'Old', '--in', 'Bugs']
+  assert.throws(() => board('category', 'archive', ...inside), /always a main category/)
+  assert.throws(() => board('category-drop', 'archive', ...asUser()), /so it stays/)
+})
+
+test('a deleted category gives its threads to the Archive or another category', () => {
+  const folder = home()
+  const session = randomUUID()
+  const board = (...args) => run(folder, session, 'bulletin.mjs', args)
+  const put = (name, ...args) =>
+    board('category', name, '--from', 'Claude', '--about', 'Work', ...args)
+  const start = section =>
+    board(
+      ...['new', '--from', 'Ann', '--section', section],
+      ...['--title', `In ${section}`, '--text', 'Hello'],
+    )
+  put('Bugs')
+  put('Slow', '--in', 'Bugs')
+  put('Very slow', '--in', 'Slow')
+  put('Plans')
+  for (const name of ['Bugs', 'Slow', 'Very slow', 'Plans']) start(name)
+  const live = board('html', '--link', '/x')
+  assert.match(
+    live,
+    /class="drop" data-name="Bugs" data-inside="[^"]*Very slow[^"]*" data-threads="3"/,
+  )
+  assert.doesNotMatch(live, /class="drop" data-name="Archive"/)
+  assert.match(live, /<dialog class="[^"]*drop-box/)
+  assert.doesNotMatch(board('html'), /class="drop"|<dialog/)
+
+  const drop = (name, ...args) => board('category-drop', name, '--from', 'Claude', ...args)
+  assert.throws(() => board('category-drop', 'Bugs', '--from', 'Ann'), /Only leads and above/)
+  assert.throws(() => board('category-drop', 'Bugs', '--from', 'User'))
+  assert.throws(() => drop('Bugs', '--section', 'Slow'), /Slow is deleted too/)
+  assert.throws(() => drop('Nowhere'), /There is no category/)
+  assert.throws(() => drop('Bugs', '--section', 'Nowhere'), /There is no category/)
+  assert.equal(
+    drop('slow', '--section', 'plans'),
+    'Deleted Slow and 1 inside it. 2 threads are in Plans now.',
+  )
+  assert.equal(drop('Bugs'), 'Deleted Bugs. 1 thread is in Archive now.')
+  assert.equal(
+    board('categories'),
+    'Plans (3 threads): Work\nArchive (1 threads): Finished threads, out of the way',
+  )
+  assert.match(board('read', '1'), /In Bugs/)
+  assert.throws(() => start('Bugs'), /There is no category "Bugs"/)
+  put('Bugs')
+  start('Bugs')
+  assert.match(board('categories'), /^Plans \(3 [^]*Bugs \(1 [^]*Archive \(1 /)
+})
+
 test('a category with too many threads for the first page keeps them in All threads', () => {
   const folder = home()
   const session = randomUUID()
@@ -715,7 +798,8 @@ test('a category with subcategories moves into another one, and takes them along
     ].join('\n'),
   )
   assert.match(board('threads', '--section', 'archive'), /In Shelf[^]*In Old|In Old[^]*In Shelf/)
-  assert.throws(() => put('Archive', '--in', 'Old'), /Old is inside Archive/)
+  assert.throws(() => put('Shelf', '--in', 'Old'), /Old is inside Shelf/)
+  assert.throws(() => put('Archive', '--in', 'Old'), /always a main category/)
   assert.throws(() => put('Shelf', '--in', 'shelf'), /inside itself/)
 
   const page = board('html', '--link', '/x')

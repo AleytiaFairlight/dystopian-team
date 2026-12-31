@@ -1,7 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 
+import { ARCHIVE, isArchive } from '../../scripts/categories.mjs'
 import { nestedIn, pathOf } from '../../scripts/nesting.mjs'
 import type { Category, Thread } from '../../types'
+import { dropAsPerson } from '../board/posts'
 import { openPage } from '../board/web'
 import { colorOf } from '../lib/looks'
 import { wordsOf } from '../lib/search'
@@ -15,6 +17,7 @@ import {
   readSection,
   updateIsWhole,
   updateOrder,
+  updatePicking,
   updateSection,
 } from '../state'
 import { NewThread, Usage } from './parts'
@@ -127,6 +130,43 @@ function Filters(
           value={order}
           options={Object.entries(ORDERS).map(([value, { label }]) => ({ value, label }))}
           onSelect={value => void updateOrder($, () => value)}
+        />
+      )}
+    </Box>
+  )
+}
+
+function Delete($: EngineInterface, e: PaneInput, view: View, { chosen, up, places }: Place) {
+  const { Box, Text, Button, Select } = $.ui.resolve(e)
+  if (!chosen || isArchive(chosen) || chosen === up) return null
+  const deleting = `drop-${chosen}`
+  const isDeleting = view.picking === deleting
+  const gone = new Set([chosen, ...nestedIn(view.categories, chosen).map(one => one.name)])
+  const others = places.filter(({ name }) => !gone.has(name) && !isArchive(name))
+  const drop = (to: string) => {
+    if (!to) return
+    void updatePicking($, () => null)
+    void dropAsPerson($, chosen, to).catch(() => $.ui.toast("Couldn't delete the category."))
+  }
+  return (
+    <Box flexWrap="wrap" columnGap={2} marginBottom={1}>
+      <Button key="drop" onPress={() => updatePicking($, () => (isDeleting ? null : deleting))}>
+        <Text color="suggestion">{isDeleting ? 'keep it' : 'delete category'}</Text>
+      </Button>
+      {isDeleting && (
+        <Select
+          key="drop-to"
+          label={gone.size > 1 ? 'Delete it and all inside, and' : 'Delete it, and'}
+          value=""
+          options={[
+            { value: '', label: 'choose where its threads go' },
+            { value: ARCHIVE, label: 'archive its threads' },
+            ...others.map(({ name }) => ({
+              value: name,
+              label: `move its threads to ${pathOf(view.categories, name)}`,
+            })),
+          ]}
+          onSelect={drop}
         />
       )}
     </Box>
@@ -259,6 +299,7 @@ export async function Forum($: EngineInterface, e: PaneInput, view: View) {
         </Text>
       )}
       {filters}
+      {!isSearching && Delete($, e, view, place)}
       {content}
     </Box>
   )

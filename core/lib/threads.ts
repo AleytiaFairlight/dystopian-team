@@ -1,7 +1,7 @@
 import type { Category, Member, Message, Thread } from '../../types'
+import { homeAfter, spelled, topsOf } from '../../scripts/categories.mjs'
 import { readClean } from '../../scripts/clean.mjs'
 import { nestedIn } from '../../scripts/nesting.mjs'
-import { placeIn } from '../../scripts/order.mjs'
 import { edited, pinsAfter } from '../../scripts/pins.mjs'
 import { PERSON } from './names'
 
@@ -10,6 +10,7 @@ export type Event = Message & {
   thread?: number
   section?: string
   sections?: string[]
+  to?: string
   title?: string
   post?: number
   emoji?: string
@@ -55,12 +56,14 @@ export function build(events: Event[]): Thread[] {
       const started = {
         ...message,
         id: all.length + 1,
-        section: section ?? 'general',
+        section: spelled(section ?? 'general'),
         title: title ?? message.text,
         replies: [],
       }
       return [...all, started]
     }
+    if (type === 'category-drop')
+      return all.map(one => ({ ...one, section: homeAfter(one.section, event) }))
     return all.map(one => {
       if (one.id !== thread) return one
       if (type === 'reply') return { ...one, replies: [...one.replies, message] }
@@ -86,33 +89,15 @@ export function build(events: Event[]): Thread[] {
         )
         return { ...one, replies }
       }
-      if (type === 'move' && section) return { ...one, section }
+      if (type === 'move' && section) return { ...one, section: spelled(section) }
       return type === 'solved' ? { ...one, solvedBy: message.from } : one
     })
   }, [])
 }
 
-export function categoriesOf(events: Event[]): Category[] {
-  let found = new Map<string, Category>()
-  for (const { type, section: name, sections, about, parent } of events) {
-    if (type === 'order' && sections) {
-      const placeOf = placeIn(sections)
-      found = new Map([...found].sort(([one], [two]) => placeOf(one) - placeOf(two)))
-    }
-    if (type !== 'category' || !name) continue
-    found.set(name.toLowerCase(), { name, about, ...(parent && { parent }) })
-  }
-  return [...found.values()]
-}
-
 export function placesOf(categories: Category[], threads: Thread[]): Category[] {
-  const names = new Set(categories.map(({ name }) => name))
-  const loose = [...new Set(threads.map(({ section }) => section))].filter(name => !names.has(name))
-  const tops = [
-    ...categories.filter(({ parent }) => !parent),
-    ...loose.sort().map(name => ({ name })),
-  ]
-  return tops.flatMap(top => [top, ...nestedIn(categories, top.name)])
+  const used = threads.map(({ section }) => section).sort()
+  return topsOf(categories, used).flatMap(top => [top, ...nestedIn(categories, top.name)])
 }
 
 export function membersOf(events: Event[], coordinator: string): Member[] {

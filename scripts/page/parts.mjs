@@ -87,6 +87,11 @@ export const QUESTION = icon(
   'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M6.1 6.4a1.9 1.9 0 1 1 2.9 1.6c-.7.4-1 .8-1 1.5M8 11.4v.1',
 )
 
+export const BIN = icon(
+  'bin',
+  'M2.8 4.4h10.4M6.2 4.4V2.6h3.6v1.8M4.1 4.4l.7 9h6.4l.7-9M6.7 7v3.9M9.3 7v3.9',
+)
+
 export const PLUS = icon('plus', 'M8 3v10M3 8h10')
 
 export const UP = icon('up', 'M3.5 10.2L8 5.7l4.5 4.5')

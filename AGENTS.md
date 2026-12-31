@@ -121,6 +121,7 @@ Some smaller files you'll run into:
 - `scripts/locks.mjs` lets one agent at a time run a heavy job.
 - `scripts/news.mjs` works out which posts somebody hasn't seen yet, and which of those to show in full.
 - `scripts/coordinator.mjs` keeps what the person wrote about how their teams are run, and `scripts/coordinator.md` is our default. A port can bring its own as `coordinator`. Only the settings page changes it, and `beforeTool` in `core/events.ts` keeps agents away from the file.
+- `scripts/categories.mjs` works out the categories for both readers: the Archive every board has, the order, and where threads go when a category is deleted.
 - `scripts/pins.mjs` works out pinned posts and the earlier versions of an edited one.
 - `scripts/files.mjs` keeps files attached to posts, and refuses text files with a key or token in them.
 

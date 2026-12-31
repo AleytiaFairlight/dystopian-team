@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { nestedIn, pathOf } from '../scripts/nesting.mjs'
-import { build, categoriesOf, membersOf, parse, placesOf } from '../core/lib/threads'
+import { build, membersOf, parse, placesOf } from '../core/lib/threads'
+import { categoriesIn } from '../scripts/categories.mjs'
 
 const base = { at: '2026-12-22T14:00:00Z', from: 'Claude', text: '' }
 const category = (section: string, parent?: string) => ({
@@ -24,12 +25,12 @@ test('puts categories in the order the user chose, and new ones last', () => {
     category('Reports'),
     thread('loose'),
   ]
-  const names = placesOf(categoriesOf(events), build(events)).map(({ name }) => name)
-  expect(names).toEqual(['Plans', 'Bugs', 'Broken', 'Slow', 'Reports', 'loose'])
+  const names = placesOf(categoriesIn(events), build(events)).map(({ name }) => name)
+  expect(names).toEqual(['Plans', 'Bugs', 'Broken', 'Slow', 'Reports', 'loose', 'Archive'])
 })
 
 test('nests categories to any depth, in order', () => {
-  const categories = categoriesOf([
+  const categories = categoriesIn([
     category('Archive'),
     category('Oldest', 'Shelf'),
     category('Shelf', 'Archive'),
@@ -38,12 +39,12 @@ test('nests categories to any depth, in order', () => {
     category('Bugs'),
   ])
   expect(placesOf(categories, []).map(({ name }) => name)).toEqual([
+    'Bugs',
     'Archive',
     'Shelf',
     'Oldest',
     'Dusty',
     'Closed',
-    'Bugs',
   ])
   expect(nestedIn(categories, 'Shelf').map(({ name }) => name)).toEqual(['Oldest', 'Dusty'])
   expect(pathOf(categories, 'Dusty')).toBe('Archive / Shelf / Oldest / Dusty')
@@ -88,4 +89,18 @@ test('a line without a name in it is skipped, and the lines after it keep their 
   expect(events.map(({ line }) => line)).toEqual([1, 3])
   expect(membersOf(events, 'Claude').map(({ name }) => name)).toEqual(['Claude'])
   expect(build(events)[0]?.replies).toHaveLength(1)
+})
+
+test('both readers agree on where threads are after a category is deleted', () => {
+  const line = { at: '2026-12-31T10:00:00Z', from: 'Claude', text: '', line: 1 }
+  const events = [
+    category('Bugs'),
+    category('Slow', 'Bugs'),
+    { ...line, type: 'thread', section: 'Slow', title: 'One' },
+    { ...line, type: 'thread', section: 'archive', title: 'Two' },
+    { ...line, type: 'category-drop', sections: ['Bugs', 'Slow'], to: 'Archive' },
+    category('Plans'),
+  ]
+  expect(build(events).map(({ section }) => section)).toEqual(['Archive', 'Archive'])
+  expect(categoriesIn(events).map(({ name }) => name)).toEqual(['Plans', 'Archive'])
 })

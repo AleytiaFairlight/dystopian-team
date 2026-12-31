@@ -7,6 +7,7 @@ import { boardsFolder, currentBoard } from './files'
 import { saveMind } from './memory'
 import type { Mind } from './memory'
 import {
+  dropCategory,
   saveCategory,
   saveBrief,
   saveCoordinator,
@@ -69,6 +70,7 @@ type Letter = {
   phone?: 'on' | 'off'
   start?: NewThread
   category?: NewCategory
+  drop?: { name: string; to: string }
   order?: string[]
   move?: { thread: number; section: string }
   rename?: string
@@ -128,13 +130,17 @@ async function reply(
 
 async function handle($: EngineInterface, folder: string, letter: Letter): Promise<void> {
   const { id, shout, mind, staff, permit, reaction, start, profile, coordinator } = letter
-  const { category, order, move, phone, rename, edit, pin, brief, follow } = letter
+  const { category, drop, order, move, phone, rename, edit, pin, brief, follow } = letter
   if (edit) return answer($, folder, id, answerFrom(await saveEdit($, edit)))
   if (pin) {
     return answer($, folder, id, answerFrom(await savePin($, pin.thread, pin.post, pin.isOn)))
   }
   if (phone) return answer($, folder, id, answerFrom(await savePhone($, phone === 'on')))
   if (category) return answer($, folder, id, answerFrom(await saveCategory($, category)))
+  if (drop) {
+    const saved = await dropCategory($, String(drop.name), String(drop.to))
+    return answer($, folder, id, answerFrom(saved))
+  }
   if (rename !== undefined) {
     return answer($, folder, id, answerFrom(await saveName($, String(rename))))
   }

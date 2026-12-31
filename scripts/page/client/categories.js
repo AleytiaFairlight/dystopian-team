@@ -79,7 +79,7 @@ const drawOrder = () => {
   const isOn = document.body.classList.contains('ordering')
   for (const mode of document.querySelectorAll('.order-mode')) {
     mode.setAttribute('aria-pressed', String(isOn))
-    mode.querySelector('span').textContent = isOn ? 'Done' : 'Reorder'
+    mode.querySelector('span').textContent = isOn ? 'Done' : 'Edit'
   }
 }
 
@@ -126,12 +126,76 @@ moveSave.addEventListener('click', moveThread)
 moveBox.addEventListener('click', event => {
   if (event.target === moveBox || event.target.closest('.me-close')) moveBox.close()
 })
+const dropBox = document.querySelector('.drop-box')
+const dropTo = dropBox.querySelector('select')
+const dropSave = dropBox.querySelector('.send button')
+const dropState = dropBox.querySelector('.state')
+
+let dropping = null
+
+const manyOf = (count, one, many) => `${count} ${count === 1 ? one : many}`
+
+const openDrop = ({ name, inside, threads }) => {
+  const subs = JSON.parse(inside)
+  const gone = new Set([name, ...subs])
+  const count = Number(threads)
+  dropping = name
+  dropBox.querySelector('#drop-title').textContent = `Delete ${name}`
+  dropBox.querySelector('.drop-about').textContent = [
+    subs.length &&
+      `${manyOf(subs.length, 'category', 'categories')} inside it will be deleted too: ${subs.join(', ')}.`,
+    count
+      ? `No thread is lost. Choose where ${count === 1 ? 'its thread goes' : `its ${count} threads go`}.`
+      : 'It has no threads.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  options(
+    dropTo,
+    [
+      ['Archive', count === 1 ? 'Archive it' : 'Archive them all'],
+      ...[...places.options]
+        .filter(one => one.value && one.value !== 'Archive' && !gone.has(one.value))
+        .map(one => [one.value, `Move to ${one.textContent}`]),
+    ],
+    'Archive',
+  )
+  dropTo.parentNode.hidden = !count
+  dropState.textContent = ''
+  dropBox.showModal()
+  ;(count ? dropTo : dropSave).focus()
+}
+
+const dropCategory = async () => {
+  dropSave.disabled = true
+  dropState.classList.remove('failed')
+  dropState.textContent = 'Deleting...'
+
+  try {
+    const said = await post({ drop: { name: dropping, to: dropTo.value } })
+    await refresh().catch(() => {})
+    dropBox.close()
+    popup(said)
+  } catch (error) {
+    dropState.textContent = error.message
+    dropState.classList.add('failed')
+  } finally {
+    dropSave.disabled = false
+  }
+}
+
+dropSave.addEventListener('click', dropCategory)
+dropBox.addEventListener('click', event => {
+  if (event.target === dropBox || event.target.closest('.me-close')) dropBox.close()
+})
 document.addEventListener('click', event => {
   const mode = event.target.closest('.order-mode')
   if (mode) {
     document.body.classList.toggle('ordering')
     return drawOrder()
   }
+  const bin = event.target.closest('.shifts .drop')
+  if (bin) return openDrop(bin.dataset)
   const button = event.target.closest('.shifts button')
   if (button) return void shiftCategory(button.dataset, button.parentNode.dataset.parent)
   const mover = event.target.closest('.bar .move')

@@ -1,3 +1,4 @@
+import { isArchive } from '../categories.mjs'
 import { MAX_NAME, MAX_TITLE } from '../limits.mjs'
 import { idOf } from './forum.mjs'
 import { capital, escape, html } from './html.mjs'
@@ -45,7 +46,7 @@ export function threadForm({ places: { inOrder, pathOf } }) {
           <label>
             Category
             <select class="place">
-              ${(inOrder.length ? inOrder : ['General']).map(option)}
+              ${(inOrder.every(isArchive) ? ['General', ...inOrder] : inOrder).map(option)}
               <option id="place-new" value="">New category...</option>
             </select>
           </label>
@@ -98,6 +99,19 @@ export const moveDialog = () => html`
       <div class="form">
         <label>Category<select></select></label>
         ${sendRow('Move')}
+      </div>
+    </div>
+  </dialog>
+`
+
+export const dropDialog = () => html`
+  <dialog class="box me-box move-box drop-box" aria-labelledby="drop-title">
+    <h3><span id="drop-title">Delete a category</span><button type="button" class="me-close" aria-label="Close">&times;</button></h3>
+    <div class="answer">
+      <div class="form">
+        <p class="drop-about"></p>
+        <label>What happens to its threads<select></select></label>
+        ${sendRow('Delete')}
       </div>
     </div>
   </dialog>

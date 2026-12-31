@@ -19,6 +19,15 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
+import {
+  ARCHIVE,
+  categoriesIn,
+  homeAfter,
+  isArchive,
+  ownIn,
+  spelled,
+  topsOf,
+} from './categories.mjs'
 import { clean, cleanAll, readClean } from './clean.mjs'
 import { GENDERS, glanceFace, lookFor, problemWith, saveFace, textFace } from './faces.mjs'
 import { dropUpload, hrefOf, keepFile, MAX_FILES, sizeOf, uploadAt } from './files.mjs'
@@ -73,7 +82,6 @@ import { doneAt } from './done.mjs'
 import { MAX_PINS, edited, livePins, pinsAfter } from './pins.mjs'
 import { namesOfPorts, openingFor, portIn, portOfBoard, sessionIn } from './port.mjs'
 import { onlineIn } from './presence.mjs'
-import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
 import { phonePort, serverPort } from './servers.mjs'
 import { rulesFor } from './skills.mjs'
@@ -101,6 +109,8 @@ const USAGE = `Usage:
   categories                                                       list the categories and what belongs in each
   category <name> --from <you> --about "<what belongs here>"       create a category, or change what it says. For leads, moderators and above
                                                                    add --in <category> to make it a subcategory, or --in "" to move it back out
+  category-drop <name> --from <you> [--section <category>]         delete a category and its subcategories. Their threads go to --section, or
+                                                                   to the Archive. For leads, moderators and above
   move <thread> --section <category> --from <you>                  move your own thread to another category. Leads, moderators and above can move any
   permit [name] [--off]                                            list who may tag @everyone. Only the user can add or remove someone
   solve <thread> --from <you>                                      mark a thread as solved
@@ -361,7 +371,7 @@ const load = () => {
   const threads = []
   const roles = {}
   const genders = {}
-  const categories = []
+  const events = []
   const permits = {}
   const shouts = []
   const changes = []
@@ -371,6 +381,7 @@ const load = () => {
   lines.forEach((line, index) => {
     const event = { ...readClean(line), line: index + 1 }
     const thread = threads[event.thread - 1]
+    events.push(event)
 
     if (event.type === 'member') {
       if (event.role) roles[event.from.toLowerCase()] = event.role
@@ -386,7 +397,13 @@ const load = () => {
       delete handovers[event.member?.toLowerCase()]
     if (event.type === 'shout' && event.from === 'User') shouts.push(event)
     if (event.type === 'permit') permits[event.member.toLowerCase()] = event.isAllowed
-    if (event.type === 'thread') threads.push({ ...event, id: threads.length + 1, replies: [] })
+    if (event.type === 'thread')
+      threads.push({
+        ...event,
+        section: spelled(event.section ?? 'general'),
+        id: threads.length + 1,
+        replies: [],
+      })
     if (event.type === 'reply' && thread) thread.replies.push(event)
     const post =
       event.type === 'react' && thread ? [thread, ...thread.replies][event.post - 1] : undefined
@@ -417,28 +434,17 @@ const load = () => {
 
     if (['pin', 'unpin'].includes(event.type) && thread) thread.pins = pinsAfter(thread.pins, event)
     if (event.type === 'solved' && thread) thread.solvedBy = event.from
-    if (event.type === 'move' && thread) thread.section = event.section
+    if (event.type === 'move' && thread) thread.section = spelled(event.section)
+    if (event.type === 'category-drop')
+      for (const one of threads) one.section = homeAfter(one.section, event)
     if (['thread', 'solved', 'move'].includes(event.type)) changes.push(event)
-
-    if (event.type === 'category') {
-      const known = categories.find(
-        ({ name }) => name.toLowerCase() === event.section.toLowerCase(),
-      )
-      if (known) Object.assign(known, { about: event.about, parent: event.parent })
-      else categories.push({ name: event.section, about: event.about, parent: event.parent })
-    }
-
-    if (event.type === 'order') {
-      const placeOf = placeIn(event.sections)
-      categories.sort((one, two) => placeOf(one.name) - placeOf(two.name))
-    }
   })
   return {
     name,
     threads,
     roles,
     genders,
-    categories,
+    categories: categoriesIn(events),
     permits,
     shouts,
     changes,
@@ -633,8 +639,8 @@ const message = (post, words = post.text) =>
 
 const categoryFor = name => {
   const { categories } = load()
-  if (categories.length === 0 || same(from, 'user')) return name
   const known = categories.find(one => same(one.name, name.trim()))
+  if (!known && (ownIn(categories).length === 0 || same(from, 'user'))) return name
   return (
     known?.name ??
     fail(
@@ -1780,19 +1786,16 @@ const commands = {
   categories() {
     const { categories, threads } = load()
     const countIn = name => threads.filter(thread => same(thread.section, name)).length
-    const others = [...new Set(threads.map(thread => thread.section))].filter(
-      name => !categories.some(one => same(one.name, name)),
-    )
     const lineOf = ({ name, about }) =>
-      `${'  '.repeat(wayTo(categories, name).length - 1)}${name} (${countIn(name)} threads): ${about}`
-    const lines = [
-      ...categories
-        .filter(one => !one.parent)
-        .flatMap(one => [one, ...nestedIn(categories, one.name)])
-        .map(lineOf),
-      ...others.map(name => `${name} (${countIn(name)} threads), not a category`),
-    ]
-    console.log(lines.join('\n') || 'No categories yet.')
+      `${'  '.repeat(wayTo(categories, name).length - 1)}${name} (${countIn(name)} threads)${about ? `: ${about}` : ', not a category'}`
+    const lines = topsOf(
+      categories,
+      threads.map(thread => thread.section),
+    )
+      .flatMap(one => [one, ...nestedIn(categories, one.name)])
+      .map(lineOf)
+    if (lines.length === 1) lines.unshift('No categories yet, only the one every forum has.')
+    console.log(lines.join('\n'))
   },
   category() {
     const name = positionals.slice(1).join(' ').trim().slice(0, 40)
@@ -1801,8 +1804,8 @@ const commands = {
       fail(
         'Only leads and above can create or change a category. Ask one of them in the forum, and say which threads need it.',
       )
-    if (isUser && load().categories.length === 0)
-      adopt(new Set(load().threads.map(thread => thread.section)))
+    if (isUser && ownIn(load().categories).length === 0)
+      adopt(ownIn(load().threads.map(one => ({ name: one.section }))).map(one => one.name))
     const { categories } = load()
     const known = categories.find(one => same(one.name, name))
     const says = about?.trim().slice(0, 200) || known?.about || fail(USAGE)
@@ -1811,6 +1814,7 @@ const commands = {
       ? (categories.find(one => same(one.name, target)) ??
         fail(`There is no category "${target}". Create it first.`))
       : null
+    if (parent && isArchive(name)) fail(`${ARCHIVE} is always a main category.`)
     if (parent && same(parent.name, name)) fail('A category cannot be inside itself.')
     if (parent && known && nestedIn(categories, known.name).includes(parent))
       fail(`${parent.name} is inside ${known.name}, so ${known.name} cannot go in it.`)
@@ -1824,6 +1828,29 @@ const commands = {
     console.log(
       `${known ? 'Changed' : 'Created'} the category ${known?.name ?? name}${home ? `, in ${pathOf(categories, home)}` : ''}.`,
     )
+  },
+  'category-drop'() {
+    const name = positionals.slice(1).join(' ').trim()
+    if (!from || !name) fail(USAGE)
+    if (!isSenior(from))
+      fail('Only leads and above can delete a category. Ask one of them in the forum.')
+    if (isArchive(name)) fail(`Every forum has ${ARCHIVE}, so it stays.`)
+    const { categories, threads } = load()
+    const known =
+      categories.find(one => same(one.name, name))?.name ??
+      threads.find(one => same(one.section, name))?.section ??
+      fail(`There is no category "${name}". List them with: categories`)
+    const sections = [known, ...nestedIn(categories, known).map(one => one.name)]
+    const to = categoryFor(section?.trim() || ARCHIVE)
+    if (sections.some(one => same(one, to)))
+      fail(`${to} is deleted too. Choose another category for the threads.`)
+    const moved = threads.filter(one => sections.some(gone => same(gone, one.section))).length
+    write({ type: 'category-drop', sections, to })
+    const rest = sections.length > 1 ? ` and ${sections.length - 1} inside it` : ''
+    const where = moved
+      ? ` ${moved} ${moved === 1 ? 'thread is' : 'threads are'} in ${to} now.`
+      : ''
+    console.log(`Deleted ${known}${rest}.${where}`)
   },
   rename() {
     const name = (title ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
