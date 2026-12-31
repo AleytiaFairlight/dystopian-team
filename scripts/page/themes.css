@@ -235,10 +235,7 @@
   color: var(--t-ink);
 }
 
-:root[data-theme] .tabs .has-new {
-  background: var(--active-bottom);
-}
-
-:root[data-theme='terminal'] :is(.board, .box, .post, .button, .crumbs, .clip, .prefix) {
+:root[data-theme='terminal']
+  :is(.board, .box, .post, .button, .crumbs, .clip, .prefix, .save, .tool, .find input) {
   border-radius: 0;
 }

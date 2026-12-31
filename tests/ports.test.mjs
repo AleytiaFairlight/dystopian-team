@@ -852,7 +852,8 @@ describe('every port in the list', { concurrency: true }, () => {
         assert.match(one, /Owls at night/)
         assert.match(one, /Are they &lt;real&gt;\?/)
       }
-      for (const control of ['react-open', 'pin-it', 'to', 'me', 'rename']) {
+      const tools = ['tools', 'save', 'tool alerts-tab', 'tool settings-open', 'tool me']
+      for (const control of ['react-open', 'pin-it', 'to', 'rename', ...tools]) {
         assert.ok(live.includes(`class="${control}"`), `the live page lost ${control}`)
         assert.ok(!copy.includes(`class="${control}"`), `a copy holds ${control}`)
       }
