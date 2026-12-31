@@ -30,7 +30,7 @@ export type Place = { thread: Thread; post: Message }
 export function parse(line: string, index: number): Event[] {
   try {
     const event = readClean(line) as Event
-    return event.type === 'port' ? [] : [{ ...event, line: index + 1 }]
+    return typeof event.from === 'string' ? [{ ...event, line: index + 1 }] : []
   } catch {
     return []
   }

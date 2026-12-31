@@ -77,3 +77,15 @@ test('an old board is read without its control characters, and keeps its keys', 
     question: { blocks: 'the[2J release', options: ['Yes', 'No'] },
   })
 })
+
+test('a line without a name in it is skipped, and the lines after it keep their number', () => {
+  const lines = [
+    thread('Bugs'),
+    { type: 'removed', at: base.at },
+    { ...base, type: 'reply', thread: 1 },
+  ]
+  const events = lines.map(one => JSON.stringify(one)).flatMap(parse)
+  expect(events.map(({ line }) => line)).toEqual([1, 3])
+  expect(membersOf(events, 'Claude').map(({ name }) => name)).toEqual(['Claude'])
+  expect(build(events)[0]?.replies).toHaveLength(1)
+})
