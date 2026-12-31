@@ -3504,49 +3504,79 @@ body:not(.writable) :is(.settings-box, .rules) {
 @media (min-width: 681px) {
   .top {
     position: relative;
+    gap: 16px;
+  }
+
+  .top .brand {
+    margin-right: 0;
+  }
+
+  .find input {
+    height: auto;
+    padding: 5px 8px;
+  }
+
+  .save {
+    height: auto;
+    padding: 5px 10px;
   }
 
   .tools {
     position: absolute;
     z-index: 1;
-    top: 100%;
-    right: 16px;
-    align-items: center;
-    height: 37px;
+    top: calc(100% + 1px);
+    right: 14px;
+    gap: 2px;
+    height: 35px;
   }
 
   .tool {
-    width: 28px;
-    height: 28px;
+    gap: 6px;
+    width: auto;
+    min-width: 40px;
+    height: 100%;
+    padding: 0 10px;
     background: none;
-    border-color: var(--tabs-line-top);
+    border: 0;
+    border-radius: 0;
     color: var(--on-bar);
   }
 
   .tool:is(:hover, :focus-visible) {
-    border-color: var(--on-bar);
     background: var(--tabs-hover);
     color: var(--on-bar);
   }
 
   .tool > .icon {
-    width: 17px;
-    height: 17px;
+    width: 20px;
+    height: 20px;
+    filter: drop-shadow(0 1px 1px var(--bar-shadow));
   }
 
-  .alerts-tab {
-    gap: 5px;
-    width: auto;
-    min-width: 28px;
-    padding: 0 5px;
+  .tool .face {
+    width: 24px;
+    height: 24px;
   }
 
   .tool :is(.news, .waiting) {
     position: static;
+    border: 0;
+    background: var(--tag);
+    color: var(--tag-ink);
+  }
+
+  .tool .news {
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 16px;
   }
 }
 
 @media (min-width: 681px) and (max-width: 820px) {
+  .tabs a {
+    padding: 8px 10px;
+  }
+
   .top {
     flex-wrap: wrap;
   }
