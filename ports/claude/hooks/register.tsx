@@ -9,7 +9,15 @@ import { saveLimits } from '../../../core/board/usage'
 import { settingsFor, wasAsked } from '../../../core/board/waking'
 import { saveBrief } from '../../../core/board/workers'
 import { DESCRIPTION, runCommand } from '../../../core/command'
-import { POLL_MS, afterTool, beforeTool, pollForAgents, pollForPerson } from '../../../core/events'
+import {
+  POLL_MS,
+  afterTool,
+  beforeTool,
+  leadStarts,
+  leadStops,
+  pollForAgents,
+  pollForPerson,
+} from '../../../core/events'
 import { start } from '../../../core/port'
 import { PORT } from '../port.mjs'
 import { applyCache } from './cache'
@@ -79,6 +87,17 @@ export const register: Register = on => {
       ? { consumed: 'It only saved its handover.' }
       : passReportOn($, e, await next(e)),
   )
+
+  on('turn.start', ($, e, next) => {
+    if (!e.agentId) leadStarts()
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    const answer = await next(e)
+    if (!e.agentId) void leadStops($).catch(() => undefined)
+    return answer
+  })
 
   on('turn.step', async function* ($, e, next) {
     const settings = await settingsFor($, e.agentId).catch(() => ({}))

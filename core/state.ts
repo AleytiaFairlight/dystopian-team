@@ -51,6 +51,7 @@ const minding = atom(
 )
 const webKey = atom({ plugin: 'dystopian-team', key: 'webKey' } as const, '')
 const limits = atom({ plugin: 'dystopian-team', key: 'limits' } as const, [], { shape: 'limits-1' })
+const held = atom({ plugin: 'dystopian-team', key: 'held' } as const, [], { shape: 'held-1' })
 
 export function readThreads($: EngineInterface) {
   return read($, threads)
@@ -258,4 +259,8 @@ export function readLimits($: EngineInterface) {
 
 export function updateLimits($: EngineInterface, change: Change<'limits'>) {
   return update($, limits, change)
+}
+
+export function updateHeld($: EngineInterface, change: Change<'held'>) {
+  return update($, held, change)
 }

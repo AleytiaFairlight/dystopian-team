@@ -27,4 +27,5 @@ export const live = {
   outbox: [] as Job[],
   beat: { at: 0, names: '' },
   drawn: '',
+  isWorking: false,
 }

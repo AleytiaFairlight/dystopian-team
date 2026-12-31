@@ -25,7 +25,7 @@ const FROM_OTHERS = 5
 const SIGNED = /--from[= ]+(?:"([^"]+)"|'([^']+)'|([^\s"'`;|&()<>]+))/g
 
 const ADVICE_FOR_MAIN =
-  'Take what the user says into account in how you run the group. Reply only if you are pinged by name or really needed, and do not mention it otherwise.'
+  'Take what the user says into account in how you run the group. Answer when they talk to you or to nobody in particular. When they talk to somebody else, stay out of it unless you are needed, and do not mention it.'
 const ADVICE =
   'You must take every line from THE USER into account before you carry on: change what you are doing if it affects your work, and answer in that thread if it concerns you. If it does not, react to it so the user knows you read it. For lines from other agents, reply if you can add something or disagree, otherwise react.'
 const REMINDER = 'Lines from THE USER come first. Answer or react as before.'
