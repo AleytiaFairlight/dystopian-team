@@ -70,7 +70,7 @@ function facesStyle({ everyone, faces, glances }) {
 
 const tools = forum => html`
   <div class="tools">
-    <a class="tool alerts-tab" href="#alerts" title="Notifications" aria-label="Notifications">${BELL}<b class="news" hidden></b><span class="waiting" hidden>${QUESTION}</span></a>
+    <a class="tool alerts-tab" href="#alerts" title="Notifications" aria-label="Notifications">${BELL}<span class="alert-count"><b class="news" hidden></b><span class="waiting" hidden>${QUESTION}</span></span></a>
     ${settingsButton()}
     ${meButton(forum)}
   </div>

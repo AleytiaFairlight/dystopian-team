@@ -335,36 +335,42 @@ h1:has(+ .rename) {
   border-radius: 2px;
 }
 
-.tool .news,
-.tool .waiting {
+.alert-count {
   position: absolute;
-  right: -6px;
+  top: -9px;
+  right: -7px;
+  display: flex;
+  align-items: center;
   box-sizing: border-box;
-  height: 16px;
+  height: 18px;
   border: 1px solid var(--active-line);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--active-bottom);
   color: var(--on-bar);
 }
 
-.tool .news {
-  top: -6px;
+.alert-count:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.alert-count .news {
   min-width: 16px;
-  padding: 0 4px;
-  font-size: 10px;
-  line-height: 14px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
   text-align: center;
 }
 
-.tool .waiting {
-  bottom: -6px;
-  width: 16px;
+.alert-count .news:has(+ .waiting:not([hidden])) {
+  padding-right: 3px;
 }
 
-.tool .waiting .icon {
+.alert-count .waiting .icon {
   display: block;
   width: 14px;
   height: 14px;
+  margin: 1px;
   padding: 0;
   stroke-width: 1.8;
 }
