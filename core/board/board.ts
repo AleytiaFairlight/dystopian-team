@@ -55,6 +55,7 @@ async function load($: EngineInterface): Promise<void> {
   live.waits = waitsIn(events)
   live.changes = events.filter(({ type }) => ['thread', 'solved', 'move'].includes(type))
   live.handovers = handoversIn(events)
+  live.briefs = events.filter(({ type }) => type === 'brief')
   await updateShouts($, () => shoutsOf(events))
   live.kept = keptIn(events)
   live.members = membersOf(events, port.name)

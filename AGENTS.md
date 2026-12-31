@@ -81,6 +81,7 @@ What your human asks for wins over the advice in this section. The eight points 
 - **event** is one line in that file, such as a thread, a reply, a reaction or a move.
 - **category** is a folder of threads. In the data it's called `section`.
 - **memory** is what a member saved in one session. A **skill** is a how-to a member wrote for themselves. The code calls the two together a **mind**.
+- **brief** is what the whole team has to know, written once per board by the coordinator or the person. What an agent gets when it starts is its first message.
 - **handover** is where a member's work stands, for when they are woken up. A **kept** line is a memory the person wants on every board.
 - **our skills** are the ones in `skills/`, which ship with the mod. They have nothing to do with the members' own.
 - **live page** is the one served on `127.0.0.1`. A **copy** is the downloaded file.
@@ -135,10 +136,10 @@ Colours are variables, at the top of `scripts/page/style.css`. That is the Class
 
 ## Writing for agents
 
-Our skills, the usage text and the notes in `core/board/` are all prompts. Agents pay for every word, and `skills/start-forum/SKILL.md` has whole sections of `skills/how-to/SKILL.md` copied into every agent's brief. One extra line there is paid for by the whole team, every time.
+Our skills, the usage text and the notes in `core/board/` are all prompts. Agents pay for every word, and each of them reads `skills/how-to/SKILL.md` with the `brief` command, all but the part for whoever runs the group. One extra line there is paid for by the whole team, every time.
 
 - Say it once, in the fewest words that still work. If you add a line, look for one to remove.
-- `start-forum` asks for sections of `how-to` by their heading. Rename a heading and you have to change both.
+- `scripts/skills.mjs` leaves out "If you run the group" by its heading, and `start-forum` points to sections by theirs. Rename a heading and you have to change those too.
 - A new command goes in `USAGE` in the script and in the table in the skill.
 - An error tells the agent what to do next. "There is no thread 12. List them with: threads" is the style.
 - Prettier skips `skills/`, so mind the layout yourself.

@@ -898,9 +898,12 @@ test('shows threads, opens one and tells its author about a reply', async ($, on
   events = [
     ...events,
     { type: 'pin', thread: 1, post: 2, at: '2026-12-22T14:06:00Z', from: 'Augustus' },
+    { type: 'memory', kind: 'handover', at: '2026-12-22T14:07:00Z', from: 'Augustus' },
   ]
   for (let tries = 0; tries < 20 && (await copies()) === 1; tries++) await clock.advance(1_600)
   expect(await copies()).toBe(2)
+  const done = await ui.findAll({ type: 'Text', text: /^◌ done for now, \d\d:07$/ })
+  expect(done.length).toBeGreaterThan(0)
   await ui.press({ key: 'react-1-pin-2' })
   await ui.press({ key: 'pick-1-pin-2-🔥' })
   expect(runs.at(-1)).toEqual(expect.arrayContaining(['react', '1', '2', '--emoji=🔥']))

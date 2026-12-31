@@ -318,7 +318,7 @@ export function teamsView(forum) {
       <h3>Rules of this team</h3>
       <div class="setting wide">
         <div class="setting-about">
-          <p>One rule per line. The coordinator puts them in every member's brief, and they win over <a href="#settings-teams">how your teams are run</a>.</p>
+          <p>One rule per line. The coordinator puts them in the brief that every member reads, and they win over <a href="#settings-teams">how your teams are run</a>.</p>
           <p class="small">For this team only, on every board.</p>
         </div>
         ${wordsForm({ kind: 'rules', team: name, text: rules.join('\n'), rows: 6, label: 'Rules of this team' })}

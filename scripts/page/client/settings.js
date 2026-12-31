@@ -112,8 +112,10 @@ const wordForms = () => [...document.querySelectorAll('.words')]
 const hasUnsaved = () => wordForms().some(isUnsaved)
 
 const drawUnsaved = () => {
-  const isLoose = wordForms().some(one => one.dataset.kind === 'coordinator' && isUnsaved(one))
+  const loose = wordForms().filter(isUnsaved)
   for (const one of document.querySelectorAll('.settings-menu .unsaved')) {
+    const page = one.closest('a').getAttribute('href')
+    const isLoose = loose.some(form => form.closest(page))
     one.hidden = !isLoose
     one.previousElementSibling.hidden = isLoose
   }
@@ -124,26 +126,29 @@ const drawSettings = () => {
     const field = root.querySelector('textarea')
     if (isUnsaved(root) || field.dataset.was === wordsIn(root)) continue
     field.value = field.dataset.was = wordsIn(root)
+    field.dataset.version = root.dataset.version
   }
   drawUnsaved()
   drawChoices()
   drawTheme()
 }
 
+const letterFor = ({ kind, team }, version, text) => {
+  if (kind === 'coordinator') return { coordinator: { text } }
+  if (kind === 'brief') return { brief: { text, version: Number(version) } }
+  return { staff: { act: 'rules', team, rules: text.split('\n') } }
+}
+
 const saveWords = async (root, text) => {
-  const { kind, team } = root.dataset
   const field = root.querySelector('textarea')
   tellIn(root, 'Saving...')
 
   try {
-    await post(
-      kind === 'coordinator'
-        ? { coordinator: { text } }
-        : { staff: { act: 'rules', team, rules: text.split('\n') } },
-    )
+    await post(letterFor(root.dataset, field.dataset.version, text))
     field.dataset.was = field.value
     await refresh().catch(() => {})
     field.value = field.dataset.was = wordsIn(root)
+    field.dataset.version = root.dataset.version
     tellIn(root, 'Saved')
     drawUnsaved()
   } catch (error) {

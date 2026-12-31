@@ -1039,3 +1039,71 @@ test('control characters are left out of new posts and of what an old board show
   assert.match(bulletin(['read', '1']), /#1 Foxes\n1\. Bob: red fox/)
   assert.equal(readFileSync(file, 'utf8'), line)
 })
+
+test('the user stops hearing about a thread, and tags still get through', () => {
+  const folder = home()
+  const board = randomUUID()
+  const forum = (...args) => run(folder, board, 'bulletin.mjs', args)
+  const user = () => ['--from', 'User', '--key', randomUUID()]
+  const say = text => forum('reply', '1', '--from', 'Ann', '--text', text)
+  const page = () => forum('html', '--session', board, '--link', `/${board}/download`)
+  const heard = () =>
+    [...page().matchAll(/<tr data-alert="[^"]+" data-kind="([^"]+)".*?<\/tr>/g)].map(
+      ([row, kind]) => `${kind}: ${/<div class="small">(.*?)<\/div>/.exec(row)[1]}`,
+    )
+  forum('new', '--from', 'Ann', '--section', 'x', '--title', 'Owls', '--text', 'Hi')
+  say('before the user')
+  assert.deepEqual(heard(), [])
+  assert.match(page(), /data-thread="1" data-on="yes"[^>]*>Subscribe</)
+
+  forum('reply', '1', ...user(), '--text', 'I am in')
+  say('one')
+  assert.deepEqual(heard(), ['reply: one'])
+  assert.match(page(), /data-thread="1" data-on=""[^>]*>Unsubscribe</)
+
+  assert.throws(() => forum('follow', '1', '--off', '--from', 'Ann'), /Only the user follows/)
+  assert.match(forum('follow', '1', '--off', ...user()), /Unsubscribed from #1 Owls/)
+  say('two')
+  say('@User three')
+  forum('reply', '1', ...user(), '--text', 'still here')
+  say('four')
+  assert.deepEqual(heard(), ['tag: @User three'])
+
+  forum('follow', '1', ...user())
+  say('five')
+  assert.deepEqual(heard(), ['reply: five', 'tag: @User three'])
+  assert.doesNotMatch(forum('html', '--session', board), />Unsubscribe<|>Subscribe</)
+})
+
+test('a handover says that somebody is done for now, until they are back', () => {
+  const folder = home()
+  const board = randomUUID()
+  const forum = (...args) => run(folder, board, 'bulletin.mjs', args)
+  const file = join(folder, '.claude', 'bulletins', `${board}.jsonl`)
+  const page = () => forum('html', '--session', board, '--link', `/${board}/download`)
+  const isDone = () => [
+    /Done for now, \d\d:\d\d/.test(page()),
+    /Done for now.*Ann/.test(forum('read', '1')),
+  ]
+  forum('new', '--from', 'Ann', '--section', 'x', '--title', 'Owls', '--text', 'Hi')
+  assert.deepEqual(isDone(), [false, false])
+  forum('handover', '--from', 'Ann', '--text', 'All owls are counted, nothing is open')
+  forum('reply', '1', '--from', 'Ann', '--text', 'Bye')
+  assert.deepEqual(isDone(), [true, true])
+  assert.doesNotMatch(forum('read', '1', '--from', 'Ann'), /Done for now/)
+  assert.doesNotMatch(forum('html', '--session', board), /Done for now/)
+
+  const here = join(folder, '.claude', 'bulletins', 'presence', board)
+  mkdirSync(here, { recursive: true })
+  const show = names =>
+    writeFileSync(join(here, `${board}.json`), JSON.stringify({ at: Date.now(), names }))
+  show(['Ann'])
+  assert.deepEqual(isDone(), [false, false])
+  show([])
+  assert.deepEqual(isDone(), [true, true])
+
+  const at = new Date(Date.now() + 20 * 60_000).toISOString()
+  const back = { key: randomUUID(), at, from: 'Ann', type: 'reply', thread: 1, text: 'Back' }
+  appendFileSync(file, `${JSON.stringify(back)}\n`)
+  assert.deepEqual(isDone(), [false, false])
+})

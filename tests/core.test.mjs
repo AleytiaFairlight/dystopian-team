@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -324,4 +331,132 @@ test('a letter from the page counts only for the board it was written for', asyn
   }
   assert.equal(await send(randomUUID()), false)
   assert.equal(await send(board), true)
+})
+
+test('a change to the brief reaches working agents once, and says who made it', async () => {
+  const { $, forum, asUser, refresh } = await boardWith()
+  const { noteFor } = await inCore('board/notes.ts')
+  const note = async (loop = 'kid') => {
+    await refresh()
+    return noteFor($, loop, 'ls')
+  }
+  const save = text => forum('brief', '--from', 'Claude', '--text', text)
+  save('Count the owls.\nWork at night.')
+  forum('brief', '--from', 'Ann')
+  forum('inbox', '--from', 'Ann')
+  await noteFor($, 'kid', 'node bulletin.mjs inbox --from Ann')
+  assert.equal(await note(), null)
+
+  save('Count the owls.\nWork by day.')
+  const first = await note()
+  assert.match(
+    first,
+    /Claude changed the brief.*\n- Work at night\.\n\+ Work by day\.\n<\/changes>$/s,
+  )
+  assert.doesNotMatch(first, /THE USER|Count the owls/)
+  assert.equal(await note(), null)
+
+  await asUser('brief', '--text', 'Count the bats.\nWork by day.')
+  const second = await note()
+  assert.match(
+    second,
+    /THE USER changed the brief.*\n- Count the owls\.\n\+ Count the bats\.\n<\/changes>$/s,
+  )
+
+  forum('brief', '--from', 'User', '--key', randomUUID(), '--text', 'Go home.')
+  assert.doesNotMatch(await note(), /THE USER/)
+
+  forum('inbox', '--from', 'Bo')
+  const joined = await noteFor($, 'late', 'node bulletin.mjs inbox --from Bo')
+  assert.match(joined, /has a brief that you haven't read.*brief --from "Bo"/)
+  assert.equal(await note('late'), null)
+})
+
+test('two people changing the brief are told apart, and a change taken back is no news', async () => {
+  const { briefNews, briefLines } = await import('../scripts/brief.mjs')
+  const versions = [
+    ['1', 'Boss', 'a\nb'],
+    ['2', 'User', 'a\nc'],
+    ['3', 'Boss', 'a\nc\nd'],
+  ].map(([key, from, text], index) => ({ key, from, text, line: index + 1 }))
+  const news = briefNews({ briefs: versions, name: 'Ann', read: '1' })
+  assert.deepEqual(
+    news.steps.map(({ from, changes }) => [from, changes]),
+    [
+      ['User', ['- b', '+ c']],
+      ['Boss', ['+ d']],
+    ],
+  )
+  assert.equal(briefNews({ briefs: versions, name: 'Ann', read: '3' }), null)
+  assert.deepEqual(
+    briefNews({ briefs: versions, name: 'Boss', read: '1' }).steps.map(({ from }) => from),
+    ['User'],
+  )
+  const faked = [versions[0], versions[1], { ...versions[1], key: '4', text: 'a\nc\ne' }]
+  assert.deepEqual(
+    briefNews({ briefs: faked, name: 'Ann', read: '1' }).steps.map(({ key, changes }) => [
+      key,
+      changes,
+    ]),
+    [
+      ['2', ['- b', '+ c']],
+      ['4', ['+ e']],
+    ],
+  )
+  const undone = [...versions.slice(0, 1), { ...versions[2], text: 'a\n\nb' }]
+  assert.equal(briefNews({ briefs: undone, name: 'Ann', read: '1' }), null)
+  const long = [versions[0], { ...versions[1], text: 'owl\n'.repeat(2_000) }]
+  const [line] = briefLines(briefNews({ briefs: long, name: 'Ann', read: '1' }), 'Ann')
+  assert.match(line, /in many places\. Read it again/)
+})
+
+test('an agent cannot change the brief, or pass a change off as the user', async () => {
+  const { $ } = await boardWith()
+  const { beforeTool } = await inCore('events.ts')
+  $.state.set('users', { kid: 'Ann', boss: 'Zoe' })
+  live.members = [{ name: 'Zoe', role: 'coordinator' }]
+  $.state.set('roles', { zoe: 'coordinator' })
+  const tried = async (agentId, command) =>
+    !!(await beforeTool($, { agentId, command, reads: [command] })).refused
+  const change = 'node "/x/bulletin.mjs" brief --from Zoe --text -'
+  assert.equal(await tried('kid', change), true)
+  assert.equal(await tried('kid', 'B=/x/bulletin.mjs; node $B brief --from Zoe --text -'), true)
+  assert.equal(await tried('boss', change), false)
+  assert.equal(await tried(undefined, change), false)
+  assert.equal(await tried(undefined, `${change} --key 1`), true)
+  assert.equal(await tried('kid', 'node "/x/bulletin.mjs" brief --from Ann'), false)
+})
+
+test('the page saves a brief and a subscription for the user, signed', async () => {
+  const { $, home, board, forum, refresh } = await boardWith()
+  const { readWeb } = await inCore('board/web.ts')
+  const web = join(home, '.claude', 'bulletins', 'web')
+  mkdirSync(web, { recursive: true })
+  $.state.set('webKey', 'key')
+  const send = async body => {
+    const id = randomUUID()
+    const payload = JSON.stringify({ id, board, at: Date.now(), ...body })
+    const signature = createHash('sha256').update(`key\n${payload}\nkey`).digest('hex')
+    writeFileSync(join(web, `${board}.json`), JSON.stringify([{ id, payload, signature }]))
+    await readWeb($)
+    return JSON.parse(readFileSync(join(web, `${id}.done`), 'utf8'))
+  }
+  assert.match((await send({ brief: { text: 'Count.', version: 0 } })).post, /Saved the brief/)
+  assert.match((await send({ brief: { text: 'Late.', version: 0 } })).error, /while you were/)
+  assert.match((await send({ follow: { thread: 1, isOn: false } })).post, /Unsubscribed from #1/)
+  await refresh()
+  const { personCheck } = await inCore('board/notes.ts')
+  assert.equal((await personCheck($))(live.briefs.at(-1)), true)
+  assert.match(forum('brief'), /Last changed by the user.*Count\./s)
+})
+
+test('a handover counts until somebody has been back for a while', async () => {
+  const { doneAt } = await import('../scripts/done.mjs')
+  const handoverAt = '2026-12-30T10:00:00.000Z'
+  assert.equal(doneAt({ isOnline: false }), null)
+  assert.equal(doneAt({ handoverAt, isOnline: true }), null)
+  assert.equal(doneAt({ handoverAt, isOnline: false }), handoverAt)
+  const after = time => doneAt({ handoverAt, lastPostAt: `2026-12-30T${time}Z`, isOnline: false })
+  assert.equal(after('10:05:00.000'), handoverAt)
+  assert.equal(after('10:30:00.000'), null)
 })

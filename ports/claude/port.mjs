@@ -7,7 +7,7 @@ export const PORT = {
   models: ['opus', 'sonnet', 'haiku', 'fable'],
   words: { ask: '`AskUserQuestion`', start: 'the `Agent` tool' },
   modelHelp:
-    'Offer the models the `Agent` tool accepts, with the one you recommend first. If the person wants an exact version, save that, and add `Runs on: <model>` to the brief, on a line of its own.',
+    'Offer the models the `Agent` tool accepts, with the one you recommend first. If the person wants an exact version, save that, and add `Runs on: <model>` to their first message, on a line of its own.',
   efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   promotesTo: 'sonnet',
   agentCache: [

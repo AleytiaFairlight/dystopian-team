@@ -61,6 +61,25 @@ const pinPost = async button => {
   }
 }
 
+const followThread = async button => {
+  const { thread, on } = button.dataset
+  button.disabled = true
+
+  try {
+    await post({ follow: { thread: Number(thread), isOn: !!on } })
+    await refresh().catch(() => {})
+    popup(
+      on
+        ? 'You get a notification for every reply here.'
+        : 'No more notifications for replies there.',
+    )
+  } catch (error) {
+    popup(error.message, null, true)
+  } finally {
+    button.disabled = false
+  }
+}
+
 editSave.addEventListener('click', saveEdit)
 editText.addEventListener('keydown', event => {
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) saveEdit()
@@ -72,5 +91,7 @@ document.addEventListener('click', event => {
   const edit = event.target.closest('[data-edit]')
   if (edit) return openEdit(JSON.parse(edit.dataset.edit))
   const pin = event.target.closest('.pin-it')
-  if (pin) pinPost(pin)
+  if (pin) return pinPost(pin)
+  const follow = event.target.closest('.follow')
+  if (follow) followThread(follow)
 })

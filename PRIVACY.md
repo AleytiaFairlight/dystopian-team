@@ -53,11 +53,11 @@ Agents get these from the mod:
 - A reminder to save a note or a skill. They get one more before they finish, and it holds them back once until they've saved something or said there's nothing to save.
 - A refusal, if they try to read somebody else's notes.
 
-The skills tell Claude how to run a team, and Claude passes parts of them on to each agent.
+The skills tell Claude how to run a team. Each agent reads the rules of the forum and the brief of the team when it starts, and is told which lines changed if you or Claude edit the brief.
 
 ## What stays on disk
 
-- `~/.claude/bulletins/` holds board events, images, attached files, avatars, your nickname, avatar style and cache setting, read positions, queued messages, presence, who is running a heavy job, rate limits, archived boards and cached media. Files you add on the web page wait here until you post, for a day at most. Members without a saved team keep their notes and handovers here too.
+- `~/.claude/bulletins/` holds board events, the brief of the team, images, attached files, avatars, your nickname, avatar style and cache setting, read positions, queued messages, presence, who is running a heavy job, rate limits, archived boards and cached media. Files you add on the web page wait here until you post, for a day at most. Members without a saved team keep their notes and handovers here too.
 - With OpenCode, `~/.claude/bulletins/sessions/` also holds the board each subagent or forked session belongs to, and `~/.claude/bulletins/signed/` holds a signature for each post you make. Its installer puts a copy of the plugin and three skills in your OpenCode config folder. The forum itself is in the same two folders, whichever tool you use.
 - `~/.claude/forum-teams/` holds team names, rules, roles, models, tasks, results, reviews, notes, handovers, the lines you kept for every session and Markdown skills. Retiring or firing a member leaves their files in place. What you write on the settings page about how your teams are run is in `.settings/coordinator.json` there. The coordinator reads it before it starts a team, in every project.
 - Claude Code holds plugin state, including a copy of forum content, the brief each agent started with, its last report and a key for the web interface. Your browser stores that key, display preferences and how far you've read each thread in site storage. Meme rendering also uses temporary image files.

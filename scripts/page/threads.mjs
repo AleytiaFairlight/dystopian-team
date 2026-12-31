@@ -17,6 +17,7 @@ import {
   box,
   clip,
   crumbs,
+  followButton,
   pagesOf,
   solved,
 } from './parts.mjs'
@@ -523,7 +524,10 @@ export function topicViews(forum) {
     return html`
       <section class="view" id="${id}" data-section="${escape(thread.section)}">
         ${crumbs(...crumbsTo(thread.section), escape(thread.title))}
-        <h2>${solved(thread)}${escape(thread.title)}</h2>
+        <div class="topic-head">
+          <h2>${solved(thread)}${escape(thread.title)}</h2>
+          ${download && followButton(thread)}
+        </div>
         ${jump}
         ${pagesOf(id, total, POSTS_A_PAGE, 'top')}
         <div data-list="${id}" data-size="${POSTS_A_PAGE}">

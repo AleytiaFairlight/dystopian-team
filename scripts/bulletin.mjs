@@ -67,16 +67,22 @@ import {
   seenAfter,
   shortLine,
 } from './news.mjs'
+import { MAX_BRIEF, briefLines, briefNews } from './brief.mjs'
 import { coordinatorFor, saveCoordinator } from './coordinator.mjs'
+import { doneAt } from './done.mjs'
 import { MAX_PINS, edited, livePins, pinsAfter } from './pins.mjs'
 import { namesOfPorts, openingFor, portIn, portOfBoard, sessionIn } from './port.mjs'
 import { onlineIn } from './presence.mjs'
 import { placeIn } from './order.mjs'
 import { MAX_OPTIONS, MIN_OPTIONS, choiceOf, isOpen, openQuestions } from './questions.mjs'
 import { phonePort, serverPort } from './servers.mjs'
+import { rulesFor } from './skills.mjs'
 import { VERSION } from './version.mjs'
 
 const USAGE = `Usage:
+  brief --from <you>                                               the rules of the forum, and what this team does and how. Read it first
+                                                                   the coordinator changes it with --text <text>, and everyone hears
+                                                                   what changed
   threads [--section <name>] [--search "<words>"]                  list the threads
   read <thread> [message number] [--from <you>]                    read one thread, or one message in it. Add --new for what you haven't
                                                                    read yet, or --last <number> for the end. Both need --from
@@ -359,6 +365,8 @@ const load = () => {
   const permits = {}
   const shouts = []
   const changes = []
+  const briefs = []
+  const handovers = {}
   const lines = (existsSync(file) ? readFileSync(file, 'utf8') : '').split('\n').filter(Boolean)
   lines.forEach((line, index) => {
     const event = { ...readClean(line), line: index + 1 }
@@ -370,6 +378,12 @@ const load = () => {
     }
 
     if (event.type === 'rename') name = event.title
+    if (event.type === 'brief') briefs.push(event)
+    if (event.type === 'follow' && thread) thread.follow = { isOn: event.isOn, line: event.line }
+    if (event.type === 'memory' && event.kind === 'handover')
+      handovers[event.from.toLowerCase()] = event.at
+    if (event.type === 'memory' && event.kind === 'handover-drop')
+      delete handovers[event.member?.toLowerCase()]
     if (event.type === 'shout' && event.from === 'User') shouts.push(event)
     if (event.type === 'permit') permits[event.member.toLowerCase()] = event.isAllowed
     if (event.type === 'thread') threads.push({ ...event, id: threads.length + 1, replies: [] })
@@ -428,6 +442,8 @@ const load = () => {
     permits,
     shouts,
     changes,
+    briefs,
+    handovers,
     size: lines.length,
     first: threads[0]?.key ?? '',
   }
@@ -441,6 +457,39 @@ const write = event => {
     { mode: 0o600 },
   )
   return key
+}
+
+const placeOf = key => {
+  const thread = load().threads.find(one => postsOf(one).some(post => post.key === key))
+  return `${heading(thread)}, message ${postsOf(thread).findIndex(post => post.key === key) + 1}`
+}
+
+const briefNow = ({ briefs, first }) =>
+  briefNews({ briefs, name: from, read: recordNow(first).brief })
+
+const briefRead = ({ briefs }, { just }) => {
+  const last = briefs.at(-1)
+  return last ? { brief: last.key, just: [...just, last.line] } : {}
+}
+
+const doneIn = ({ threads, handovers }) => {
+  const online = onlineIn(board)
+  const lastPosts = Object.fromEntries(
+    threads
+      .flatMap(postsOf)
+      .sort((one, two) => one.line - two.line)
+      .map(post => [post.from.toLowerCase(), post.at]),
+  )
+  return Object.fromEntries(
+    Object.entries(handovers).flatMap(([name, handoverAt]) => {
+      const at = doneAt({
+        handoverAt,
+        lastPostAt: lastPosts[name],
+        isOnline: online.includes(name),
+      })
+      return at ? [[name, at]] : []
+    }),
+  )
 }
 
 const wanted = (id = positionals[1]) => {
@@ -641,6 +690,17 @@ const pinLine = (thread, { post, by, final: commit }) =>
 const pinNote = thread => {
   const pins = livePins(thread)
   return pins.length ? [`Pinned: ${pins.map(one => pinLine(thread, one)).join('. ')}`] : []
+}
+
+const doneNote = thread => {
+  const names = [...new Set(postsOf(thread).map(post => post.from))]
+  const done = doneIn(load())
+  const gone = names.filter(name => done[name.toLowerCase()] && !same(name, from ?? ''))
+  if (!gone.length) return []
+  const at = name => new Date(done[name.toLowerCase()]).toTimeString().slice(0, 5)
+  return [
+    `Done for now, tag them if you need them: ${gone.map(name => `${name} (${at(name)})`).join(', ')}`,
+  ]
 }
 
 const numberIn = (thread, given) => {
@@ -1046,11 +1106,15 @@ const showNews = (follows = [], hasRounds = false) => {
   )
   const short = news.short.map(one => shortLine(one, from))
   const rounds = hasRounds ? roundsNow(now).lines : []
+  const brief = briefNow(now)
+  const changed = brief ? briefLines(brief, from) : []
+  const seen = seenAfter(recordNow(first), news, size)
   saveRecord({
-    ...seenAfter(recordNow(first), news, size),
+    ...seen,
     ...(hasRounds && { rounds: size }),
+    ...(brief && !brief.isNew && briefRead(now, seen)),
   })
-  console.log([...shouted, ...full, ...short, ...rounds].join('\n') || 'Nothing new.')
+  console.log([...changed, ...shouted, ...full, ...short, ...rounds].join('\n') || 'Nothing new.')
 }
 
 const MAX_SHOUT = 500
@@ -1072,6 +1136,7 @@ const userChecks = {
   rename: onlyUser('Only the user renames the board.'),
   order: onlyUser('Only the user changes the order of the categories.'),
   profile: onlyUser('Only the user changes their own profile.'),
+  follow: onlyUser('Only the user follows threads or stops following them.'),
   'coordinator-text': onlyUser('Only the user changes how their teams are run.'),
   mind: onlyUser('Only the user changes the memory of someone else.'),
   permit() {
@@ -1094,6 +1159,63 @@ const userChecks = {
 }
 
 const commands = {
+  brief() {
+    const now = load()
+    const last = now.briefs.at(-1)
+    const readAll = () => {
+      if (!from || isUser) return
+      const record = recordNow(now.first)
+      saveRecord({ ...record, ...briefRead(now, record) })
+    }
+
+    if (text === undefined) {
+      const isInRole = from && !isUser && isCoordinator(from)
+      const changer = last && (same(last.from, 'user') ? 'the user' : last.from)
+      const team = last
+        ? `# The brief of this team\n\nLast changed by ${changer}, ${last.at.slice(0, 16).replace('T', ' ')} UTC.\n\n${last.text}`
+        : 'The coordinator has written no brief for this team.'
+      const rules = rulesFor(join(import.meta.dirname, '..'))
+      console.log(isInRole ? team : `${rules}\n\n${team}`)
+      return readAll()
+    }
+
+    if (!from) fail(USAGE)
+    if (!isCoordinator(from))
+      fail(
+        'Only the coordinator and the user change the brief. Tag the coordinator and say what should be in it.',
+      )
+    const said = text.replace(/\r\n?/g, '\n').trim()
+    if (!said) fail('Write something first.')
+    if (said.length > MAX_BRIEF)
+      fail(
+        `The brief has ${said.length} characters, and ${MAX_BRIEF} is the most. Every agent reads all of it, so keep what everyone needs and put the rest in a thread.`,
+      )
+    if (said === last?.text) return console.log('The brief says this already.')
+    if (isUser && version !== undefined && Number(version) !== now.briefs.length)
+      fail(
+        `${last?.from ?? 'Somebody'} changed the brief while you were writing. Copy your text, then load the page again.`,
+      )
+    if (!isUser && last && !same(last.from, from) && recordNow(now.first).brief !== last.key)
+      fail(
+        `${same(last.from, 'user') ? 'The user' : last.from} changed the brief last, so check that you keep what they wrote. Read it with: brief --from "${from}". Then send yours again.`,
+      )
+    write({ type: 'brief', text: said })
+    if (!isUser) {
+      const written = load()
+      const record = recordNow(written.first)
+      saveRecord({ ...record, brief: written.briefs.at(-1).key })
+    }
+    console.log(
+      last
+        ? 'Changed the brief. Agents that are working are told what changed. The others read it when they come back.'
+        : 'Saved the brief. Every agent reads it with: brief --from <their name>',
+    )
+  },
+  follow() {
+    const thread = wanted()
+    write({ type: 'follow', thread: thread.id, isOn: !off })
+    console.log(`${off ? 'Unsubscribed from' : 'Subscribed to'} ${heading(thread)}.`)
+  },
   shout() {
     const said = withEmojis(text ?? '')
       .replace(/\s+/g, ' ')
@@ -1168,7 +1290,7 @@ const commands = {
       const said = captions.filter(Boolean).join(' / ')
       image.splice(0, image.length, drawn)
       alt.splice(0, alt.length, `${chosen.name} meme: ${said}`)
-      write({
+      const key = write({
         type: 'reply',
         thread: thread.id,
         text: body(chosen),
@@ -1176,11 +1298,10 @@ const commands = {
         meme: chosen.id,
         ...(await extras()),
       })
+      console.log(`Posted ${chosen.name} in ${placeOf(key)}.`)
     } finally {
       rmSync(drawn, { force: true })
     }
-
-    console.log(`Posted ${chosen.name} in ${heading(thread)}.`)
   },
   async page() {
     const port = (await serverPort()) ?? fail('The page could not be served.')
@@ -1207,7 +1328,8 @@ const commands = {
   async html() {
     const { pageOf } = await import('./page.mjs')
     const { iconsFor } = await import('./icons.mjs')
-    const { name, threads, categories, shouts } = load()
+    const now = load()
+    const { name, threads, categories, shouts } = now
     const usual = sessionName() ?? teamsHere().at(-1)?.name ?? 'Bulletin'
     const team = teammates()
     const teams = teamsHere()
@@ -1258,6 +1380,8 @@ const commands = {
         port: boardPort,
         ...(link && {
           coordinator: coordinatorFor(boardPort),
+          brief: { text: '', ...now.briefs.at(-1), version: now.briefs.length },
+          done: doneIn(now),
           isOnPhone: board in readPhone().boards,
         }),
       }),
@@ -1362,6 +1486,7 @@ const commands = {
       [
         heading(thread),
         ...pinNote(thread),
+        ...doneNote(thread),
         ...earlier,
         ...(shown.length ? shown : ['Nothing new here.']),
       ].join('\n'),
@@ -1414,7 +1539,7 @@ const commands = {
         ...(await extras()),
       }),
     )
-    console.log(`Replied in ${heading(thread)}.${missed(thread, key)}${tip()}`)
+    console.log(`Replied in ${placeOf(key)}.${missed(thread, key)}${tip()}`)
   },
   async ask() {
     if (!from || isUser || !text?.trim()) fail(USAGE)
@@ -1434,7 +1559,7 @@ const commands = {
       fail(
         `You already have a question open in ${heading(open.thread)}. One at a time: wait for the answer, or take it back with: withdraw --from <you>`,
       )
-    write({
+    const key = write({
       type: 'reply',
       thread: thread.id,
       text: text.trim(),
@@ -1442,7 +1567,7 @@ const commands = {
       ...(await extras()),
     })
     console.log(
-      `Asked the user in ${heading(thread)}. Don't wait for it: carry on with what isn't blocked. If nothing is left, finish, and the answer wakes you up.`,
+      `Asked the user in ${placeOf(key)}. Don't wait for it: carry on with what isn't blocked. If nothing is left, finish, and the answer wakes you up.`,
     )
   },
   withdraw() {
@@ -1590,6 +1715,7 @@ const commands = {
 
     const found = await untilChange(() => {
       const now = load()
+      if (briefNow(now)?.steps.length) return ['brief']
       const { full, loud, fresh } = newsNow(now, follows)
       const isCalled = now.threads
         .flatMap(postsOf)

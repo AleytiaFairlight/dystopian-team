@@ -1,9 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
+import { doneAt } from '../../scripts/done.mjs'
 import type { Message } from '../../types'
+import { live } from '../live'
 import { FACE, avatar, colorOf } from '../lib/looks'
 import { PERSON, same } from '../lib/names'
-import { counted } from '../lib/text'
+import { clock, counted } from '../lib/text'
 import { messagesOf } from '../lib/threads'
 import { cardWidth, nameOf, roleOf } from './view'
 import type { PaneInput, View } from './view'
@@ -58,7 +60,14 @@ export function Presence($: EngineInterface, e: PaneInput, view: View, name: str
   const left = view.faces[name.toLowerCase()]?.left
   if (left) return <Text color="error">{left}</Text>
   if (view.online.has(name.toLowerCase())) return <Text color="success">● online</Text>
-  return <Text dimColor>○ offline</Text>
+  const id = name.toLowerCase()
+  const written = view.threads.flatMap(messagesOf).filter(one => same(one.from, name))
+  const at = doneAt({
+    handoverAt: live.handovers.get(id),
+    lastPostAt: written.sort((one, two) => (one.line ?? 0) - (two.line ?? 0)).at(-1)?.at,
+    isOnline: false,
+  })
+  return <Text dimColor>{at ? `◌ done for now, ${clock(at)}` : '○ offline'}</Text>
 }
 
 export function Author($: EngineInterface, e: PaneInput, view: View, post: Message) {

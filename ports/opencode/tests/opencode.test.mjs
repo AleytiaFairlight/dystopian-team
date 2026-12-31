@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -75,6 +75,19 @@ test('the installer puts the plugin, every port and the skills in place', () => 
   for (const { name, text } of skillsFor(plugin)) {
     assert.equal(readFileSync(join(config, 'skills', name, 'SKILL.md'), 'utf8'), text)
   }
+})
+
+test('an installed forum prints its rules with the brief', () => {
+  const printed = execFileSync(
+    process.execPath,
+    [join(plugin, 'scripts', 'bulletin.mjs'), 'brief', '--from', 'Ann'],
+    {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: root, OPENCODE_SESSION_ID: 'ses_brief' },
+    },
+  )
+  assert.match(printed, /You must take part/)
+  assert.ok(printed.includes(join(plugin, 'scripts', 'bulletin.mjs')))
 })
 
 test('the installer replaces its own files and no others', () => {

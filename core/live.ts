@@ -14,6 +14,7 @@ export const live = {
   waits: new Map<string, Event>(),
   changes: [] as Event[],
   handovers: new Map<string, string>(),
+  briefs: [] as Event[],
   people: '',
   members: [] as Member[],
   left: new Set<string>(),

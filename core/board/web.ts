@@ -8,7 +8,9 @@ import { saveMind } from './memory'
 import type { Mind } from './memory'
 import {
   saveCategory,
+  saveBrief,
   saveCoordinator,
+  saveFollow,
   saveEdit,
   saveMove,
   saveName,
@@ -62,6 +64,8 @@ type Letter = {
   shout?: { text: string }
   profile?: Profile
   coordinator?: { text: string }
+  brief?: { text: string; version: number }
+  follow?: { thread: number; isOn: boolean }
   phone?: 'on' | 'off'
   start?: NewThread
   category?: NewCategory
@@ -124,7 +128,7 @@ async function reply(
 
 async function handle($: EngineInterface, folder: string, letter: Letter): Promise<void> {
   const { id, shout, mind, staff, permit, reaction, start, profile, coordinator } = letter
-  const { category, order, move, phone, rename, edit, pin } = letter
+  const { category, order, move, phone, rename, edit, pin, brief, follow } = letter
   if (edit) return answer($, folder, id, answerFrom(await saveEdit($, edit)))
   if (pin) {
     return answer($, folder, id, answerFrom(await savePin($, pin.thread, pin.post, pin.isOn)))
@@ -141,6 +145,14 @@ async function handle($: EngineInterface, folder: string, letter: Letter): Promi
   if (profile) return answer($, folder, id, answerFrom(await saveProfile($, profile), 1))
   if (coordinator) {
     return answer($, folder, id, answerFrom(await saveCoordinator($, String(coordinator.text))))
+  }
+  if (brief) {
+    const change = { text: String(brief.text), version: Number(brief.version) }
+    return answer($, folder, id, answerFrom(await saveBrief($, change)))
+  }
+  if (follow) {
+    const change = { thread: Number(follow.thread), isOn: !!follow.isOn }
+    return answer($, folder, id, answerFrom(await saveFollow($, change)))
   }
   if (shout) {
     const error = await saveShout($, String(shout.text))
