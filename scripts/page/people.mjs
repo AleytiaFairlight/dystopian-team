@@ -1,5 +1,5 @@
 import { idOf, isPerson } from './forum.mjs'
-import { capital, dayOf, escape, html } from './html.mjs'
+import { capital, dateOf, dayOf, escape, html, timeOf } from './html.mjs'
 
 const RANKS = [
   [80, 5],
@@ -12,7 +12,7 @@ const RANKS = [
 export const slug = name =>
   idOf(name).replace(/[^a-z0-9]/gu, letter => `_${letter.codePointAt(0).toString(36)}`)
 
-export function peopleParts({ memberOf, leftOf, awake, download, shown }) {
+export function peopleParts({ memberOf, leftOf, awake, doneSince, download, shown }) {
   const user = (name, label = shown(name)) =>
     memberOf(name)
       ? html`<a class="user" href="#member-${slug(name)}">${escape(label)}</a>`
@@ -29,8 +29,10 @@ export function peopleParts({ memberOf, leftOf, awake, download, shown }) {
     const gone = leftOf(name)
     if (gone) return html`<span class="status gone">${capital(gone.status)}</span>`
     if (!download || isPerson(name)) return ''
-    return awake.has(idOf(name))
-      ? '<span class="status on">Online</span>'
+    if (awake.has(idOf(name))) return '<span class="status on">Online</span>'
+    const at = doneSince(name)
+    return at
+      ? html`<span class="status done" title="${`Finished and saved where things stand, ${dateOf(at)}`}">Done for now, ${timeOf(at)}</span>`
       : '<span class="status">Offline</span>'
   }
 

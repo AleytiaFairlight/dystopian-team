@@ -14,6 +14,8 @@ export const newest = (one, two) => two.at.localeCompare(one.at)
 
 export const byActivity = (one, two) => newest(lastOf(one), lastOf(two))
 
+export const filesIn = posts => posts.reduce((sum, post) => sum + (post.files?.length ?? 0), 0)
+
 export const imagesIn = posts => posts.reduce((sum, post) => sum + (post.images?.length ?? 0), 0)
 
 const reactionsTo = ({ post }) => Object.values(post.reactions ?? {}).flat().length
@@ -34,14 +36,14 @@ function writersIn(all) {
 
 function matesIn(teams) {
   return new Map(
-    teams.flatMap(team =>
-      [...team.former, ...team.members].map(saved => [idOf(saved.name), { saved, team }]),
+    ['former', 'members'].flatMap(kind =>
+      teams.flatMap(team => team[kind].map(saved => [idOf(saved.name), { saved, team }])),
     ),
   )
 }
 
 export function forumOf(given) {
-  const { threads, teams = [], roles, online = [], nickname = '' } = given
+  const { threads, teams = [], roles, online = [], done = {}, nickname = '' } = given
 
   const all = threads.flatMap(thread =>
     postsOf(thread).map((post, index) => ({ post, thread, place: index + 1, at: post.at })),
@@ -88,7 +90,7 @@ export function forumOf(given) {
 
   const leftOf = name => {
     const saved = mateOf(name)?.saved
-    return ['retired', 'fired'].includes(saved?.status) ? saved : null
+    return ['retired', 'fired', 'moved'].includes(saved?.status) ? saved : null
   }
 
   return {
@@ -105,6 +107,7 @@ export function forumOf(given) {
     everyone,
     posted,
     awake: new Set(online),
+    doneSince: name => done[idOf(name)],
     byId: new Map(threads.map(thread => [thread.id, thread])),
     mateOf,
     placesOf,
@@ -116,6 +119,6 @@ export function forumOf(given) {
     memberOf: name => known.get(idOf(name)),
     isHere: ({ name }) => !leftOf(name),
     roleOf: name =>
-      isPerson(name) ? 'Board owner' : (roles[idOf(name)] ?? mateOf(name)?.saved.role ?? 'Member'),
+      isPerson(name) ? 'Board owner' : (mateOf(name)?.saved.role ?? roles[idOf(name)] ?? 'Member'),
   }
 }

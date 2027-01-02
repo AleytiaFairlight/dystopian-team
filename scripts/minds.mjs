@@ -27,6 +27,10 @@ export const MAX_TEXT = 160
 
 export const MAX_SKILLS = 10
 
+export const MAX_KEPT = 10
+
+export const MAX_HANDOVER = 3000
+
 const MAX_SKILL_LINES = 100
 const MAX_SKILL_TEXT = 8000
 const MIN_TEXT = 15
@@ -39,6 +43,8 @@ const SECRET =
 const LOCK_MS = 5_000
 
 export class Refused extends Error {}
+
+export const hasSecret = text => SECRET.test(text)
 
 const refuse = text => {
   throw new Refused(text)
@@ -77,7 +83,7 @@ const put = (path, text) => {
   renameSync(part, path)
 }
 
-const alone = (folder, act) => {
+export const alone = (folder, act) => {
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   const lock = join(folder, '.lock')
 
@@ -91,7 +97,7 @@ const alone = (folder, act) => {
       break
     } catch (error) {
       if (error.code !== 'EEXIST') throw error
-      need(Date.now() < end, 'This memory is busy. Try again in a moment.')
+      need(Date.now() < end, 'Somebody else is saving right now. Try again in a moment.')
       if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > LOCK_MS)
         rmSync(lock, { recursive: true, force: true })
     }
@@ -111,8 +117,13 @@ const sorted = lines =>
   [...lines].sort((one, two) => order.indexOf(one.section) - order.indexOf(two.section))
 
 export const memoryIn = (folder, board) => {
-  const { lines = [], checks = [], savedAt = '' } = parse(memoryPath(folder, board), {})
-  return { lines: sorted(lines.filter(one => SECTIONS[one.section])), checks, savedAt }
+  const { lines = [], checks = [], savedAt = '', handover } = parse(memoryPath(folder, board), {})
+  return {
+    lines: sorted(lines.filter(one => SECTIONS[one.section])),
+    checks,
+    savedAt,
+    ...(handover && { handover }),
+  }
 }
 
 const changeMemory = (folder, board, change) =>
@@ -120,6 +131,86 @@ const changeMemory = (folder, board, change) =>
     const next = { ...change(memoryIn(folder, board)), savedAt: new Date().toISOString() }
     put(memoryPath(folder, board), `${JSON.stringify(next, null, 2)}\n`)
     return next
+  })
+
+export const saveHandover = (folder, board, given) => {
+  const text = String(given ?? '').trim()
+  need(
+    text.length >= MIN_TEXT,
+    "Say what is done, what is open, which threads and files matter, and what's next.",
+  )
+  need(
+    text.length <= MAX_HANDOVER,
+    `A handover has at most ${MAX_HANDOVER} characters, and this one has ${text.length}. Point to threads and files instead of repeating them.`,
+  )
+  need(!hasSecret(text), 'This looks like it has a key or token in it. Never save secrets.')
+  return changeMemory(folder, board, now => ({
+    ...now,
+    handover: { text, at: new Date().toISOString() },
+  }))
+}
+
+export const dropHandover = (folder, board) =>
+  changeMemory(folder, board, ({ handover, ...now }) =>
+    handover ? now : refuse('There is no handover here.'),
+  )
+
+const keptPath = folder => join(folder, 'kept.json')
+
+export const keptIn = folder => sorted(parse(keptPath(folder), []))
+
+const putKept = (folder, lines) => put(keptPath(folder), `${JSON.stringify(lines, null, 2)}\n`)
+
+const putMemory = (folder, board, now) =>
+  put(memoryPath(folder, board), `${JSON.stringify(now, null, 2)}\n`)
+
+const keptLine = (folder, id) =>
+  keptIn(folder).find(one => one.id === id) ?? refuse('That line is gone.')
+
+export const keepLine = (folder, board, id) =>
+  alone(folder, () => {
+    const now = memoryIn(folder, board)
+    const line = lineOf(now, id)
+    const kept = keptIn(folder)
+    need(
+      kept.length < MAX_KEPT,
+      `${MAX_KEPT} lines are kept already, which is the most. Stop keeping one first.`,
+    )
+    putKept(folder, [...kept, { ...line, board, keptAt: new Date().toISOString() }])
+    putMemory(folder, board, { ...now, lines: now.lines.filter(one => one !== line) })
+  })
+
+export const releaseLine = (folder, id) =>
+  alone(folder, () => {
+    const { board, keptAt, ...line } = keptLine(folder, id)
+    const now = memoryIn(folder, board)
+    putMemory(folder, board, { ...now, lines: sorted([...now.lines, line]) })
+    putKept(
+      folder,
+      keptIn(folder).filter(one => one.id !== id),
+    )
+  })
+
+export const editKept = (folder, id, given) => {
+  const text = checkText(given)
+  return alone(folder, () => {
+    keptLine(folder, id)
+    putKept(
+      folder,
+      keptIn(folder).map(one =>
+        one.id === id ? { ...one, text, editedAt: new Date().toISOString() } : one,
+      ),
+    )
+  })
+}
+
+export const dropKept = (folder, id) =>
+  alone(folder, () => {
+    keptLine(folder, id)
+    putKept(
+      folder,
+      keptIn(folder).filter(one => one.id !== id),
+    )
   })
 
 export const sessionsIn = folder => {
@@ -202,6 +293,12 @@ export const remember = (folder, board, { section, text: given, thread, about, r
     ...(kind.needs === 'thread' ? { thread } : { about: flat(about).slice(0, 60) }),
     at: new Date().toISOString(),
   }
+  const kept = keptIn(folder).find(
+    one =>
+      one.section === section &&
+      (line.about ? same(one.about, line.about) : isAlike(one.text, text)),
+  )
+  need(!kept, kept && `The user already keeps this for every session: ${kept.text}`)
   return changeMemory(folder, board, now => {
     const old =
       replace === undefined

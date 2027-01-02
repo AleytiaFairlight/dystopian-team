@@ -35,7 +35,7 @@ const paginate = (root = document) => {
   for (const list of root.querySelectorAll('[data-list]')) {
     const id = list.dataset.list
     const size = Number(list.dataset.size)
-    const items = [...list.children]
+    const items = [...list.children].filter(item => !item.matches('[data-out]'))
     const pages = Math.max(1, Math.ceil(items.length / size))
     const page = Math.min(openPages.get(id) || 1, pages)
 

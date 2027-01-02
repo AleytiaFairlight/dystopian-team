@@ -4,11 +4,15 @@ const SEEN = `bulletin-seen-${board}`
 const PER_PAGE = 20
 
 const opened = new URLSearchParams(location.hash.slice(1))
-const wantsPhone = opened.has('phone')
 
 if (opened.has('key')) {
   localStorage.setItem(KEY, opened.get('key'))
-  history.replaceState(null, '', '#top')
+  const start = opened.has('phone')
+    ? '#settings-phone'
+    : opened.has('settings')
+      ? '#settings-teams'
+      : '#top'
+  location.replace(start)
 }
 
 const secret = localStorage.getItem(KEY)
@@ -26,6 +30,9 @@ const viewed = () => {
   const target = document.getElementById(location.hash.slice(1))
   return target && !document.body.classList.contains('searching') ? target.closest('.view') : null
 }
+
+const isSend = event =>
+  event.key === 'Enter' && !event.isComposing && (event.shiftKey || event.metaKey || event.ctrlKey)
 
 const popup = (text, href, isError) => {
   const one = make(href ? 'a' : 'div', isError ? 'popup failed' : 'popup', text)

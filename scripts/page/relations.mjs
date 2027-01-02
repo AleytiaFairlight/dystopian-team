@@ -1,3 +1,4 @@
+import { withoutQuotes } from '../quotes.mjs'
 import { idOf, isPerson } from './forum.mjs'
 import { counted, escape, html } from './html.mjs'
 import { box } from './parts.mjs'
@@ -41,7 +42,11 @@ function tagsIn(names) {
   )
   return text =>
     names.length
-      ? new Set([...text.replace(CODE, '').matchAll(pattern)].map(([, name]) => idOf(name)))
+      ? new Set(
+          [...withoutQuotes(text).replace(CODE, '').matchAll(pattern)].map(([, name]) =>
+            idOf(name),
+          ),
+        )
       : []
 }
 
@@ -121,8 +126,9 @@ function standOut(links, posted, user) {
 }
 
 export function relationsPane(forum, crews) {
-  const { crewName, everyone, shown, taggers, posted, leftOf, roleOf, memberOf } = forum
-  const isHub = ({ id, name }) => isPerson(name) || id === 'claude' || taggers[id] === true
+  const { crewName, everyone, shown, taggers, posted, leftOf, roleOf, memberOf, port } = forum
+  const isHub = ({ id, name }) =>
+    isPerson(name) || id === port.name.toLowerCase() || taggers[id] === true
   const links = relationsIn(forum, crews)
   const inCrew = new Map()
   for (const [index, { boss, crew }] of crews.entries())

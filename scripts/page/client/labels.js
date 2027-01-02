@@ -1,12 +1,9 @@
 const labelBox = document.querySelector('.crest-box')
 const labelName = labelBox.querySelector('input')
 const labelSave = labelBox.querySelector('.send button')
+const labelRules = labelBox.querySelector('.crest-rules')
 const labelState = labelBox.querySelector('.state')
 const labelBadges = [...labelBox.querySelectorAll('.badges button')]
-
-const labelTitle = labelBox.querySelector('h3 span')
-const labelNote = labelBox.querySelector('.label-note')
-const labelRow = labelBox.querySelector('.badges')
 
 let labelled = null
 let pickedBadge = ''
@@ -24,13 +21,11 @@ const pickBadge = badge => {
 
 const openLabel = button => {
   labelled = { badge: '', ...button.dataset }
-  const { member } = labelled
-  labelTitle.textContent = member ? `Nickname for ${member}` : 'Name and badge'
-  labelNote.hidden = !member
-  labelRow.hidden = !!member
-  labelName.maxLength = member ? 24 : 40
   labelName.value = labelled.name
   labelName.placeholder = labelled.usual
+  labelRules.hidden = !labelled.lead
+  labelBox.querySelector('#crest-title').textContent = button.title
+  labelRules.querySelector('textarea').value = labelled.rules
   pickBadge(labelled.badge)
   tellLabel('')
   labelBox.showModal()
@@ -39,22 +34,23 @@ const openLabel = button => {
 
 const saveLabel = async () => {
   if (labelSave.disabled) return
-  const { team, lead, member, name, badge } = labelled
+  const { team, lead, name, badge, rules } = labelled
+  const newRules = labelRules.querySelector('textarea').value.trim()
   const title = labelName.value.trim()
-  if (!title && !lead && !member) return tellLabel('The team needs a name.', true)
+  if (!title && !lead) return tellLabel('The team needs a name.', true)
   const changes = {
     ...(title !== name && { title }),
     ...(pickedBadge !== badge && { badge: pickedBadge }),
+    ...(lead && newRules !== rules && { rules: newRules.split('\n') }),
   }
   if (!Object.keys(changes).length) return labelBox.close()
   labelSave.disabled = true
   tellLabel('Saving...')
 
   try {
-    const staff = member
-      ? { act: 'nickname', team, name: member, title }
-      : { act: 'rename', team, ...(lead && { lead }), ...changes }
-    const said = await post({ staff })
+    const said = await post({
+      staff: { act: 'rename', team, ...(lead && { lead }), ...changes },
+    })
     await refresh().catch(() => {})
     labelBox.close()
     popup(said)

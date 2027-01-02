@@ -1,8 +1,20 @@
 import { badgeChoices, crest, teamChip } from './badges.mjs'
-import { idOf } from './forum.mjs'
+import { idOf, isPerson } from './forum.mjs'
 import { capital, counted, dateOf, escape, html } from './html.mjs'
 import { skillButtons, skillId } from './memory.mjs'
-import { BOLT, BRAIN, box, crumbs, paneBoxes, paneRow, sendRow } from './parts.mjs'
+import {
+  BOLT,
+  BRAIN,
+  COG,
+  FUNNEL,
+  ORDER,
+  box,
+  crumbs,
+  listMenu,
+  paneBoxes,
+  paneRow,
+  sendRow,
+} from './parts.mjs'
 import { slug } from './people.mjs'
 import { relationsPane } from './relations.mjs'
 import { postCount } from './threads.mjs'
@@ -16,7 +28,9 @@ export const unledIn = team =>
   team.members.filter(one => !bossIn(team, one) && !reportsIn(team, one).length)
 
 export const worksOn = ({ model, effort }) =>
-  [model && capital(model), effort && `${effort} effort`].filter(Boolean).join(', ')
+  [model && (/^[a-z]+$/.test(model) ? capital(model) : model), effort && `${effort} effort`]
+    .filter(Boolean)
+    .join(', ')
 
 function crewsIn(team) {
   const crews = team.members
@@ -27,7 +41,9 @@ function crewsIn(team) {
   return others.length ? [...crews, { crew: others }] : crews
 }
 
-const teamId = team => `team-${slug(team.slug)}`
+export const teamId = team => `team-${slug(team.slug)}`
+
+export const rulesId = team => `settings-${teamId(team)}`
 
 const crewId = (team, boss) => `group-${slug(team.slug)}-${slug(boss.name)}`
 
@@ -39,9 +55,26 @@ export const crewCrest = boss => crest(boss.crew?.badge, crewName(boss))
 
 const labelButton = (team, boss) => {
   const { name = '', badge = '' } = boss ? (boss.crew ?? {}) : team
-  const data = `data-team="${escape(team.name)}" data-lead="${escape(boss?.name ?? '')}" data-name="${escape(name)}" data-badge="${escape(badge)}" data-usual="${escape(boss ? usualName(boss) : team.name)}"`
-  return `<button type="button" class="button staff label" aria-haspopup="dialog" ${data}>Name and badge</button>`
+  const rules = (boss?.crew?.rules ?? []).join('\n')
+  const label = boss ? 'Name, badge and rules' : 'Name and badge'
+  const data = `data-rules="${escape(rules)}" data-team="${escape(team.name)}" data-lead="${escape(boss?.name ?? '')}" data-name="${escape(name)}" data-badge="${escape(badge)}" data-usual="${escape(boss ? usualName(boss) : team.name)}"`
+  return `<button type="button" class="staff label" title="${label}" aria-label="${label}" aria-haspopup="dialog" ${data}>${COG}</button>`
 }
+
+const crewRules = boss => boss.crew?.rules ?? []
+
+const ruleCount = (team, boss) =>
+  crewRules(boss).length > 0 &&
+  html`<a class="rule-count" href="#${crewId(team, boss)}">${counted(crewRules(boss).length, 'rule', 'rules')}</a>`
+
+const toolBar = (title, tools) => html`<h3 class="tool-bar"><span>${title}</span>${tools}</h3>`
+
+const crewRulesBox = boss =>
+  crewRules(boss).length > 0 &&
+  box(
+    'Rules for this group',
+    html`<div class="stats"><ul>${crewRules(boss).map(one => html`<li>${escape(one)}</li>`)}</ul></div>`,
+  )
 
 export const labelDialog = () => html`
   <dialog class="box me-box crest-box" aria-labelledby="crest-title">
@@ -49,8 +82,11 @@ export const labelDialog = () => html`
     <div class="answer">
       <div class="form">
         <label>Name<input type="text" maxlength="40" autocomplete="off"></label>
-        <p class="small label-note" hidden>Agents keep using the real name.</p>
         ${badgeChoices()}
+        <div class="crest-rules">
+          <label>Rules for this group<textarea rows="5" placeholder="One rule per line. You can leave this empty"></textarea></label>
+          <p class="small">For the lead and everyone who reports to them, in every session. The lead can change them too. They win over the rules of the whole team.</p>
+        </div>
         ${sendRow('Save')}
       </div>
     </div>
@@ -106,18 +142,18 @@ export function teamParts(forum) {
     return `<a class="staff leave ${kind}" href="#leave" ${data}>Retire or fire</a>`
   }
 
-  const returning = name => {
-    if (!download) return ''
-    const data = `data-name="${escape(name)}" data-team="${teamOf(name)}"`
-    return `<button type="button" class="button staff back" ${data}>Bring back</button>`
+  const mateButton = (name, team, kind, label) =>
+    `<button type="button" class="button staff ${kind}" aria-haspopup="dialog" data-name="${escape(name)}" data-team="${escape(team.name)}">${label}</button>`
+
+  const returning = one => {
+    const team = forum.teams.find(({ former }) => former.includes(one))
+    return (
+      download && one.status !== 'moved' && mateButton(one.name, team, 'mate-back', 'Bring back')
+    )
   }
 
-  const renaming = name => {
-    const { team, saved } = mateOf(name) ?? {}
-    if (!download || !team || leftOf(name)) return ''
-    const data = `data-member="${escape(name)}" data-team="${teamOf(name)}" data-name="${escape(saved.nickname ?? '')}" data-usual="${escape(name)}"`
-    return `<button type="button" class="button staff label" aria-haspopup="dialog" ${data}>Nickname</button>`
-  }
+  const editing = name =>
+    download && mateButton(name, mateOf(name).team, 'mate-edit', 'Edit profile')
 
   const mark = (href, icon, count, label) =>
     count > 0 &&
@@ -159,7 +195,9 @@ export function teamParts(forum) {
     </ul>
   `
 
-  const formerRow = ({ name, status: how, leftReason, replacedBy, leftAt }) => html`
+  const formerRow = one => {
+    const { name, status: how, leftReason, replacedBy, movedTo, leftAt } = one
+    return html`
     <tr data-find="${escape(`${forum.shown(name)} ${name} ${roleOf(name)} ${how}`)}">
       <td>
         <div class="row">
@@ -170,17 +208,19 @@ export function teamParts(forum) {
       <td>
         ${leftReason && `${escape(leftReason)}<br>`}
         ${replacedBy && `Replaced by ${user(replacedBy)}`}
+        ${movedTo && `Moved to ${escape(movedTo)}`}
       </td>
-      <td class="when">${leftAt && dateOf(leftAt)}<br>${returning(name)}</td>
+      <td class="when">${leftAt && dateOf(leftAt)}<br>${returning(one)}</td>
     </tr>
   `
+  }
 
   const formerTable = all =>
     all.length > 0 &&
     html`
       <table class="box">
         <caption>
-          Former members<span>Retired or fired. Their posts stay on the forum</span>
+          Former members<span>No longer on this team. Their posts stay on the forum</span>
         </caption>
         <thead>
           <tr>
@@ -201,7 +241,7 @@ export function teamParts(forum) {
     homeOf,
     leaving,
     returning,
-    renaming,
+    editing,
     cards,
     formerTable,
   }
@@ -264,13 +304,14 @@ export function teamsView(forum) {
       .map(({ boss, crew }) => `${crewLink(team, boss)} (${crew.length})`)
 
     const hire = `<a class="button staff hire" href="#hire" data-team="${escape(team.name)}">Hire someone</a>`
+    const rules = `<a class="button staff" href="#${rulesId(team)}">Rules, skills and files</a>`
     return html`
       <div class="stats">
         ${team.theme && html`<p>${escape(team.theme)}</p>`}
         ${run?.task && html`<p><b>Working on:</b> ${inline(run.task)}</p>`}
         ${counts(team.members)}
         ${crews.length > 1 && html`<p>${links.join(', ')}</p>`}
-        ${download && html`<p>${hire} ${labelButton(team)}</p>`}
+        ${download && html`<p>${hire} ${rules}</p>`}
       </div>
     `
   }
@@ -285,24 +326,41 @@ export function teamsView(forum) {
 
     const crewBox = ({ boss, crew }) => html`
       <div class="box">
-        <h3>${labelOf(boss)}</h3>
-        ${download && boss && html`<div class="crew-tools staff">${labelButton(team, boss)}</div>`}
+        ${toolBar(labelOf(boss), download && boss && html`${ruleCount(team, boss)}${labelButton(team, boss)}`)}
         ${cards(crew, { boss, isStaff: true })}
       </div>
     `
 
     return html`
-      ${box(crest(team.badge, team.name), summary(team, crews))}
+      <div class="box">
+        ${toolBar(crest(team.badge, team.name), download && labelButton(team))}
+        ${summary(team, crews)}
+      </div>
       ${openingsIn(team)}
       ${crews.map(crewBox)}
       ${formerTable(team.former)}
     `
   }
 
+  const teamMenu = current => html`
+    <nav class="box settings-menu" aria-label="Teams on this board">
+      <h3>Teams</h3>
+      ${teams.map(
+        team =>
+          html`<a href="#${teamId(team)}"${team === current && ' aria-current="page"'}><b>${crest(team.badge, team.name)}</b><span class="small">${counted(team.members.length, 'member', 'members')}</span></a>`,
+      )}
+    </nav>
+  `
+
+  const withMenu = team =>
+    teams.length > 1
+      ? html`<div class="team-pages">${teamMenu(team)}<div>${teamBox(team)}</div></div>`
+      : teamBox(team)
+
   const teamPage = team => html`
     <section class="view" id="${teamId(team)}">
       ${crumbs('<a href="#teams">Teams</a>', escape(team.name))}
-      ${teamBox(team)}
+      ${withMenu(team)}
     </section>
   `
 
@@ -311,14 +369,17 @@ export function teamsView(forum) {
       <div class="stats">
         <p>Part of ${teamLink(team)}, led by ${user(boss.name)}</p>
         ${counts([boss, ...crew])}
-        ${download && html`<p class="staff">${labelButton(team, boss)}</p>`}
       </div>
     `
 
     return html`
       <section class="view" id="${crewId(team, boss)}">
         ${crumbs('<a href="#teams">Teams</a>', teamLink(team), escape(crewName(boss)))}
-        ${box(crewCrest(boss), about)}
+        <div class="box">
+          ${toolBar(crewCrest(boss), download && labelButton(team, boss))}
+          ${about}
+        </div>
+        ${download && crewRulesBox(boss)}
         ${box('Members', cards(crew, { boss, isStaff: true }))}
       </section>
     `
@@ -378,7 +439,7 @@ export function teamsView(forum) {
           '<p class="stats">Nobody has created a skill yet. Members write their own when they find work they will do again.</p>',
         )
 
-  const list = html`${teams.map(teamBox)}`
+  const list = withMenu(teams[0])
   const panes = [
     ['Team list', 0, list],
     ['Relationships', 0, relationsPane(forum, teams.flatMap(crewsIn))],
@@ -395,19 +456,60 @@ export function teamsView(forum) {
   `
 }
 
+const filterMenu = () =>
+  listMenu({
+    kind: 'filter',
+    label: 'Filter members',
+    icon: FUNNEL,
+    options: [
+      ['', 'Everyone'],
+      ['on', 'Online'],
+      ['off', 'Offline'],
+    ].map(
+      ([value, text]) =>
+        html`<button type="button" data-show="${value}" aria-pressed="${String(!value)}">${text}</button>`,
+    ),
+  })
+
+const orderMenu = columns =>
+  listMenu({
+    kind: 'order',
+    label: 'Order by',
+    icon: ORDER,
+    options: [
+      '<button type="button" data-by="" aria-pressed="true">Usual order</button>',
+      ...columns.map(
+        ([label, kind]) =>
+          html`<button type="button" data-by="${label}" aria-pressed="false">${label}<i>${kind === 'number' ? '9-0' : 'A-Z'}</i></button>`,
+      ),
+    ],
+  })
+
 export function membersView(forum) {
-  const { teams, people, silent, isHere, leftOf, roleOf } = forum
+  const { teams, people, silent, isHere, leftOf, roleOf, awake, download } = forum
   const { user, face, status, homeOf, formerTable, shown } = forum
   const waiting = silent.filter(isHere)
   const former = teams.flatMap(team => team.former).filter(({ name }) => leftOf(name))
+
+  const columns = [
+    ['Member', ''],
+    ['Role', ''],
+    ...(teams.length > 0 ? [['Team', 'when']] : []),
+    ['Threads', 'number'],
+    ['Posts', 'number'],
+    ['Reactions', 'number'],
+  ]
+
+  const presence = name =>
+    download && ` data-online="${isPerson(name) || awake.has(idOf(name)) ? 'on' : 'off'}"`
 
   const nameAndRole = name => html`
     <td><div class="row">${face(name)}<b>${user(name)}</b>${status(name)}</div></td>
     <td>${escape(roleOf(name))}</td>
   `
 
-  const memberRow = ({ name, written, received }) => html`
-    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}">
+  const memberRow = ({ name, written, received }, index) => html`
+    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}" data-place="${String(index)}"${presence(name)}>
       ${nameAndRole(name)}
       ${teams.length > 0 && html`<td class="when">${homeOf(name)}</td>`}
       <td class="number">${written.filter(({ place }) => place === 1).length}</td>
@@ -417,14 +519,14 @@ export function membersView(forum) {
   `
 
   const waitingRow = ({ name }) => html`
-    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}">
+    <tr data-find="${escape(`${shown(name)} ${name} ${roleOf(name)}`)}"${presence(name)}>
       ${nameAndRole(name)}
       <td class="when">${homeOf(name)}</td>
     </tr>
   `
 
   const waitingTable = html`
-    <table class="box">
+    <table class="box quiet">
       <caption>
         No posts yet<span>In a saved team, but they haven't posted on this forum</span>
       </caption>
@@ -443,18 +545,20 @@ export function membersView(forum) {
     <section class="view" id="members">
       ${crumbs('Member list')}
       <table class="box here">
-        <caption>Member list</caption>
+        <caption>
+          <div class="list-bar">
+            Member list
+            ${download && filterMenu()}
+            ${orderMenu(columns)}
+          </div>
+        </caption>
         <thead>
           <tr>
-            <th scope="col">Member</th>
-            <th scope="col">Role</th>
-            ${teams.length > 0 && '<th scope="col" class="when">Team</th>'}
-            <th scope="col" class="number">Threads</th>
-            <th scope="col" class="number">Posts</th>
-            <th scope="col" class="number">Reactions</th>
+            ${columns.map(([label, kind]) => html`<th scope="col"${kind && ` class="${kind}"`}>${label}</th>`)}
           </tr>
         </thead>
         <tbody>${people.filter(isHere).map(memberRow)}</tbody>
+        <tfoot hidden><tr><td colspan="${String(columns.length)}"></td></tr></tfoot>
       </table>
       ${waiting.length > 0 && waitingTable}
       ${formerTable(former)}

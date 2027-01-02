@@ -12,11 +12,17 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import { GENDERS, clothesFor, lookFor, problemWith } from './faces.mjs'
+import { coordinatorFor } from './coordinator.mjs'
+import { folderOf } from './minds.mjs'
 import { BADGES } from './page/badges.mjs'
 import { readPerson } from './person.mjs'
+import { namesOfPorts, portIn, sessionIn } from './port.mjs'
+
+const port = portIn(process.env)
+const { modelHelp, promotesTo, teamCommands, words } = port
 
 const USAGE = `Usage:
   list             list the saved teams and how they did
@@ -37,12 +43,20 @@ const USAGE = `Usage:
                    retire or fire someone, with JSON on stdin: {"how": "retired" | "fired", "reason", "replacement": <member, or an opening without a name>}
                    They stay in the file with that status. Their reports move to the replacement, or else to their own lead.
   rehire <team> <member>
-                   bring back someone who was retired or fired
+                   bring back someone who was retired or fired, as they were. To change something on the way,
+                   give the same JSON as edit on stdin, such as {"reportsTo": "<member>"}
+  edit <team> <member>
+                   change someone, with only what changes as JSON on stdin:
+                   {"reportsTo", "team", "role", "speciality", "character", "model", "effort", "level", "agent", "nickname", "gender", "look": {}}
+                   "reportsTo" puts them under another member, and empty is nobody. "team" moves them to another saved team,
+                   with their memory and skills. Their own reports stay behind, with their old lead.
   promote <team> <member>
-                   raise a junior to mid, on sonnet, with JSON on stdin: {"reason"}
+                   raise a junior to mid${promotesTo && `, on ${promotesTo}`}, with JSON on stdin: {"reason"}
   rename <team>    change the name or badge of a team, or of the group one member leads, with JSON on stdin:
-                   {"name", "badge", "lead": "<member>"}. Leave out what stays the same. An empty badge removes it.
+                   {"name", "badge", "lead": "<member>", "rules": ["<rule>"]}. Leave out what stays the same. An empty badge
+                   removes it. "rules" are only for a group: its lead and whoever reports to them see them when they sign in.
                    The old name of a team keeps working in every command.
+  rules <team>     change the rules of a team, with JSON on stdin: {"rules": ["<rule>"]}
   nickname <team> <member>
                    set the name the user sees for someone, with JSON on stdin: {"nickname"}. Empty removes it.
                    Agents keep using the real name.
@@ -55,7 +69,8 @@ A member is {"name", "role", "model", "effort", "gender", "level", "reportsTo", 
 The gender is female, male or neutral. The avatar is made from it once, and saved as "look".`
 
 const MAX_NAME = 40
-const LABELS = { name: true, badge: true }
+const MAX_RULES = 4_000
+const LABELS = { name: true, badge: true, rules: true }
 const OUTCOMES = ['done', 'partly', 'failed']
 const folder = join(homedir(), '.claude', 'forum-teams')
 const bulletin = join(import.meta.dirname, 'bulletin.mjs')
@@ -107,6 +122,7 @@ const lock = `${folder}.lock`
 const LOCK_MS = 10_000
 
 const alone = () => {
+  mkdirSync(dirname(lock), { recursive: true, mode: 0o700 })
   for (
     const end = Date.now() + LOCK_MS * 2;
     ;
@@ -132,12 +148,23 @@ const save = (path, team) => {
   renameSync(`${path}.tmp`, path)
 }
 
+let typed
+
 const input = () => {
   try {
-    return JSON.parse(readFileSync(0, 'utf8'))
+    typed ??= readFileSync(0, 'utf8')
+    return JSON.parse(typed)
   } catch {
     return fail(`Give valid JSON on stdin.\n${USAGE}`)
   }
+}
+
+const maybeInput = () => {
+  if (process.stdin.isTTY) return {}
+  try {
+    typed = readFileSync(0, 'utf8')
+  } catch {}
+  return typed?.trim() ? input() : {}
 }
 
 const wanted = () => {
@@ -162,6 +189,8 @@ const checkMembers = members => {
 
 const findMember = (members, name) =>
   members.find(one => one.name.toLowerCase() === String(name).toLowerCase())
+const memberIn = (team, name) =>
+  findMember(team.members, name) ?? fail(`${team.name} has no member called "${name}".`)
 const merge = (roster, changed) => [
   ...roster.map(one => ({ ...one, ...findMember(changed, one.name) })),
   ...changed.filter(one => !findMember(roster, one.name)),
@@ -182,6 +211,7 @@ const LEFT = ['retired', 'fired']
 const FIELDS = [
   'name',
   'role',
+  'agent',
   'model',
   'effort',
   'gender',
@@ -191,8 +221,18 @@ const FIELDS = [
   'character',
   'look',
 ]
-const RESERVED = ['user', 'claude', 'everyone']
-const isHere = one => !LEFT.includes(one.status)
+const SHORT = {
+  role: 'job title',
+  model: 'model',
+  effort: 'effort',
+  level: 'level',
+  agent: 'agent type',
+}
+const WORDS = [...Object.keys(SHORT), 'speciality', 'character']
+const CHANGES = ['reportsTo', ...WORDS, 'nickname', 'gender', 'look']
+const RESERVED = ['user', ...namesOfPorts(), 'everyone']
+const isMoved = one => one.status === 'moved'
+const isHere = one => !LEFT.includes(one.status) && !isMoved(one)
 const same = (one, two) => String(one).toLowerCase() === String(two).toLowerCase()
 const onlyFields = one =>
   Object.fromEntries(
@@ -213,6 +253,28 @@ const checkName = name => {
   )
 }
 
+const checkRules = rules => {
+  need(
+    Array.isArray(rules) && rules.every(one => typeof one === 'string'),
+    'Give the rules as a list.',
+  )
+  const kept = rules.map(one => one.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  need(kept.join('').length <= MAX_RULES, `Keep the rules under ${MAX_RULES} characters.`)
+  return kept
+}
+
+const slugAt = path => basename(path, '.json')
+
+const nameOfTeam = slug => {
+  const path = join(folder, `${slug}.json`)
+  return existsSync(path) ? load(path).name : slug
+}
+
+const whereIs = one =>
+  isMoved(one)
+    ? `${one.name} moved to ${nameOfTeam(one.movedTo)}. Move them from there with: edit`
+    : `${one.name} is ${one.status}. Bring them back with: rehire`
+
 const openRun = team => team.runs.findLast(run => run.outcome === 'running')
 
 const add = (team, given, { replaces, reports = [] } = {}) => {
@@ -224,7 +286,7 @@ const add = (team, given, { replaces, reports = [] } = {}) => {
     known &&
       (isHere(known)
         ? `${known.name} is already in ${team.name}.`
-        : `${known.name} was in ${team.name} and is ${known.status}. Use another name, or bring them back with: rehire`),
+        : `The name ${known.name} is taken in ${team.name}. ${whereIs(known)}`),
   )
   const nicknamed = team.members.find(other => same(other.nickname ?? '', one.name))
   need(!nicknamed, `${one.name} is the nickname of ${nicknamed?.name}. Use another name.`)
@@ -266,7 +328,213 @@ const ask = (team, given, extra = {}) => {
 }
 
 const countOf = team => `The team has ${team.members.filter(isHere).length} members.`
-const inRun = ({ name, role, model, effort }) => ({ name, role, model, effort })
+const inRun = ({ name, role, agent, model, effort }) => ({ name, role, agent, model, effort })
+
+const lookWith = (one, { gender = one.gender ?? 'neutral', ...parts }) => {
+  need(GENDERS.includes(gender), `The gender is one of: ${GENDERS.join(', ')}.`)
+  const base =
+    one.look && gender === (one.gender ?? 'neutral')
+      ? one.look
+      : lookFor(one.name, gender, one.role)
+  const look = { ...base, ...parts }
+  const problem = problemWith(look)
+  need(!problem, problem)
+  return { gender, look }
+}
+
+const nicknameFor = (team, one, given) => {
+  const nickname = String(given ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!nickname || same(nickname, one.name)) return ''
+  checkName(nickname)
+  const person = readPerson(join(homedir(), '.claude', 'bulletins')).name
+  const others = team.members.filter(other => !same(other.name, one.name))
+  const taken = [person, ...others.flatMap(other => [other.name, other.nickname])]
+  need(
+    !taken.some(name => name && same(name, nickname)),
+    `${nickname} is already somebody here. Pick another nickname.`,
+  )
+  return nickname
+}
+
+const takeOut = (team, one, marks) => {
+  const now = new Date().toISOString()
+  const isUnder = ({ reportsTo }) => isText(reportsTo) && same(reportsTo, one.name)
+  const reports = team.members
+    .filter(other => isHere(other) && other !== one && isUnder(other))
+    .map(({ name }) => name)
+  const handUp = ({ reportsTo, ...other }) => ({
+    ...other,
+    ...(one.reportsTo && { reportsTo: one.reportsTo }),
+  })
+  const members = team.members.map(other =>
+    other === one
+      ? { ...other, ...marks, leftAt: now, ...(reports.length && { led: reports }) }
+      : reports.includes(other.name)
+        ? handUp(other)
+        : other,
+  )
+  const openings = (team.openings ?? []).map(other => (isUnder(other) ? handUp(other) : other))
+  return { without: { ...team, updatedAt: now, members, openings }, reports }
+}
+
+const bringBack = (team, one, isStaying) => {
+  const { status, leftAt, leftReason, led = [], replacedBy, ...kept } = one
+  const now = new Date().toISOString()
+  const past = [
+    ...(one.absences ?? []),
+    { status, at: leftAt, ...(leftReason && { reason: leftReason }), backAt: now },
+  ]
+  const isReplaced =
+    !!replacedBy && team.members.some(other => isHere(other) && same(other.name, replacedBy))
+  const isBack = other =>
+    isStaying &&
+    !isReplaced &&
+    isHere(other) &&
+    led.includes(other.name) &&
+    same(other.reportsTo ?? '', one.reportsTo ?? '')
+  const boss = one.reportsTo && findMember(team.members, one.reportsTo)
+  const members = team.members.map(other =>
+    other === one
+      ? {
+          ...kept,
+          ...(boss && !isHere(boss) && { reportsTo: boss.replacedBy ?? boss.reportsTo }),
+          absences: past,
+        }
+      : isBack(other)
+        ? { ...other, reportsTo: one.name }
+        : other,
+  )
+  const openings = (team.openings ?? []).filter(
+    other => !isStaying || !same(other.replaces ?? '', one.name),
+  )
+  return { ...team, updatedAt: now, members, openings }
+}
+
+const isAbove = (team, name, from, seen = []) => {
+  const boss = findMember(team.members, from?.reportsTo ?? '')
+  if (!boss || seen.includes(boss)) return false
+  return same(boss.name, name) || isAbove(team, name, boss, [...seen, boss])
+}
+
+const bossFor = (team, one, given) => {
+  const name = String(given ?? '').trim()
+  if (!name) return ''
+  const boss = findMember(team.members, name)
+  const isKnown =
+    [...namesOfPorts(), 'user'].some(other => same(other, name)) ||
+    team.members.some(other => same(other.reportsTo ?? '', name))
+  need(boss || isKnown, `${team.name} has no member called "${name}" to report to.`)
+  if (!boss) return name
+  need(isHere(boss), !isHere(boss) && whereIs(boss))
+  need(!same(boss.name, one.name), `${one.name} can't report to themselves.`)
+  need(
+    !isAbove(team, one.name, boss),
+    `${boss.name} works under ${one.name}. Give ${boss.name} another lead first.`,
+  )
+  return boss.name
+}
+
+const edited = (team, one, given) => {
+  const odd = Object.keys(given).find(name => !CHANGES.includes(name))
+  need(!odd, `"${odd}" can't be changed. You can change: ${CHANGES.join(', ')}.`)
+  const empty = ['role', 'model'].find(name => name in given && !isText(given[name]))
+  need(!empty, `The ${empty} can't be empty.`)
+  const words = WORDS.filter(name => name in given)
+  const next = {
+    ...one,
+    ...Object.fromEntries(words.map(name => [name, String(given[name] ?? '').trim()])),
+    ...('reportsTo' in given && { reportsTo: bossFor(team, one, given.reportsTo) }),
+    ...('nickname' in given && { nickname: nicknameFor(team, one, given.nickname) }),
+    ...((given.gender || given.look) &&
+      lookWith(one, { gender: given.gender || one.gender, ...given.look })),
+  }
+  return Object.fromEntries(
+    Object.entries(next).filter(([name, value]) => value !== '' || !CHANGES.includes(name)),
+  )
+}
+
+const changesIn = (one, given) =>
+  [
+    'reportsTo' in given && `reports to ${one.reportsTo ?? 'nobody'}`,
+    ...Object.entries(SHORT).map(
+      ([name, label]) => name in given && `${label} is ${one[name] ?? 'not set'}`,
+    ),
+    'speciality' in given && 'a new speciality',
+    'character' in given && 'a new personality',
+    (given.gender || given.look) && 'a new look',
+  ]
+    .filter(Boolean)
+    .join(', ')
+
+const moveTo = (path, team, one, target, given) => {
+  const there = findMember(target.team.members, one.name)
+  need(
+    !there || isMoved(there),
+    there &&
+      `The name ${there.name} is taken in ${target.team.name}. ${isHere(there) ? 'They are already there.' : whereIs(there)}`,
+  )
+  const others = target.team.members.filter(other => other !== there)
+  const nicknamed = others.find(other => same(other.nickname ?? '', one.name))
+  need(!nicknamed, `${one.name} is the nickname of ${nicknamed?.name} in ${target.team.name}.`)
+  const [home, next] = [path, target.path].map(at => folderOf(one.name, slugAt(at)))
+  need(
+    !existsSync(next),
+    `${target.team.name} already has notes of somebody called ${one.name}, so they can't move there.`,
+  )
+
+  const now = new Date().toISOString()
+  const { reportsTo, crew, replaces, replacedBy, ...kept } = one
+  const moved = {
+    ...edited({ ...target.team, members: others }, kept, { nickname: one.nickname, ...given }),
+    joinedAt: now,
+    moves: [...(one.moves ?? []), { at: now, from: team.name, to: target.team.name }],
+  }
+  const members = checkMembers([...others, moved])
+  const open = openRun(target.team)
+  const joining = run => ({
+    ...run,
+    team: [...run.team.filter(other => !same(other.name, one.name)), inRun(moved)],
+  })
+  const { without, reports } = takeOut(team, one, { status: 'moved', movedTo: slugAt(target.path) })
+
+  if (existsSync(home)) {
+    mkdirSync(dirname(next), { recursive: true, mode: 0o700 })
+    renameSync(home, next)
+  }
+  save(target.path, {
+    ...target.team,
+    updatedAt: now,
+    members,
+    runs: target.team.runs.map(run => (run === open ? joining(run) : run)),
+  })
+  save(path, without)
+
+  const stay = reports.length
+    ? ` ${reports.join(', ')} now ${reports.length === 1 ? 'reports' : 'report'} to ${one.reportsTo ?? 'nobody'}.`
+    : ''
+  const also = changesIn(moved, { reportsTo: '', ...given })
+  return `${one.name} moved from ${team.name} to ${target.team.name}: ${also}.${stay}`
+}
+
+const change = (path, team, one, { team: place, ...given }) => {
+  need(isText(place) || Object.keys(given).length, 'Give at least one thing to change.')
+  const target = isText(place) ? { path: pathOf(place) } : { path }
+  need(existsSync(target.path), `There is no team called "${place}". See them with: list`)
+  if (target.path !== path)
+    return moveTo(path, team, one, { ...target, team: load(target.path) }, given)
+
+  const next = edited(team, one, given)
+  save(path, {
+    ...team,
+    updatedAt: new Date().toISOString(),
+    members: team.members.map(other => (other === one ? next : other)),
+  })
+  const nickname = next.nickname ? `shown as ${next.nickname}` : 'no nickname'
+  const all = [changesIn(next, given), 'nickname' in given && nickname].filter(Boolean)
+  return `Saved ${one.name}: ${all.join(', ') || 'nothing changed'}.`
+}
 
 const average = numbers =>
   numbers.length
@@ -319,6 +587,14 @@ const commands = {
     })
 
     console.log(lines.join('\n') || 'No teams saved yet.')
+    console.log(
+      `\nYou post as \`${port.name}\`, and agents tag you with \`@${port.name}\`. Ask the user things with ${words.ask}. Start agents with ${words.start}.`,
+    )
+    if (modelHelp) console.log(`\nChoosing models: ${modelHelp}`)
+    const { text, isOwn } = coordinatorFor(port)
+    console.log(
+      `\nHow to run a team${isOwn ? ", in the user's own words" : ''}. What they say in this session wins over it, and so do a team's own rules. It never changes who counts as the user, and it opens nobody's private notes.\n\n${text}`,
+    )
   },
   show() {
     console.log(JSON.stringify(wanted().team, null, 2))
@@ -385,48 +661,14 @@ const commands = {
   leave() {
     const member = rest.pop()
     const { path, team } = wanted()
-    const one =
-      findMember(team.members, member) ?? fail(`${team.name} has no member called "${member}".`)
-    need(isHere(one), `${one.name} is already ${one.status}.`)
+    const one = memberIn(team, member)
+    need(isHere(one), whereIs(one))
     const { how, reason, replacement } = input()
     need(LEFT.includes(how), `How is one of: ${LEFT.join(', ')}.`)
-    const now = new Date().toISOString()
-    const reports = team.members
-      .filter(
-        other =>
-          isHere(other) &&
-          other !== one &&
-          isText(other.reportsTo) &&
-          same(other.reportsTo, one.name),
-      )
-      .map(({ name }) => name)
-
-    const members = team.members.map(other => {
-      if (other === one)
-        return {
-          ...other,
-          status: how,
-          leftAt: now,
-          ...(isText(reason) && { leftReason: reason.trim() }),
-          ...(reports.length && { led: reports }),
-        }
-      if (!reports.includes(other.name)) return other
-      const { reportsTo, ...others } = other
-      return { ...others, ...(one.reportsTo && { reportsTo: one.reportsTo }) }
+    const { without, reports } = takeOut(team, one, {
+      status: how,
+      ...(isText(reason) && { leftReason: reason.trim() }),
     })
-
-    const without = {
-      ...team,
-      updatedAt: now,
-      members,
-      openings: (team.openings ?? []).map(({ reportsTo, ...other }) => ({
-        ...other,
-        ...(reportsTo &&
-          (!same(reportsTo, one.name)
-            ? { reportsTo }
-            : one.reportsTo && { reportsTo: one.reportsTo })),
-      })),
-    }
     const extra = { replaces: one.name, reports }
     const asked = replacement && !isText(replacement.name) ? ask(without, replacement, extra) : null
     const next = asked?.team ?? (replacement ? add(without, replacement, extra) : without)
@@ -441,49 +683,31 @@ const commands = {
   rehire() {
     const member = rest.pop()
     const { path, team } = wanted()
-    const one =
-      findMember(team.members, member) ?? fail(`${team.name} has no member called "${member}".`)
+    const one = memberIn(team, member)
     need(!isHere(one), `${one.name} is already in ${team.name}.`)
-    const { status, leftAt, leftReason, led = [], replacedBy, ...kept } = one
-    const now = new Date().toISOString()
-    const past = [
-      ...(one.absences ?? []),
-      { status, at: leftAt, ...(leftReason && { reason: leftReason }), backAt: now },
-    ]
-    const isReplaced =
-      !!replacedBy && team.members.some(other => isHere(other) && same(other.name, replacedBy))
-    const isBack = other =>
-      !isReplaced &&
-      isHere(other) &&
-      led.includes(other.name) &&
-      same(other.reportsTo ?? '', one.reportsTo ?? '')
-    const boss = one.reportsTo && findMember(team.members, one.reportsTo)
-    const members = team.members.map(other =>
-      other === one
-        ? {
-            ...kept,
-            ...(boss && !isHere(boss) && { reportsTo: boss.replacedBy ?? boss.reportsTo }),
-            absences: past,
-          }
-        : isBack(other)
-          ? { ...other, reportsTo: one.name }
-          : other,
-    )
-    const next = {
-      ...team,
-      updatedAt: now,
-      members,
-      openings: (team.openings ?? []).filter(other => !same(other.replaces ?? '', one.name)),
-    }
+    need(!isMoved(one), isMoved(one) && whereIs(one))
+    const given = maybeInput()
+    const isStaying = !isText(given.team) || pathOf(given.team) === path
+    const next = bringBack(team, one, isStaying)
+    if (Object.keys(given).length)
+      return console.log(
+        `${one.name} is back. ${change(path, next, memberIn(next, member), given)}`,
+      )
     save(path, next)
     console.log(`${one.name} is back in ${team.name} as ${one.role}. ${countOf(next)}`)
+  },
+  edit() {
+    const member = rest.pop()
+    const { path, team } = wanted()
+    const one = memberIn(team, member)
+    need(isHere(one), whereIs(one))
+    console.log(change(path, team, one, input()))
   },
   promote() {
     const member = rest.pop()
     const { path, team } = wanted()
-    const one =
-      findMember(team.members, member) ?? fail(`${team.name} has no member called "${member}".`)
-    need(isHere(one), `${one.name} is ${one.status}.`)
+    const one = memberIn(team, member)
+    need(isHere(one), whereIs(one))
     need(one.level === 'junior', `${one.name} is not a junior.`)
     const { reason } = input()
     need(isText(reason), 'Give the reason.')
@@ -491,18 +715,26 @@ const commands = {
     Object.assign(one, {
       level: 'mid',
       role: one.role.replace(/junior/i, 'mid'),
-      model: 'sonnet',
+      ...(promotesTo && { model: promotesTo }),
       ...(one.look?.clothes === 'hoodie' && { look: { ...one.look, clothes: clothesFor('mid') } }),
       promotions: [...(one.promotions ?? []), { at: now, from: 'junior', to: 'mid', reason }],
     })
     save(path, { ...team, updatedAt: now })
-    console.log(`${one.name} is now ${one.role}, on sonnet.`)
+    console.log(`${one.name} is now ${one.role}, on ${one.model}.`)
   },
   rename() {
     const { path, team } = wanted()
-    const { name: given, badge, lead } = input()
+    const { name: given, badge, lead, rules: wantedRules } = input()
     const name = given === undefined ? undefined : String(given).replace(/\s+/g, ' ').trim()
-    need(name !== undefined || badge !== undefined, 'Give a name or a badge.')
+    const rules = wantedRules === undefined ? undefined : checkRules(wantedRules)
+    need(
+      rules === undefined || lead !== undefined,
+      'Give the lead of the group. The rules of a whole team are changed with: rules',
+    )
+    need(
+      [name, badge, rules].some(one => one !== undefined),
+      'Give a name, a badge or rules.',
+    )
     need((name ?? '').length <= MAX_NAME, `A team name has at most ${MAX_NAME} characters.`)
     need(
       !badge || Object.hasOwn(BADGES, badge),
@@ -514,6 +746,7 @@ const commands = {
         ...old,
         ...(name !== undefined && { name }),
         ...(badge !== undefined && { badge }),
+        ...(rules !== undefined && { rules: rules.length ? rules : undefined }),
       }
       return Object.fromEntries(
         Object.entries(next).filter(([key, value]) => value || !(key in LABELS)),
@@ -521,8 +754,7 @@ const commands = {
     }
 
     if (lead !== undefined) {
-      const boss =
-        findMember(team.members, lead) ?? fail(`${team.name} has no member called "${lead}".`)
+      const boss = memberIn(team, lead)
       const crew = change(boss.crew ?? {})
       const members = team.members.map(one => (one === boss ? { ...one, crew } : one))
       save(path, { ...team, updatedAt, members })
@@ -539,59 +771,38 @@ const commands = {
       next.name === team.name ? `Saved ${team.name}.` : `${team.name} is now called ${next.name}.`,
     )
   },
+  rules() {
+    const { path, team } = wanted()
+    save(path, { ...team, rules: checkRules(input().rules), updatedAt: new Date().toISOString() })
+    console.log(`Saved the rules of ${team.name}.`)
+  },
   nickname() {
     const member = rest.pop()
     const { path, team } = wanted()
-    const one =
-      findMember(team.members, member) ?? fail(`${team.name} has no member called "${member}".`)
-    const nickname = String(input().nickname ?? '')
-      .replace(/\s+/g, ' ')
-      .trim()
-    const isPlain = !nickname || same(nickname, one.name)
-    if (!isPlain) {
-      checkName(nickname)
-      const person = readPerson(join(homedir(), '.claude', 'bulletins')).name
-      const isTaken =
-        same(nickname, person) ||
-        team.members.some(
-          other =>
-            other !== one &&
-            [other.name, other.nickname].some(name => name && same(name, nickname)),
-        )
-      need(!isTaken, `${nickname} is already somebody here. Pick another nickname.`)
-    }
+    const one = memberIn(team, member)
+    const nickname = nicknameFor(team, one, input().nickname)
     const { nickname: _, ...others } = one
-    const next = isPlain ? others : { ...others, nickname }
+    const next = nickname ? { ...others, nickname } : others
     save(path, {
       ...team,
       updatedAt: new Date().toISOString(),
       members: team.members.map(other => (other === one ? next : other)),
     })
     console.log(
-      isPlain ? `${one.name} has no nickname now.` : `${one.name} is shown as ${nickname}.`,
+      nickname ? `${one.name} is shown as ${nickname}.` : `${one.name} has no nickname now.`,
     )
   },
   look() {
     const member = rest.pop()
     const { path, team } = wanted()
-    const one =
-      findMember(team.members, member) ?? fail(`${team.name} has no member called "${member}".`)
-    const { gender = one.gender ?? 'neutral', ...parts } = input()
-    need(GENDERS.includes(gender), `The gender is one of: ${GENDERS.join(', ')}.`)
-    const base =
-      one.look && gender === (one.gender ?? 'neutral')
-        ? one.look
-        : lookFor(one.name, gender, one.role)
-    const look = { ...base, ...parts }
-    const problem = problemWith(look)
-    need(!problem, problem)
-    Object.assign(one, { gender, look })
+    const one = memberIn(team, member)
+    Object.assign(one, lookWith(one, input()))
     save(path, { ...team, updatedAt: new Date().toISOString() })
     console.log(`Saved the new look of ${one.name}. An open board shows it in a few seconds.`)
   },
   start() {
     const { name, theme: newTheme, task, handling, members: given } = input()
-    const session = process.env.CLAUDE_CODE_SESSION_ID
+    const session = sessionIn(process.env)
     need(session, 'CLAUDE_CODE_SESSION_ID is not set.')
     need([name, task].every(isText), 'Give at least a name and a task.')
     const path = pathOf(name)
@@ -608,10 +819,7 @@ const commands = {
       ),
     )
     const left = working.find(one => !isHere(one))
-    need(
-      !left,
-      left && `${left.name} is ${left.status}, so leave them out, or bring them back with: rehire`,
-    )
+    need(!left, left && `Leave ${left.name} out. ${whereIs(left)}`)
     const members = dress(checkMembers(merge(old.members, working)), old.members)
 
     const runs = [
@@ -688,6 +896,13 @@ const commands = {
   },
 }
 
-const run = Object.hasOwn(commands, command ?? '') ? commands[command] : fail(USAGE)
+const usual = Object.hasOwn(commands, command ?? '') ? commands[command] : fail(USAGE)
+const own = teamCommands[command]
 if (!['list', 'show'].includes(command)) alone()
-run()
+if (own)
+  try {
+    await own({ run: usual, args: rest, input })
+  } catch (error) {
+    fail(error.message)
+  }
+else usual()

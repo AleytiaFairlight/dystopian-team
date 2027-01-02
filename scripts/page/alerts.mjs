@@ -1,6 +1,7 @@
+import { saidIn, withoutQuotes } from '../quotes.mjs'
 import { isPerson, newest, postsOf } from './forum.mjs'
 import { brief, dateOf, escape, html } from './html.mjs'
-import { crumbs } from './parts.mjs'
+import { crumbs, followButton } from './parts.mjs'
 
 const MOST = 1000
 const TAGS_PERSON = /(?<![\w@])@user(?![\w-])/i
@@ -12,7 +13,7 @@ const KINDS = [
 ]
 
 function whatHappened(post, isSubscribed) {
-  if (TAGS_PERSON.test(post.text)) return 'tagged you'
+  if (TAGS_PERSON.test(withoutQuotes(post.text))) return 'tagged you'
   if (post.everyone) return 'tagged everyone'
   return isSubscribed ? 'replied' : null
 }
@@ -30,14 +31,21 @@ const reactionAlerts = (thread, post, place, shown) =>
       text: post.text,
     }))
 
+function heardIn(thread) {
+  const { follow } = thread
+  if (follow) return post => follow.isOn && post.line > follow.line
+  const first = postsOf(thread).findIndex(({ from }) => isPerson(from))
+  return (_, index) => first >= 0 && index > first
+}
+
 function alertsIn(thread, nameOf) {
   const posts = postsOf(thread)
-  const first = posts.findIndex(({ from }) => isPerson(from))
+  const isHeard = heardIn(thread)
   return posts.flatMap((post, index) => {
     const place = index + 1
     if (post.question) return []
     if (isPerson(post.from)) return reactionAlerts(thread, post, place, nameOf)
-    const did = whatHappened(post, first >= 0 && index > first)
+    const did = whatHappened(post, isHeard(post, index))
     if (!did) return []
     return {
       id: post.key ?? post.at,
@@ -71,7 +79,8 @@ export function alertsView({ threads, voiced, shown: nameOf, questionList }) {
       <tr ${data}>
         <td>
           <a class="title" href="#thread-${thread.id}-post-${place}">${escape(title)}</a>
-          <div class="small">${escape(brief(voiced(text)))}</div>
+          <div class="small">${escape(brief(voiced(saidIn(text))))}</div>
+          ${kind === 'reply' && followButton(thread)}
         </td>
         <td class="when">${dateOf(at)}</td>
       </tr>
@@ -91,7 +100,7 @@ export function alertsView({ threads, voiced, shown: nameOf, questionList }) {
       <table class="box">
         <caption>
           Notifications
-          <span>Posts that tag you, replies in threads you posted in, and reactions to your posts</span>
+          <span>Posts that tag you, replies in threads you are subscribed to, and reactions to your posts. You are subscribed to a thread once you post in it</span>
         </caption>
         <tbody>
           ${shown.map(row)}

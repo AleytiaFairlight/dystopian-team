@@ -49,6 +49,16 @@ const compose = (root, draftOf, submit) => {
 
   const keep = () => sessionStorage.setItem(draftOf(), area.value)
   const memes = memePicker(root, area)
+  const files = filePicker(root)
+  const added = {
+    get given() {
+      return { ...memes.given, ...files.given }
+    },
+    clear: () => {
+      memes.clear()
+      files.clear()
+    },
+  }
 
   const codeAt = () => {
     const before = area.value.slice(0, area.selectionStart)
@@ -115,11 +125,12 @@ const compose = (root, draftOf, submit) => {
 
   const send = async () => {
     if (isBusy) return
+    if (files.isBusy) return tell('A file is still being added.', true)
     isBusy = true
     tell('Posting...')
 
     try {
-      await submit(area, tell, memes)
+      await submit(area, tell, added)
     } catch (error) {
       tell(`${error.message} Your text is kept.`, true)
     } finally {
@@ -134,7 +145,7 @@ const compose = (root, draftOf, submit) => {
     if (!isBusy) tell('')
   })
   area.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+    if (isSend(event)) {
       event.preventDefault()
       send()
     } else if (event.key === 'Tab' && !event.shiftKey && names.firstChild) {
@@ -155,7 +166,7 @@ const compose = (root, draftOf, submit) => {
     area,
     keep,
     load: () => {
-      memes.clear()
+      added.clear()
       area.value = sessionStorage.getItem(draftOf()) || ''
       names.replaceChildren()
       if (!isBusy) tell('')

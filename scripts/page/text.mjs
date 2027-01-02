@@ -1,5 +1,6 @@
 import { refOf } from '../sites.mjs'
 import { escape, html } from './html.mjs'
+import { QUOTE_MARK } from './parts.mjs'
 
 const FILE = String.raw`(?<![\w/.@-])(?:~?\/)?(?:[\w.@[\]()-]+\/)*[\w@[\]-][\w.@[\]-]*\.(?:tsx?|jsx?|mjs|cjs|json|ya?ml|sql|scss|css|html|md|sh|py|tf|txt|png|jsonl)(?::\d+(?:-\d+)?)?(?![\w/])`
 const TRAILING = /[.,;:!?)\]]+$/
@@ -16,6 +17,9 @@ const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/
 const QUOTE = /^\s*>\s?/
 const ITEM = /^(\s*)([-*•]|\d+[.)])\s+/
 const DIVIDER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/
+
+const PARTS =
+  /```(?:\w*\n)?([\s\S]*?)```|(?:^@([^\n@]{1,60}?)(?:, message (\d+):)?[ \t]*\n(?:[ \t]*\n)?)?((?:^>.*(?:\n|$))+)/gm
 
 const isBlank = line => line.trim() === ''
 const indentOf = line => /^\s*/.exec(line)[0].length
@@ -250,11 +254,31 @@ export function textParts({ everyone, byId, tagged, icons }) {
   const codeBlock = text =>
     html`<div class="code"><b>Code:</b><pre>${escape(text.trim())}</pre></div>`
 
-  const format = text =>
-    text
-      .split(/```(?:\w*\n)?([\s\S]*?)```/)
-      .map((part, index) => (index % 2 ? codeBlock(part) : blocks(part)))
-      .join('')
+  const isMember = name => everyone.some(one => one.name.toLowerCase() === name.toLowerCase())
+
+  const quoteBlock = ([found, , name, place, lines], thread) => {
+    const inside = lines
+      .trimEnd()
+      .split('\n')
+      .map(line => line.replace(QUOTE, ''))
+    const quoted = `<blockquote>${format(inside.join('\n'), thread)}</blockquote>`
+    if (!name) return quoted
+    if (!isMember(name)) return blocks(found.slice(0, -lines.length)) + quoted
+    const isThere = place && Number(place) <= (byId.get(thread)?.replies.length ?? -1) + 1
+    const from =
+      isThere && `<a class="quote-from" href="#thread-${thread}-post-${place}">#${place}</a>`
+    return html`<div class="quote" data-name="${escape(name)}"${place && ` data-post="${place}"`}><div class="quote-by">${QUOTE_MARK}<span>Originally posted by ${tagged(name, `@${name}`)}</span>${from}</div>${quoted}</div>`
+  }
+
+  const format = (text, thread) => {
+    let done = 0
+    const drawn = [...text.matchAll(PARTS)].map(part => {
+      const before = blocks(text.slice(done, part.index))
+      done = part.index + part[0].length
+      return before + (part[4] ? quoteBlock(part, thread) : codeBlock(part[1]))
+    })
+    return drawn.join('') + blocks(text.slice(done))
+  }
 
   return { inline, blocks, format }
 }

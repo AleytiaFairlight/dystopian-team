@@ -33,3 +33,10 @@ document.addEventListener('click', event => {
   if (text) answerQuestion(card, area.dataset.start + text)
   else area.focus()
 })
+
+document.addEventListener('keydown', event => {
+  const area = isSend(event) && event.target.closest('.ask-do textarea')
+  if (!area) return
+  event.preventDefault()
+  area.closest('details').querySelector('.send button').click()
+})

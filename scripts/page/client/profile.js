@@ -50,7 +50,9 @@ const newAvatars = async () => {
   const set = crypto.getRandomValues(new Uint32Array(1))[0]
   const response = await fetch(`/avatars/${set}.json`)
   if (!response.ok)
-    throw new Error("Couldn't load the avatars. Type /bulletin page in Claude to open it again.")
+    throw new Error(
+      `Couldn't load the avatars. Type /bulletin page in ${document.body.dataset.app} to open it again.`,
+    )
   return response.json()
 }
 
@@ -83,11 +85,11 @@ const saveMe = async () => {
   meTell('Saving...')
 
   try {
-    const { gender, look } = mePicked
+    const { gender, look, style } = mePicked
     await post({
       profile: {
         name: meNick.value.trim(),
-        avatar: { gender, look },
+        avatar: { gender, look, style },
         hasCrown: meCrown.checked,
       },
     })

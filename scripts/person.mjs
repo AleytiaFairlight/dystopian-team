@@ -2,11 +2,22 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'no
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { FACE_STYLES, GENDERS, looksFor, pictureFace, problemWith } from './faces.mjs'
+import {
+  DRAWN_STYLES,
+  FACE_STYLES,
+  GENDERS,
+  MIXED,
+  lookFor,
+  looksFor,
+  pictureFace,
+  problemWith,
+  styleOf,
+} from './faces.mjs'
+import { cacheChoices, namesOfPorts } from './port.mjs'
 
 const LONGEST_NAME = 24
 const NAME = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N} ._'-]*[\p{L}\p{M}\p{N}.])?$/u
-const TAKEN = ['claude', 'everyone']
+const TAKEN = [...namesOfPorts(), 'everyone']
 const HEADWEAR = ['cap', 'headphones', 'bandana', 'crown']
 const PREVIEW_SCALE = 4
 const STYLE_NAMES = {
@@ -21,17 +32,31 @@ const STYLE_NAMES = {
   critters: 'Critters',
   aliens: 'Aliens',
   terminal: 'Terminal',
+  mixed: 'Mix and match',
 }
 const BEINGS = { robots: 'robot', critters: 'critter', aliens: 'alien' }
 
 const pathIn = folder => join(folder, 'person.json')
 
 const isAvatar = avatar =>
-  GENDERS.includes(avatar?.gender) && !!avatar.look && !problemWith(avatar.look)
+  GENDERS.includes(avatar?.gender) &&
+  !!avatar.look &&
+  !problemWith(avatar.look) &&
+  (avatar.style === undefined || DRAWN_STYLES.includes(avatar.style))
 
 const firstAvatar = () => {
   const seed = homedir()
   return looksFor(seed, 0)[[...seed].reduce((sum, one) => sum + one.codePointAt(0), 0) % 16]
+}
+
+const CACHES = cacheChoices.map(({ id }) => id)
+
+export const isCacheFixed = folder => {
+  try {
+    return JSON.parse(readFileSync(join(folder, 'port.json'), 'utf8')).isCacheFixed === true
+  } catch {
+    return false
+  }
 }
 
 export const personStamp = folder =>
@@ -49,9 +74,13 @@ export function readPerson(folder) {
     avatar: isAvatar(saved.avatar) ? saved.avatar : firstAvatar(),
     hasCrown: saved.hasCrown !== false,
     hidesTeams: saved.hidesTeams === true,
+    agentCache: saved.agentCache === 'short' ? 'short' : 'hour',
     style: FACE_STYLES.includes(saved.style) ? saved.style : 'classic',
   }
 }
+
+export const styleWornBy = ({ avatar, style }) =>
+  style === MIXED ? (avatar.style ?? styleOf('User', MIXED)) : style
 
 export const wornBy = ({ avatar: { look }, hasCrown }) =>
   hasCrown
@@ -71,17 +100,23 @@ const nameFrom = (name, members) => {
 }
 
 export function savePerson(folder, changes, members) {
-  const { name, avatar, hasCrown, hidesTeams, style } = { ...readPerson(folder), ...changes }
+  const { name, avatar, hasCrown, hidesTeams, agentCache, style } = {
+    ...readPerson(folder),
+    ...changes,
+  }
   const wanted = changes.name === undefined ? name : nameFrom(name, members)
   if (!FACE_STYLES.includes(style)) throw new Error('Pick one of the avatar styles.')
   if (!isAvatar(avatar)) throw new Error('Pick one of the avatars.')
+  if (CACHES.length && !CACHES.includes(agentCache))
+    throw new Error('Pick how long agents remember.')
   const path = pathIn(folder)
-  const { gender, look } = avatar
+  const { gender, look, style: ownStyle } = avatar
   const kept = {
     name: wanted,
-    avatar: { gender, look },
+    avatar: { gender, look, style: ownStyle },
     hasCrown: hasCrown === true,
     hidesTeams: hidesTeams === true,
+    agentCache,
     style,
   }
   mkdirSync(folder, { recursive: true, mode: 0o700 })
@@ -102,7 +137,8 @@ const labelOf = ({ hair, hairColor, beard, extras }, style) =>
     .filter(Boolean)
     .join(', ')
 
-const drawn = (avatar, style) => {
+const drawn = (avatar, chosen) => {
+  const style = styleWornBy({ avatar, style: chosen })
   const picture = hasCrown => {
     const look = wornBy({ avatar, hasCrown })
     const bytes = pictureFace('User', avatar.gender, look, style, PREVIEW_SCALE)
@@ -113,6 +149,7 @@ const drawn = (avatar, style) => {
   return {
     gender,
     look,
+    style: avatar.style,
     label: labelOf(look, style),
     plain: picture(false),
     crowned: picture(true),
@@ -125,8 +162,25 @@ export function avatarsFor(folder, set) {
     name,
     hasCrown,
     current: drawn(avatar, style),
-    avatars: looksFor(homedir(), set).map(one => drawn(one, style)),
+    avatars: looksFor(homedir(), set).map((one, index) =>
+      drawn(
+        style === MIXED
+          ? { ...one, style: DRAWN_STYLES[(set + index) % DRAWN_STYLES.length] }
+          : one,
+        style,
+      ),
+    ),
   }
+}
+
+export function faceFor(folder, { name, role, gender, look, shuffle }) {
+  const fresh = lookFor(shuffle ? `${name} ${shuffle}` : name, gender, role)
+  const kept = look ?? fresh
+  const wanted = shuffle ? { ...fresh, clothes: kept.clothes } : kept
+  const problem = problemWith(wanted)
+  if (problem) throw new Error(problem)
+  const bytes = pictureFace(name, gender, wanted, readPerson(folder).style)
+  return { look: wanted, picture: `data:image/png;base64,${bytes.toString('base64')}` }
 }
 
 export function stylesFor(folder) {
@@ -140,7 +194,7 @@ export function stylesFor(folder) {
         index ? `Agent ${index}` : 'User',
         gender,
         look,
-        style,
+        index ? style : styleWornBy({ avatar: person.avatar, style }),
         PREVIEW_SCALE,
       )
       return `data:image/png;base64,${bytes.toString('base64')}`
@@ -149,6 +203,9 @@ export function stylesFor(folder) {
   return {
     style: person.style,
     hidesTeams: person.hidesTeams,
+    agentCache: person.agentCache,
+    caches: cacheChoices,
+    isCacheFixed: isCacheFixed(folder),
     styles: FACE_STYLES.map(id => ({
       id,
       name: STYLE_NAMES[id],

@@ -1,6 +1,7 @@
 const mindView = document.querySelector('#mind')
 const mindText = mindView.querySelector('textarea')
 const mindAbout = mindView.querySelector('.mind-about')
+const mindCalled = mindView.querySelector('.mind-called')
 const [mindSave, mindDrop] = mindView.querySelectorAll('.send button')
 const mindState = mindView.querySelector('.state')
 
@@ -20,23 +21,43 @@ const unsure = () => {
   mindDrop.textContent = 'Delete'
 }
 
+const actsOf = ({ skill, isNew, isKept, isHandover }) => {
+  if (isNew) return { save: 'skill-new' }
+  if (skill) return { save: 'skill', drop: 'skill-drop' }
+  if (isKept) return { save: 'kept-edit', drop: 'kept-drop' }
+  if (isHandover) return { save: 'handover', drop: 'handover-drop' }
+  return { save: 'edit', drop: 'drop' }
+}
+
 const openMind = given => {
   mind = given
-  const isSkill = !!mind.skill
-  mindView.querySelector('h3').textContent =
-    mind.name + (isSkill ? `, skill ${mind.skill}` : `, ${mind.label.toLowerCase()}`)
-  mindView.querySelector('.mind-label').textContent = isSkill ? 'The skill' : 'The line'
+  const isSkill = !!mind.skill || !!mind.isNew
+  const title = mind.isNew
+    ? 'new skill'
+    : isSkill
+      ? `skill ${mind.skill}`
+      : mind.label.toLowerCase()
+  mindView.querySelector('h3').textContent = `${mind.name}, ${title}`
+  mindCalled.hidden = !mind.isNew
+  mindCalled.querySelector('input').value = ''
+  mindDrop.hidden = !!mind.isNew
+  mindView.querySelector('.mind-label').textContent = isSkill
+    ? 'The skill'
+    : mind.isHandover
+      ? 'The handover'
+      : 'The line'
   mindAbout.hidden = !isSkill
   mindAbout.querySelector('input').value = mind.about || ''
-  mindText.maxLength = isSkill ? 8000 : 160
-  mindText.classList.toggle('long', isSkill)
+  mindText.maxLength = isSkill ? 8000 : mind.isHandover ? 3000 : 160
+  mindText.classList.toggle('long', isSkill || !!mind.isHandover)
   mindText.value = mind.text
   unsure()
   tellMind('')
 }
 
 const sendMind = async act => {
-  const { name, session, line, skill } = mind
+  const { name, team, session, line } = mind
+  const skill = mind.isNew ? mindCalled.querySelector('input').value.trim() : mind.skill
   mindSave.disabled = mindDrop.disabled = true
   tellMind('Saving...')
 
@@ -45,11 +66,14 @@ const sendMind = async act => {
       mind: {
         act,
         name,
+        team,
         session,
         line,
         skill,
-        ...(act === 'edit' || act === 'skill' ? { text: mindText.value } : {}),
-        ...(act === 'skill' ? { about: mindAbout.querySelector('input').value } : {}),
+        ...(act === actsOf(mind).save ? { text: mindText.value } : {}),
+        ...(act.startsWith('skill') && act !== 'skill-drop'
+          ? { about: mindAbout.querySelector('input').value }
+          : {}),
       },
     })
 
@@ -66,7 +90,7 @@ const sendMind = async act => {
 }
 
 mindSave.addEventListener('click', () => {
-  if (mind) sendMind(mind.skill ? 'skill' : 'edit')
+  if (mind) sendMind(actsOf(mind).save)
 })
 mindDrop.addEventListener('click', () => {
   if (!mind) return
@@ -77,7 +101,7 @@ mindDrop.addEventListener('click', () => {
     return
   }
 
-  sendMind(mind.skill ? 'skill-drop' : 'drop')
+  sendMind(actsOf(mind).drop)
 })
 
 const dropMind = async button => {
@@ -89,12 +113,13 @@ const dropMind = async button => {
     return
   }
 
-  const { name, session, line, skill } = JSON.parse(button.dataset.mind)
+  const given = JSON.parse(button.dataset.mind)
+  const { name, team, session, line, skill } = given
   button.disabled = true
 
   try {
     const said = await post({
-      mind: { act: skill ? 'skill-drop' : 'drop', name, session, line, skill },
+      mind: { act: actsOf(given).drop, name, team, session, line, skill },
     })
 
     popup(said)
@@ -107,7 +132,23 @@ const dropMind = async button => {
   }
 }
 
+const actOnMind = async button => {
+  button.disabled = true
+
+  try {
+    const said = await post({ mind: JSON.parse(button.dataset.mind) })
+    popup(said)
+    await refresh().catch(() => {})
+  } catch (error) {
+    popup(error.message, '', true)
+  } finally {
+    button.disabled = false
+  }
+}
+
 document.addEventListener('click', event => {
+  const act = event.target.closest('.mind-act')
+  if (act) return void actOnMind(act)
   const drop = event.target.closest('.mind-drop')
   if (drop && event.detail < 2) dropMind(drop)
   const link = event.target.closest('.mind-edit')

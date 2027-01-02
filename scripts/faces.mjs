@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 
@@ -15,6 +24,7 @@ import { HAIRS, INK, SIDE, SKINS, canvas, hexMix, parse } from './faces/pixels.m
 import { drawRobot } from './faces/robots.mjs'
 import { inPhosphor } from './faces/terminal.mjs'
 import { drawUndead } from './faces/undead.mjs'
+import { VERSION } from './version.mjs'
 
 const NIGHT = '#1c1b22'
 const NAME_COLORS = [
@@ -28,6 +38,7 @@ const NAME_COLORS = [
   '#e07ab8',
 ]
 const SCALE = 8
+const PNG_START = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 
 const BACK = {
   long: (box, [dark]) => {
@@ -539,6 +550,13 @@ const CHOICES = {
   brows: ['soft', 'stern', 'raised'],
 }
 
+export const FACE_PARTS = {
+  ...CHOICES,
+  skin: SKINS.map(([color]) => color),
+  hairColor: Object.fromEntries(Object.entries(HAIRS).map(([name, [, light]]) => [name, light])),
+  extras: Object.keys(EXTRAS).filter(one => one !== 'crown'),
+}
+
 export function problemWith(look) {
   const wrong = Object.entries(CHOICES).find(
     ([part, options]) => !options.includes(look[part] ?? (part === 'beard' ? null : undefined)),
@@ -647,10 +665,22 @@ const DRAWN = {
   terminal: look => inPhosphor(drawClassic(look), look),
 }
 
-export const FACE_STYLES = Object.keys(DRAWN)
+export const MIXED = 'mixed'
 
-const draw = (name, gender, look, style = 'classic', more = {}) =>
-  DRAWN[style]({ ...look, gender, color: backgroundOf(name), ...more })
+export const DRAWN_STYLES = Object.keys(DRAWN)
+
+export const FACE_STYLES = [...DRAWN_STYLES, MIXED]
+
+const drawOf = (name, style) =>
+  createHash('sha256').update(`${name.toLowerCase()} ${style}`).digest('hex')
+
+export const styleOf = (name, style = 'classic') =>
+  style === MIXED
+    ? DRAWN_STYLES.reduce((best, one) => (drawOf(name, one) > drawOf(name, best) ? one : best))
+    : style
+
+const draw = (name, gender, look, style, more = {}) =>
+  DRAWN[styleOf(name, style)]({ ...look, gender, color: backgroundOf(name), ...more })
 
 export const textFace = (name, gender, look, style) =>
   glyphRows(draw(name, gender, look, style, { isSmall: true }))
@@ -658,15 +688,73 @@ export const textFace = (name, gender, look, style) =>
 export const pictureFace = (name, gender, look, style, scale = SCALE) =>
   png(draw(name, gender, look, style), scale)
 
-export const glanceFace = (name, gender, look, style) =>
-  png(draw(name, gender, look, style, { isGlancing: true }), SCALE)
+const shortHash = text => createHash('sha256').update(text).digest('hex').slice(0, 24)
 
-export function saveFace(folder, name, gender, look, style) {
-  const bytes = pictureFace(name, gender, look, style)
-  const path = join(folder, `${createHash('sha256').update(bytes).digest('hex').slice(0, 24)}.png`)
-  if (existsSync(path)) return path
-  mkdirSync(folder, { recursive: true, mode: 0o700 })
+const sourceStamp = () => {
+  const parts = join(import.meta.dirname, 'faces')
+  const sources = [
+    join(import.meta.dirname, 'faces.mjs'),
+    ...readdirSync(parts)
+      .sort()
+      .map(name => join(parts, name)),
+  ]
+  return shortHash(Buffer.concat(sources.map(path => readFileSync(path))))
+}
+
+let stamp = ''
+
+const isWholePicture = bytes =>
+  bytes.subarray(0, 8).equals(PNG_START) && bytes.subarray(-8, -4).toString('latin1') === 'IEND'
+
+const readKept = path => {
+  try {
+    const bytes = readFileSync(path)
+    return isWholePicture(bytes) ? bytes : null
+  } catch {
+    return null
+  }
+}
+
+const replaceFile = (path, bytes) => {
   writeFileSync(`${path}.${process.pid}`, bytes, { mode: 0o600 })
   renameSync(`${path}.${process.pid}`, path)
+}
+
+const dropWhere = (folder, isOld) => {
+  for (const name of readdirSync(folder).filter(isOld))
+    rmSync(join(folder, name), { recursive: true, force: true })
+}
+
+const drawnOnce = (folder, kind, face, make) => {
+  stamp ||= `${VERSION}-${sourceStamp()}`
+  const drawn = join(folder, 'drawn')
+  const current = join(drawn, stamp)
+  const owner = `${kind}-${shortHash(face[0])}-`
+  const file = `${owner}${shortHash(JSON.stringify(face))}.png`
+  const path = join(current, file)
+  const kept = readKept(path)
+  if (kept) return kept
+  const bytes = make(...face)
+  try {
+    mkdirSync(current, { recursive: true, mode: 0o700 })
+    dropWhere(drawn, one => one !== stamp)
+    dropWhere(current, one => one.startsWith(owner) && !one.startsWith(file))
+    replaceFile(path, bytes)
+  } catch {}
+  return bytes
+}
+
+const glancing = (name, gender, look, style) =>
+  png(draw(name, gender, look, style, { isGlancing: true }), SCALE)
+
+export const glanceFace = (...face) =>
+  drawnOnce(join(homedir(), '.claude', 'bulletins', 'faces'), 'glance', face, glancing)
+
+export function saveFace(folder, ...face) {
+  const bytes = drawnOnce(folder, 'face', face, pictureFace)
+  const path = join(folder, `${shortHash(bytes)}.png`)
+  if (existsSync(path)) return path
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
+  replaceFile(path, bytes)
   return path
 }
